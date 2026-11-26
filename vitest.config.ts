@@ -8,6 +8,9 @@ export default defineConfig({
         test: {
           name: 'client',
           environment: 'jsdom',
+          // Vitest 5 runs projects with different maxWorkers in separate groups:
+          // client + shared first (group 0), then the server suites (group 1).
+          sequence: { groupOrder: 0 },
           globals: true,
           setupFiles: ['./src/test/setup.ts'],
           include: ['src/**/*.test.{ts,tsx}'],
@@ -24,6 +27,7 @@ export default defineConfig({
         test: {
           name: 'shared',
           environment: 'node',
+          sequence: { groupOrder: 0 },
           include: ['src/shared/**/*.test.ts'],
         },
         resolve: {
@@ -52,6 +56,7 @@ export default defineConfig({
           },
           pool: 'forks',
           maxWorkers: 2,
+          sequence: { groupOrder: 1 },
         },
         resolve: {
           alias: {
