@@ -494,7 +494,7 @@ export function StaffPage() {
       <Toolbar>
         <SearchInput value={list.q} onChange={list.setQ} placeholder="Search name or email" />
         <FilterSelect label="Role" value={list.filters.role} onChange={(v) => list.setFilter('role', v)} options={[{ value: 'owner', label: 'Owner' }, { value: 'staff', label: 'Staff' }]} />
-        <FilterSelect label="Account" value={list.filters.accountType} onChange={(v) => list.setFilter('accountType', v)} options={[{ value: 'team', label: 'Office team' }, { value: 'faculty', label: 'Faculty' }]} />
+        <FilterSelect label="Account" value={list.filters.accountType} onChange={(v) => list.setFilter('accountType', v)} options={[{ value: 'team', label: 'Office team' }, { value: 'faculty', label: 'Faculty' }, { value: 'candidate', label: 'Job candidates' }]} />
         <FilterSelect label="Status" value={list.filters.active} onChange={(v) => list.setFilter('active', v)} options={[{ value: 'true', label: 'Active' }, { value: 'false', label: 'Deactivated' }]} />
         <ResetFilters onReset={list.reset} disabled={!list.isFiltered} />
         <div className="ml-auto">

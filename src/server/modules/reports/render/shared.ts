@@ -33,6 +33,7 @@ export function summaryRows(data: ReportDataset): SummaryRow[] {
       { label: 'Net collections', kind: 'money', current: f.netCollectedMinor.current, previous: f.netCollectedMinor.previous },
       { label: 'Number of receipts', kind: 'count', current: f.receipts.current, previous: f.receipts.previous },
     );
+    if (f.walkInBillsMinor) rows.push({ label: 'Walk-in bills (bill generator)', kind: 'money', current: f.walkInBillsMinor.current, previous: f.walkInBillsMinor.previous });
     if (f.expensesMinor) rows.push({ label: 'Expenses', kind: 'money', current: f.expensesMinor.current, previous: f.expensesMinor.previous });
     if (f.netCashFlowMinor) rows.push({ label: 'Net cash flow', kind: 'money', current: f.netCashFlowMinor.current, previous: f.netCashFlowMinor.previous });
     rows.push(

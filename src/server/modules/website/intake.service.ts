@@ -26,7 +26,7 @@ import {
 import { and, asc, count, desc, eq, gte, lt, lte, or, sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../../db';
-import { clientErrors, cmsEntries, jobApplications, websiteMessages, type JobApplication, type WebsiteMessage } from '../../db/schema';
+import { candidateAssessments, clientErrors, cmsEntries, hiringInterviews, jobApplications, websiteMessages, type JobApplication, type WebsiteMessage } from '../../db/schema';
 import { recordAudit } from '../../services/audit';
 import { newKey, readStoredFile, saveFile } from '../../services/storage';
 import { ApiError } from '../../utils/ApiError';
@@ -64,6 +64,8 @@ const messageSchema = z
     subject: optional(200),
     message: optional(5_000),
     source: z.enum(WEBSITE_MESSAGE_SOURCES).catch('contact'),
+    /** For a brochure: whether it is a course's or a business solution's. */
+    category: z.enum(['learning', 'business']).optional().catch(undefined),
     resource: optional(160),
   })
   .superRefine((m, issue) => {
@@ -72,12 +74,27 @@ const messageSchema = z
     if (m.phone && !phoneSchema.safeParse(m.phone).success) issue.addIssue({ code: 'custom', path: ['phone'], message: 'Please enter a valid phone number' });
   });
 
+/** What the contact form's per-interest field holds (it is sent as "subject"). */
+const SUBJECT_LABEL: Record<string, string> = { learning: 'Qualification', business: 'Company', csr: 'Partnership type' };
+
 function leadNote(m: z.output<typeof messageSchema>): string {
   const lines = [m.source === 'brochure' ? `Website: asked for the brochure${m.resource ? ` "${m.resource}"` : ''}.` : 'Website: contact form.'];
-  if (m.interest) lines.push(`Interested in: ${m.interest}`);
-  if (m.subject) lines.push(`Subject: ${m.subject}`);
+  if (m.interest && m.source === 'contact') lines.push(`Interested in: ${m.interest === 'learning' ? 'learning programmes' : m.interest}`);
+  if (m.subject && m.source === 'contact') lines.push(`${SUBJECT_LABEL[m.interest] ?? 'Subject'}: ${m.subject}`);
   if (m.message) lines.push(m.message);
   return lines.join('\n').slice(0, 4_000);
+}
+
+/**
+ * The admissions pipeline (CRM leads) is for people who may enrol: course
+ * enquiries, course brochures, and general enquiries. Business-solution and
+ * CSR-partnership enquiries are not admissions -- in the pipeline they would
+ * distort its conversion and source figures -- so they stay as website
+ * messages for the team that handles them.
+ */
+export function isAdmissionsEnquiry(m: { source: string; interest: string; category?: string }): boolean {
+  if (m.source === 'brochure') return m.category !== 'business';
+  return m.interest !== 'business' && m.interest !== 'csr';
 }
 
 export async function submitMessage(raw: unknown, meta: { ip?: string; userAgent?: string } = {}): Promise<{ source: WebsiteMessageSource }> {
@@ -86,7 +103,7 @@ export async function submitMessage(raw: unknown, meta: { ip?: string; userAgent
   const phone = m.phone ? phoneSchema.parse(m.phone) : null;
 
   const saved = await db.transaction(async (tx) => {
-    const lead = phone
+    const lead = phone && isAdmissionsEnquiry(m)
       ? await recordWebsiteLead(tx, ctx, { sourceName: WEBSITE_LEAD_SOURCES[m.source], name: m.name, phone, email: m.email, interest: m.interest || null, note: leadNote(m) })
       : null;
     return await tx
@@ -110,7 +127,11 @@ export async function submitMessage(raw: unknown, meta: { ip?: string; userAgent
     notifyPermission('leads:read', {
       type: 'website_enquiry',
       title: saved.source === 'brochure' ? `Brochure request from ${saved.name}` : `Website enquiry from ${saved.name}`,
-      body: saved.leadId ? 'Recorded as a lead.' : 'No phone number was given, so it is in Website messages only.',
+      body: saved.leadId
+        ? 'Recorded as a lead.'
+        : isAdmissionsEnquiry(m)
+          ? 'No phone number was given, so it is in Website messages only.'
+          : 'A business or partnership enquiry: it is in Website messages (not the admissions pipeline).',
       link: '/admin/messages',
       entityType: 'website_message',
       entityId: saved.id,
@@ -306,7 +327,7 @@ export async function submitApplication(raw: unknown, file: UploadedFile | undef
 
   // The vacancy's own assessment, if it has one, is given straight away.
   const vacancyAssessment = typeof job?.data.assessmentId === 'string' ? job.data.assessmentId : '';
-  const hasAssessment = vacancyAssessment ? await assignVacancyAssessment(saved, vacancyAssessment) : false;
+  const hasAssessment = vacancyAssessment ? await assignVacancyAssessment(saved, vacancyAssessment, { welcomeSent: login.created }) : false;
   if (login.created) await sendCandidateWelcome({ ...a, jobTitle: saved.jobTitle }, hasAssessment);
   if (login.conflict) {
     await safely('candidate login conflict', () =>
@@ -438,6 +459,10 @@ export async function updateApplication(ctx: RequestContext, id: string, raw: un
 export async function deleteApplication(ctx: RequestContext, id: string): Promise<void> {
   const existing = await applicationRow(id);
   await db.transaction(async (tx) => {
+    // Its interview rounds and assessment invitations go with it (removed
+    // explicitly: the database does not enforce cascades).
+    await tx.delete(hiringInterviews).where(eq(hiringInterviews.applicationId, id)).run();
+    await tx.delete(candidateAssessments).where(eq(candidateAssessments.applicationId, id)).run();
     await tx.delete(jobApplications).where(eq(jobApplications.id, id)).run();
     await recordAudit(tx, ctx, { action: 'delete', entityType: 'job_application', entityId: id, summary: `Deleted the application from ${existing.name}${existing.jobTitle ? ` for ${existing.jobTitle}` : ''}` });
   });

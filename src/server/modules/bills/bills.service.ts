@@ -17,6 +17,7 @@ import { z } from 'zod';
 import { db } from '../../db';
 import { bills, type Bill } from '../../db/schema';
 import { recordAudit } from '../../services/audit';
+import { instituteToday } from '../../services/clock';
 import { getSettings } from '../../services/settings';
 import { ApiError } from '../../utils/ApiError';
 import type { RequestContext } from '../../utils/context';
@@ -39,6 +40,7 @@ const billSchema = z
     notes: optionalString(1000),
   })
   .superRefine((b, issue) => {
+    if (b.billDate > instituteToday()) issue.addIssue({ code: 'custom', path: ['billDate'], message: 'A bill cannot be dated in the future' });
     const heads = b.feeHeads.map((l) => l.head);
     if (new Set(heads).size !== heads.length) issue.addIssue({ code: 'custom', path: ['feeHeads'], message: 'List each fee head once' });
   });

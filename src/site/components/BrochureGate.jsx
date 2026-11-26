@@ -92,6 +92,8 @@ export default function BrochureGate({ show, onHide, title, slug, group, href, s
       await contactApi.submit({
         ...form,
         source: 'brochure',
+        // Course brochures go to the admissions pipeline; business ones do not.
+        category: group === 'business' ? 'business' : 'learning',
         resource: title,
         interest: title,
         subject: `Brochure download: ${title}`,

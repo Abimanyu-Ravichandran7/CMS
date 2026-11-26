@@ -11,6 +11,7 @@
  * URL, so it does not end up in access logs.
  */
 
+import { hasPermission } from '@ims/shared';
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { env } from '../../config/env';
@@ -56,8 +57,14 @@ recruitmentRouter.post('/applications/:id/assessments', requirePermission('appli
   created(res, await inviteToAssessment(contextFrom(req), paramId(req), req.body));
 });
 
-recruitmentRouter.get('/assessments', requirePermission('applications:read'), async (_req, res) => {
-  ok(res, await listAssessments());
+/** The answer key goes only to those who may edit assessments. */
+const mayEdit = (req: import('express').Request) => {
+  const ctx = contextFrom(req);
+  return ctx.isOwner || hasPermission(ctx.permissions, 'applications:write');
+};
+
+recruitmentRouter.get('/assessments', requirePermission('applications:read'), async (req, res) => {
+  ok(res, await listAssessments(mayEdit(req)));
 });
 
 recruitmentRouter.post('/assessments', requirePermission('applications:write'), async (req, res) => {
@@ -65,7 +72,7 @@ recruitmentRouter.post('/assessments', requirePermission('applications:write'), 
 });
 
 recruitmentRouter.get('/assessments/:id', requirePermission('applications:read'), async (req, res) => {
-  ok(res, await getAssessment(paramId(req)));
+  ok(res, await getAssessment(paramId(req), mayEdit(req)));
 });
 
 recruitmentRouter.put('/assessments/:id', requirePermission('applications:write'), async (req, res) => {

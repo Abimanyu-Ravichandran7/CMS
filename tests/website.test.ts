@@ -145,7 +145,7 @@ describe('contact and brochure forms', () => {
     await request(app).post('/api/v1/public/contact').send({ name: 'Asha', email: 'asha@example.com', phone: number, interest: 'Data Analytics', message: 'Fees?' }).expect(201);
     await request(app).post('/api/v1/public/contact').send({ name: 'Asha K', email: 'asha@example.com', phone: number, message: 'Any weekend batch?' }).expect(201);
 
-    const leads = (await owner.get(`/api/v1/leads?search=${number}`).expect(200)).body.data.items;
+    const leads = (await owner.get(`/api/v1/leads?q=${number}`).expect(200)).body.data.items;
     expect(leads).toHaveLength(1);
     expect(leads[0]).toMatchObject({ name: 'Asha', sourceName: 'Website', status: 'new' });
     const detail = (await owner.get(`/api/v1/leads/${leads[0].id}`).expect(200)).body.data;
@@ -165,7 +165,7 @@ describe('contact and brochure forms', () => {
     await request(app).post('/api/v1/public/contact').send({ name: 'Brochure', email: 'b@example.com', source: 'brochure', resource: 'Java' }).expect(422);
     const number = phone();
     await request(app).post('/api/v1/public/contact').send({ name: 'Brochure Reader', email: 'b@example.com', phone: number, source: 'brochure', resource: 'Java' }).expect(201);
-    const [lead] = (await owner.get(`/api/v1/leads?search=${number}`).expect(200)).body.data.items;
+    const [lead] = (await owner.get(`/api/v1/leads?q=${number}`).expect(200)).body.data.items;
     expect(lead.sourceName).toBe('Website brochure download');
 
     await request(app).post('/api/v1/public/contact').send({ name: 'No message', email: 'n@example.com' }).expect(422);

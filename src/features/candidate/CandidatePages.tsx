@@ -195,7 +195,11 @@ export function CandidateTestPage() {
       setAnswers(p.answers);
       setError(null);
     },
-    onError: (e) => setError(e instanceof ApiRequestError ? e.message : 'Could not start. Please try again.'),
+    onError: (e) => {
+      setError(e instanceof ApiRequestError ? e.message : 'Could not start. Please try again.');
+      // Already submitted (time ran out while away): show its current state.
+      if (e instanceof ApiRequestError && e.status === 409) void queryClient.invalidateQueries({ queryKey: ['candidate'] });
+    },
   });
 
   const submit = useCallback(async () => {

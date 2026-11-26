@@ -9,12 +9,12 @@ import { useNotifications } from '../context/NotificationContext.jsx';
 import { ShimmerPanel, EmptyState, ErrorState } from '../../components/ui/States';
 import { useToast } from '../../context/ToastContext';
 
-const STAGES = ['new', 'reviewed', 'scheduled', 'rejected'];
+const STAGES = ['new', 'reviewed', 'scheduled', 'selected', 'rejected'];
 // 'shortlisted' only appears on records created before the stages changed, so
 // it is offered in the filter dropdown but not as a settable stage.
 const FILTER_STATUSES = [...STAGES, 'shortlisted'];
 const BADGE = {
-  new: 'green', reviewed: 'grey', scheduled: 'green', rejected: 'grey', shortlisted: 'grey',
+  new: 'green', reviewed: 'grey', scheduled: 'green', selected: 'green', rejected: 'grey', shortlisted: 'grey',
 };
 const ATTENDANCE = [
   ['yes', 'Attended'],

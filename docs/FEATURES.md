@@ -40,7 +40,7 @@ import, notifications, staff permissions, audit, settings, student and faculty p
 |---|---|
 | All public pages (home, about, business solutions, learning programmes, careers, MOU directory, CSR, contact, legal, sitemap) and prerendered SEO pages | `/` (src/site) |
 | Page copy, programmes, solutions, vacancies, MOUs, CSR projects, images | Website admin `/admin`, stored in the shared database |
-| Contact form and brochure requests | Website messages in `/admin`, **and** CRM leads when a phone number is given |
+| Contact form and brochure requests | Website messages in `/admin`; course and general enquiries with a phone number also become CRM leads (a repeat from the same number is a note on the open lead). Business and CSR enquiries stay as website messages, outside the admissions pipeline |
 | Job applications with resumes | `/admin` › Applications, plus interviews and assessments |
 | Dashboard, notifications badges, command palette, dark mode | `/admin` |
 | Browser error reports | `/admin` › Error reports |
@@ -63,6 +63,7 @@ import, notifications, staff permissions, audit, settings, student and faculty p
 | Logo, signature image, signatory, CIN, GSTIN, terms, receipt note | Settings › Receipts; printed on bills and receipts |
 | Issued receipts keep the details they were issued with | Every bill and receipt stores its issuer snapshot |
 | Receipt history, search, re-download | Bill generator history; Fees & payments |
+| Income from walk-in bills | Reports: "Walk-in bills" line, included in net cash flow (cancelled bills excluded) |
 | Old receipts | Finance › Earlier receipts (import: `scripts/etl/receipt-generator`) |
 
 | Changed | Why |
@@ -80,7 +81,9 @@ import, notifications, staff permissions, audit, settings, student and faculty p
 | Candidate login | `/app/login` › Candidate (email + mobile number) |
 | Dashboard of assessments, instructions, timed test, auto-submit | Candidate portal › Assessments (**Start assessment** button on the Careers page) |
 | Assessment topics (HTML, CSS, JavaScript, Python, React, SQL, Java, Excel) | `/admin` › Assessments (HR writes and publishes the questions) |
-| Results | `/admin` › Applications (office logins only) |
+| Results | `/admin` › Applications (office logins only); answer keys only for those who may edit assessments |
+| Application outcome | Stages new › reviewed › interview scheduled › **selected** or rejected (candidates never see the outcome) |
+| Candidate logins | Staff & permissions › Account: Job candidates (switch off, reset password) |
 
 | Changed | Why |
 |---|---|

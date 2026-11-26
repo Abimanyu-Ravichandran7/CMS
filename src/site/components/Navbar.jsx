@@ -164,6 +164,14 @@ export default function NavigationBar() {
             e.stopPropagation();
             toggleMenu(menu);
           }}
+          onKeyDown={(e) => {
+            // role="button" must answer Enter and Space like a real button.
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              toggleMenu(menu);
+            }
+            if (e.key === 'Escape') setOpenMenu(null);
+          }}
           style={{ ...navTitleStyle, cursor: 'pointer' }}
         >
           {title}

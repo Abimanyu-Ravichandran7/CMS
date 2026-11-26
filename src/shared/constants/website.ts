@@ -62,12 +62,13 @@ export const WEBSITE_LEAD_SOURCES: Record<WebsiteMessageSource, string> = {
 };
 
 /**
- * Stages of a job application. 'shortlisted' is accepted only because
- * applications from the old website carry it; it cannot be set any more.
+ * Stages of a job application, ending in selected or rejected (the outcome).
+ * 'shortlisted' is accepted only because applications from the old website
+ * carry it; it cannot be set any more.
  */
-export const APPLICATION_STATUSES = ['new', 'reviewed', 'shortlisted', 'scheduled', 'rejected'] as const;
+export const APPLICATION_STATUSES = ['new', 'reviewed', 'shortlisted', 'scheduled', 'selected', 'rejected'] as const;
 export type ApplicationStatus = (typeof APPLICATION_STATUSES)[number];
-export const APPLICATION_STAGES = ['new', 'reviewed', 'scheduled', 'rejected'] as const;
+export const APPLICATION_STAGES = ['new', 'reviewed', 'scheduled', 'selected', 'rejected'] as const;
 
 export const INTERVIEW_ATTENDANCE = ['', 'yes', 'no'] as const;
 export type InterviewAttendance = (typeof INTERVIEW_ATTENDANCE)[number];

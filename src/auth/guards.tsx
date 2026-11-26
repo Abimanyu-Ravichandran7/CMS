@@ -71,8 +71,10 @@ function LeaveApp({ to }: { to: string }) {
 export function RequireAccount({ types, children }: { types: AccountType[]; children: ReactNode }) {
   const auth = useAuth();
   if (!types.includes(auth.accountType)) {
-    return auth.accountType === 'student' ? (
-      <Navigate to="/portal" replace />
+    if (auth.accountType === 'student') return <Navigate to="/portal" replace />;
+    if (auth.accountType === 'candidate') return <Navigate to="/candidate" replace />;
+    return types.includes('candidate') ? (
+      <EmptyState icon={ShieldOff} title="This page is for job candidates" description="Staff see applications, interviews and results in the website admin under Job applications." />
     ) : (
       <EmptyState icon={ShieldOff} title="This page is for students" description="Staff see the same information from the student's profile." />
     );

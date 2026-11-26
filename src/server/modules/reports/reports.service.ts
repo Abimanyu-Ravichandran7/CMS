@@ -516,13 +516,18 @@ export async function buildReport(q: ReportQuery, options: BuildOptions): Promis
     ? await (async () => {
         const balances = await balancesAsOf(asOf, d);
         const net = (t: PeriodTotals) => t.collectedMinor - t.refundedMinor;
+        const bills = async (r: { from: string; to: string }) =>
+          num((await db.get<{ n: number }>(sql`select coalesce(sum(total_minor), 0) as n from bills where status = 'issued' and bill_date between ${r.from} and ${r.to}`))?.n);
+        const billsCur = dimensioned ? 0 : await bills(range);
+        const billsPrev = dimensioned ? 0 : await bills(previous);
         return {
           collectedMinor: metric(cur.collectedMinor, prev.collectedMinor),
           refundedMinor: metric(cur.refundedMinor, prev.refundedMinor),
           netCollectedMinor: metric(net(cur), net(prev)),
           receipts: metric(cur.receipts, prev.receipts),
           expensesMinor: dimensioned ? null : metric(cur.expensesMinor, prev.expensesMinor),
-          netCashFlowMinor: dimensioned ? null : metric(net(cur) - cur.expensesMinor, net(prev) - prev.expensesMinor),
+          walkInBillsMinor: dimensioned ? null : metric(billsCur, billsPrev),
+          netCashFlowMinor: dimensioned ? null : metric(net(cur) + billsCur - cur.expensesMinor, net(prev) + billsPrev - prev.expensesMinor),
           outstandingMinor: balances.outstandingMinor,
           overdueMinor: balances.overdueMinor,
           agreedFeeMinor: metric(cur.agreedFeeMinor, prev.agreedFeeMinor),

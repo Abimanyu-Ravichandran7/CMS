@@ -14,6 +14,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import {
   ASSESSMENT_LINK_DAYS,
+  hasPermission,
   INTERVIEW_MODES,
   INTERVIEW_RESULTS,
   newId,
@@ -44,6 +45,8 @@ async function applicationRow(id: string): Promise<JobApplication> {
 /* ------------------------------------------------------------------ *
  * Interview rounds
  * ------------------------------------------------------------------ */
+
+const MODE_LABEL: Record<string, string> = { in_person: 'In person', phone: 'Phone', video: 'Video call' };
 
 const interviewSchema = z.object({
   roundName: nonEmptyString(120, 'Round'),
@@ -96,12 +99,18 @@ function interviewDto(i: HiringInterview & { interviewerName?: string | null }) 
 
 async function notifyInterviewer(i: HiringInterview, candidate: string): Promise<void> {
   if (!i.interviewerId) return;
+  const settings = getSettings();
+  const when = new Intl.DateTimeFormat(settings.locale, { timeZone: settings.timezone, dateStyle: 'medium', timeStyle: 'short' }).format(i.scheduledAt);
+  const interviewer = await db.select({ role: users.role, permissions: users.permissions }).from(users).where(eq(users.id, i.interviewerId)).get();
+  // Only someone who can open job applications gets a link there; everyone
+  // else has what they need in the notice itself.
+  const canOpen = interviewer && (interviewer.role === 'owner' || hasPermission(interviewer.permissions, 'applications:read'));
   await safely('interviewer notice', () =>
     notifyUsers([i.interviewerId!], {
       type: 'interview_upcoming',
       title: `Interview: ${candidate} (${i.roundName})`,
-      body: `Scheduled for ${i.scheduledAt.toISOString().slice(0, 16).replace('T', ' ')} UTC`,
-      link: '/admin/applications',
+      body: [when, MODE_LABEL[i.mode] ?? i.mode, i.location].filter(Boolean).join(' · '),
+      link: canOpen ? '/admin/applications' : null,
       entityType: 'hiring_interview',
       entityId: i.id,
       dedupeKey: `hiring-interview:${i.id}:${i.interviewerId}:${i.scheduledAt.getTime()}`,
@@ -218,8 +227,12 @@ function storedQuestions(input: z.output<typeof questionInputSchema>[]): Assessm
   });
 }
 
-/** For HR: the full paper, with the correct answers, in the editor's shape. */
-function assessmentDto(a: Assessment, counts?: { invited: number; submitted: number }) {
+/**
+ * The paper in the editor's shape. The correct answers are included only for
+ * those who may edit assessments (applications:write); anyone who can only
+ * view applications sees the questions without the key.
+ */
+function assessmentDto(a: Assessment, counts?: { invited: number; submitted: number }, withAnswers = true) {
   return {
     id: a.id,
     title: a.title,
@@ -229,7 +242,7 @@ function assessmentDto(a: Assessment, counts?: { invited: number; submitted: num
     passPercent: a.passPercent,
     status: a.status,
     totalMarks: a.status === 'draft' ? a.questions.reduce((sum, q) => sum + q.marks, 0) : a.totalMarks,
-    questions: a.questions.map((q) => ({ id: q.id, text: q.text, marks: q.marks, options: q.options.map((o) => ({ text: o.text, isCorrect: o.id === q.correctOptionId })) })),
+    questions: a.questions.map((q) => ({ id: q.id, text: q.text, marks: q.marks, options: q.options.map((o) => (withAnswers ? { text: o.text, isCorrect: o.id === q.correctOptionId } : { text: o.text })) })),
     invited: counts?.invited ?? 0,
     submitted: counts?.submitted ?? 0,
     updatedAt: a.updatedAt.toISOString(),
@@ -242,7 +255,7 @@ async function assessmentRow(id: string): Promise<Assessment> {
   return row;
 }
 
-export async function listAssessments() {
+export async function listAssessments(withAnswers = true) {
   const rows = await db.select().from(assessments).orderBy(desc(assessments.updatedAt)).all();
   const usage = await db
     .select({ id: candidateAssessments.assessmentId, invited: sql<number>`count(*)`.mapWith(Number), submitted: sql<number>`sum(${candidateAssessments.status} = 'submitted')`.mapWith(Number) })
@@ -250,11 +263,11 @@ export async function listAssessments() {
     .groupBy(candidateAssessments.assessmentId)
     .all();
   const byId = new Map(usage.map((u) => [u.id, { invited: u.invited, submitted: u.submitted ?? 0 }]));
-  return rows.map((r) => assessmentDto(r, byId.get(r.id)));
+  return rows.map((r) => assessmentDto(r, byId.get(r.id), withAnswers));
 }
 
-export async function getAssessment(id: string) {
-  return assessmentDto(await assessmentRow(id));
+export async function getAssessment(id: string, withAnswers = true) {
+  return assessmentDto(await assessmentRow(id), undefined, withAnswers);
 }
 
 export async function createAssessment(ctx: RequestContext, raw: unknown) {
@@ -417,11 +430,13 @@ export async function inviteToAssessment(ctx: RequestContext, applicationId: str
  * candidate login the welcome email already says how to start it; otherwise
  * the private link is emailed. Returns false when there is nothing to give.
  */
-export async function assignVacancyAssessment(application: JobApplication, assessmentId: string): Promise<boolean> {
+export async function assignVacancyAssessment(application: JobApplication, assessmentId: string, options: { welcomeSent: boolean }): Promise<boolean> {
   const paper = await db.select().from(assessments).where(eq(assessments.id, assessmentId)).get();
   if (!paper || paper.status !== 'published') return false;
   const { row, token } = await createInvitation(null, application, paper, ASSESSMENT_LINK_DAYS.max);
-  if (!application.candidateUserId) await emailInvitation(application, paper, row, assessmentLink(token));
+  // A brand-new candidate's welcome email already explains it; anyone else
+  // (a returning candidate, or one without a login) is told now.
+  if (!options.welcomeSent || !application.candidateUserId) await emailInvitation(application, paper, row, assessmentLink(token));
   return true;
 }
 

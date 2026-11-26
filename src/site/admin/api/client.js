@@ -80,7 +80,12 @@ export async function request(method, path, { body, params } = {}, retried = fal
 
   if (res.status === 401 && !retried && !path.startsWith('/auth/')) {
     if (await refreshSession()) return request(method, path, { body, params }, true);
+    // The session is gone (expired, or signed out elsewhere): sign in again
+    // and come straight back to this page.
+    window.location.assign(signInUrl());
   }
+  // A temporary password must be replaced first; the application asks for it.
+  if (res.status === 403 && data?.error?.code === 'PASSWORD_CHANGE_REQUIRED') window.location.assign('/app/');
 
   if (!res.ok) {
     const message = data?.error?.message || data?.message || `Request failed (${res.status})`;

@@ -150,7 +150,7 @@ export function KpiGrid({ data, loading, stale }: { data: ReportDataset | undefi
           {f?.expensesMinor === null ? (
             <StatCard label="Expenses" icon={HandCoins} value="—" hint="Expenses are institute-wide, so they are hidden while a course, source or counsellor filter is on." />
           ) : (
-            <StatCard label="Expenses" icon={HandCoins} loading={loading} stale={stale} value={f?.expensesMinor ? moneyCompact(f.expensesMinor.current) : '—'} delta={delta(f?.expensesMinor ?? undefined, false)} to={drill.expenses} hint={f?.netCashFlowMinor ? `Recorded and approved expenses by expense date. Net cash flow: ${money(f.netCashFlowMinor.current)}.` : undefined} />
+            <StatCard label="Expenses" icon={HandCoins} loading={loading} stale={stale} value={f?.expensesMinor ? moneyCompact(f.expensesMinor.current) : '—'} delta={delta(f?.expensesMinor ?? undefined, false)} to={drill.expenses} hint={f?.netCashFlowMinor ? `Recorded and approved expenses by expense date. Net cash flow: ${money(f.netCashFlowMinor.current)}${f.walkInBillsMinor?.current ? `, including walk-in bills of ${money(f.walkInBillsMinor.current)}` : ''}.` : undefined} />
           )}
         </>
       )}

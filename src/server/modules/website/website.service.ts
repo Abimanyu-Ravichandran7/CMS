@@ -22,7 +22,7 @@ import {
 } from '@ims/shared';
 import { and, asc, count, desc, eq, ne, or, type SQL } from 'drizzle-orm';
 import { db } from '../../db';
-import { assessments, cmsEntries, cmsMedia, cmsPages, type CmsEntry } from '../../db/schema';
+import { assessments, cmsEntries, cmsMedia, cmsPages, jobApplications, type CmsEntry } from '../../db/schema';
 import type { DbLike } from '../../db/types';
 import { recordAudit } from '../../services/audit';
 import { newKey, readStoredFile, saveFile } from '../../services/storage';
@@ -297,6 +297,8 @@ export async function togglePublish(ctx: RequestContext, collection: CmsCollecti
 export async function deleteEntry(ctx: RequestContext, collection: CmsCollection, id: string): Promise<void> {
   const existing = await entryRow(collection, id);
   await db.transaction(async (tx) => {
+    // Applications keep the vacancy's title; only the link to the removed record goes.
+    if (collection === 'careers') await tx.update(jobApplications).set({ jobEntryId: null }).where(eq(jobApplications.jobEntryId, id)).run();
     await tx.delete(cmsEntries).where(eq(cmsEntries.id, id)).run();
     await recordAudit(tx, ctx, { action: 'delete', entityType: `website_${collection}`, entityId: id, summary: `Removed ${COLLECTIONS[collection].noun} "${existing.title}"`, before: existing.data });
   });

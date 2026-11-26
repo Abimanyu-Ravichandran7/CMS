@@ -111,7 +111,8 @@ const statusOf = (invite: CandidateAssessment) => (invite.status === 'invited' &
 function summary(invite: CandidateAssessment, paper: Assessment) {
   return {
     id: invite.id,
-    status: statusOf(invite),
+    // An assessment withdrawn (archived) before it was started can no longer be taken.
+    status: invite.status === 'invited' && paper.status !== 'published' ? 'expired' : statusOf(invite),
     title: paper.title,
     instructions: paper.instructions,
     durationMinutes: paper.durationMinutes,
@@ -207,6 +208,8 @@ const PORTAL_STATUS: Record<string, string> = {
   shortlisted: 'Under review',
   rejected: 'Under review',
   scheduled: 'Interview scheduled',
+  // The outcome is the office's to tell; the portal never shows it.
+  selected: 'Under review',
 };
 
 export async function candidateOverview(userId: string) {

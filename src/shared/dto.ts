@@ -757,7 +757,13 @@ export interface ReportFinanceSummary {
   receipts: Metric;
   /** Counted expenses (recorded or approved, not voided). Null while a course/source/counsellor filter is on. */
   expensesMinor: Metric | null;
-  /** net collected - expenses. Null while a dimension filter is on. */
+  /**
+   * Bills from the bill generator for walk-in payers (issued, not cancelled),
+   * by bill date. Not tied to a course, source or counsellor, so null while
+   * such a filter is on.
+   */
+  walkInBillsMinor: Metric | null;
+  /** net collected + walk-in bills - expenses. Null while a dimension filter is on. */
   netCashFlowMinor: Metric | null;
   /** Owed at the end of `asOf` by admissions made on or before it. */
   outstandingMinor: number;

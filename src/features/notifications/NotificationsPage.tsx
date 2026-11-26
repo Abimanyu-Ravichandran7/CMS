@@ -52,7 +52,10 @@ export function NotificationsPage() {
 
   const open = (n: NotificationDto) => {
     if (!n.readAt) markRead.mutate(n.id);
-    if (n.link) void navigate(n.link);
+    if (!n.link) return;
+    // The website admin (/admin) is another page of the site: a full page load.
+    if (/^\/admin(?:[/?#]|$)/.test(n.link)) window.location.assign(n.link);
+    else void navigate(n.link);
   };
 
   return (
