@@ -1,0 +1,1206 @@
+/* ============================================================
+   QAROO INDIA - BRAND COLOR SYSTEM
+   Primary: #B3262D  |  Navy: #172A46  |  Gold: #F4C430
+   Background: #F7F7F5  |  Deep Purple (headings): #26233F
+   Body: #4B5563  |  Muted: #7B8798  |  Light: #FFFFFF
+   ============================================================ */
+
+:root {
+  /* A light design throughout. Without this the browser renders form
+     fields, scrollbars and any surface without an explicit background
+     in the operating system's dark palette, which leaves dark text on
+     dark chrome. The admin panel overrides it with its own theme. */
+  color-scheme: light;
+
+  --eduact-font: 'Urbanist', sans-serif;
+  --heading-font: 'Urbanist', sans-serif;
+
+  /* Qaroo Brand Colors */
+  --primary: #B3262D;
+  --primary-dark: #8F151B;
+  --secondary: #172A46;
+  --accent: #F4C430;
+
+  /* Backgrounds */
+  --background: #F7F7F5;
+  --surface: #FFFFFF;
+  --dark-section: #172A46;
+  --hero-background: #B3262D;
+
+  /* Text Colors */
+  --text-primary: #26233F;
+  --text-secondary: #4B5563;
+  --text-muted: #7B8798;
+  --text-light: #FFFFFF;
+
+  /* Borders */
+  --border: #E5E7EB;
+  --border-hover: #B3262D;
+
+  /* Buttons */
+  --button-primary-bg: #F4C430;
+  --button-primary-text: #172A46;
+  --button-secondary-bg: #B3262D;
+  --button-secondary-text: #FFFFFF;
+
+  /* Effects */
+  --card-radius: 16px;
+  --button-radius: 50px;
+  --section-padding: 80px;
+
+  /* ---- Legacy --eduact-* aliases (mapped to the brand tokens above) ---- */
+  --eduact-text: var(--text-primary);
+  --eduact-text-rgb: 38, 35, 63;
+  --eduact-text-muted: var(--text-muted);
+  --eduact-text-muted-rgb: 123, 135, 152;
+  --eduact-body: var(--text-secondary);
+  --eduact-body-rgb: 75, 85, 99;
+  --eduact-heading: var(--text-primary);
+  --eduact-text2: rgba(255, 255, 255, 0.85);
+  --eduact-text2-rgb: 255, 255, 255;
+  --eduact-grey: var(--text-muted);
+  --eduact-grey-rgb: 123, 135, 152;
+
+  --eduact-soft: var(--background);
+  --eduact-soft-rgb: 247, 247, 245;
+  --eduact-soft2: var(--background);
+  --eduact-soft2-rgb: 247, 247, 245;
+  --eduact-soft3: rgba(38, 35, 63, 0.05);
+  --eduact-soft3-rgb: 38, 35, 63;
+  --eduact-soft4: var(--border);
+  --eduact-soft4-rgb: 229, 231, 235;
+  --eduact-soft5: var(--background);
+  --eduact-soft5-rgb: 247, 247, 245;
+
+  --eduact-base: var(--primary);
+  --eduact-base-rgb: 179, 38, 45;
+  --eduact-base-dark: var(--primary-dark);
+
+  --eduact-secondary: var(--accent);
+  --eduact-secondary-rgb: 244, 196, 48;
+
+  --eduact-black: var(--secondary);
+  --eduact-black-rgb: 23, 42, 70;
+  --eduact-black2: var(--text-primary);
+  --eduact-black2-rgb: 38, 35, 63;
+
+  --eduact-white: var(--surface);
+  --eduact-white-rgb: 255, 255, 255;
+  --eduact-white2: var(--surface);
+  --eduact-white2-rgb: 255, 255, 255;
+
+  --eduact-card-radius: var(--card-radius);
+  --eduact-btn-radius: var(--button-radius);
+
+  /* ---- Cinematic red stage (hero background system) ---- */
+  --stage-deep: #4a0809;
+  --stage-mid: #961315;
+  --stage-bright: #981818;
+  --gold-bloom: 0 0 26px rgba(244, 196, 48, 0.4);
+  --gold-bloom-strong: 0 0 44px rgba(244, 196, 48, 0.55);
+}
+
+/* Reusable vibrant-red stage: a hot core behind the focal point, a wide red
+   bloom, darkened corners and a saturated base field. Drop it on any full-bleed
+   section that needs the hero's treatment.
+   The stop values below are solved, not hand-picked: the composited stack is
+   evaluated numerically so six probe points land exactly on the reference
+   colours (top-left #6d0e10, left-middle #8a1414, behind-headline #961818,
+   centre #b81d1a, globe core #d8301f, top-right #7a1113). The top darkening
+   band lives here rather than in .qhero__vignette so the utility is complete
+   on its own. Retune with the solver, not by eye -- the layers interact. */
+.red-stage {
+  background:
+    radial-gradient(22% 30% at 64% 47%, rgba(255, 122, 60, 0.2) 0%, rgba(255, 82, 40, 0.08) 42%,
+      rgba(255, 60, 30, 0) 76%),
+    radial-gradient(58% 70% at 68% 46%, rgba(206, 21, 14, 0.92) 0%, rgba(197, 31, 28, 0.74) 30%,
+      rgba(152, 20, 22, 0.38) 58%, rgba(96, 12, 14, 0) 82%),
+    linear-gradient(180deg, rgba(70, 5, 11, 0.47) 0%, rgba(70, 5, 11, 0) 20%),
+    radial-gradient(62% 58% at 6% 100%, rgba(52, 6, 8, 0.4) 0%, rgba(52, 6, 8, 0) 62%),
+    radial-gradient(58% 60% at 98% 100%, rgba(46, 5, 8, 0.18) 0%, rgba(46, 5, 8, 0) 60%),
+    linear-gradient(90deg, #871414 0%, #8a1414 5%, var(--stage-mid) 28%, #971516 50%,
+      #971617 68%, var(--stage-bright) 95%, var(--stage-bright) 100%);
+}
+
+/* Page header band: the home hero's colour field on a shorter band, so every
+   page opens on the same red. Use together with .red-stage, which carries the
+   field itself - <div className="page-hero red-stage"> - and keep page content
+   in a positioned wrapper (the pages use z-index 2) so it sits above the veil.
+   The ::after is the same edge falloff the hero uses. */
+.page-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  color: var(--eduact-white);
+}
+
+.page-hero::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(120% 100% at 56% 45%, rgba(0, 0, 0, 0) 52%, rgba(46, 5, 8, 0.34) 100%),
+    linear-gradient(180deg, rgba(40, 4, 7, 0) 0%, rgba(40, 4, 7, 0) 76%, rgba(32, 3, 6, 0.32) 100%);
+}
+
+/* ANTI-FLASH: set background immediately before CSS vars load */
+html, body, #root {
+  background: #172A46 !important;
+  min-height: 100vh;
+}
+
+* { box-sizing: border-box; }
+
+/* ============================================================
+   PUBLIC SITE - every word capitalised
+   ============================================================
+   Done in CSS rather than by rewriting the copy, so the text search engines
+   read stays as written, nothing has to be retyped when content is edited from
+   the admin panel, and it is one declaration to lift again. The class is only
+   on the body for public routes, so the admin panel is unaffected.
+
+   Anything that already sets its own text-transform (eyebrows, buttons and
+   labels that are uppercase) keeps it: a value declared on the element always
+   beats an inherited one. */
+body.public-site {
+  text-transform: capitalize;
+
+  /* Decorative layers bleed past the viewport on purpose - the blob field, the
+     ink-line waves, the hero's corner glow - and at narrow widths that left a
+     12px horizontal scroll on the business, learning and contact pages. The
+     overflowing box could not be isolated by measuring elements, which points
+     at a pseudo-element, so the overflow is stopped at the root instead.
+
+     `clip` rather than `hidden`: hidden makes this a scroll container, which
+     breaks `position: sticky` on descendants and lets script scroll the body
+     sideways. clip refuses the overflow outright with neither side effect. */
+  overflow-x: clip;
+}
+
+/* capitalize only raises the first letter of each word, it does not lower the
+   rest, so these have to opt out or they come out wrong: an address would read
+   Qarootech@Gmail.Com, a URL would gain capitals in its path, and text someone
+   is typing would be rewritten under them as they type. */
+body.public-site input,
+body.public-site textarea,
+body.public-site select,
+body.public-site option,
+body.public-site a[href^="mailto:"],
+body.public-site a[href^="tel:"],
+body.public-site code,
+body.public-site pre,
+body.public-site .no-capitalize {
+  text-transform: none;
+}
+
+
+html { scroll-behavior: smooth; }
+
+/* Safety net: every component here honours prefers-reduced-motion individually,
+   but this catches anything added later, plus third-party CSS. Durations are
+   collapsed rather than set to `none` so animations that carry their end state
+   through fill-mode still land on it instead of never applying. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+body {
+  font-family: var(--eduact-font);
+  background: var(--eduact-soft5);
+  color: var(--eduact-body);
+  -webkit-font-smoothing: antialiased;
+  font-size: 16px;
+  line-height: 1.65;
+}
+
+h1, h2, h3, h4, h5, h6 {
+  font-family: var(--heading-font);
+  font-weight: 700;
+  line-height: 1.2;
+  margin: 0;
+  color: var(--eduact-heading);
+}
+
+a { color: inherit; text-decoration: none; }
+
+/* ---------- Link hover scale ----------
+   Every link lifts slightly under the cursor. `transform` is silently ignored
+   on `display: inline` elements, so this reaches buttons, cards, nav items and
+   any inline-flex link, and harmlessly no-ops on links inside running prose -
+   where scaling text would shove the surrounding words around. Prose links keep
+   their colour/underline hover instead.
+   NB transform is not additive: any link rule that already sets a transform has
+   to include the scale itself, which the rules below do. */
+a {
+  transition: transform 0.24s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+a:hover {
+  transform: scale(1.04);
+}
+
+/* Full-width links cannot take a centre-origin scale without spilling out of
+   their container, and these already have their own hover treatment. */
+.dropdown-item:hover,
+.services-link:hover,
+.marquee-chip:hover {
+  transform: none;
+}
+
+/* Explicit opt-out for anything full-width - !important because this has to beat
+   the component rule it is switching off (.btn-eduact:hover and friends). */
+.no-hover-scale:hover {
+  transform: none !important;
+}
+
+/* Card-sized links get a gentler scale - 4% on a full card reads as a jump and
+   can overlap its neighbours. */
+a.track-card:hover,
+a.eduact-card:hover,
+a.contact-card:hover {
+  transform: scale(1.015);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  a,
+  a:hover {
+    transition: none !important;
+    transform: none !important;
+  }
+}
+
+/* ---------- Page transition wrapper ---------- */
+.page-wrapper {
+  animation: pageFadeIn 0.4s ease-out;
+  min-height: 100vh;
+  background: var(--eduact-soft5);
+}
+
+@keyframes pageFadeIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+/* ---------- Utility ---------- */
+.eyebrow {
+  font-family: var(--heading-font);
+  font-weight: 700;
+  font-size: 0.78rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--eduact-secondary);
+  margin-bottom: 14px;
+}
+.eyebrow::before {
+  content: "";
+  width: 26px;
+  height: 2px;
+  background: var(--eduact-secondary);
+  display: inline-block;
+}
+
+.section-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 24px;
+  margin-bottom: 48px;
+  flex-wrap: wrap;
+}
+.section-head h2 {
+  font-size: clamp(26px, 3vw, 38px);
+  color: var(--eduact-heading);
+}
+.section-head p.desc {
+  color: var(--eduact-text-muted);
+  max-width: 420px;
+  font-size: 15px;
+  margin: 0;
+}
+
+/* ---------- Buttons - eduact-base as major ---------- */
+.btn-eduact {
+  background: var(--eduact-base);
+  color: var(--eduact-white);
+  border: none;
+  font-weight: 700;
+  padding: 12px 26px;
+  border-radius: 999px;
+  font-size: 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  transition: background-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease, color 0.2s ease;
+  text-decoration: none;
+}
+.btn-eduact:hover {
+  background: #7a140f;
+  color: var(--eduact-white);
+  transform: translateY(-2px) scale(1.04);
+  box-shadow: 0 8px 24px rgba(179, 38, 45, 0.35);
+}
+
+.btn-eduact-outline {
+  background: transparent;
+  color: var(--eduact-base);
+  border: 2px solid var(--eduact-base);
+  font-weight: 700;
+  padding: 10px 24px;
+  border-radius: 999px;
+  font-size: 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+  text-decoration: none;
+}
+.btn-eduact-outline:hover {
+  background: var(--eduact-base);
+  color: var(--eduact-white);
+}
+
+.btn-eduact-secondary {
+  background: var(--eduact-secondary);
+  color: var(--eduact-black);
+  border: none;
+  font-weight: 700;
+  padding: 12px 26px;
+  border-radius: 999px;
+  font-size: 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  transition: background-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+  text-decoration: none;
+}
+.btn-eduact-secondary:hover {
+  background: #d4bc20;
+  transform: translateY(-2px) scale(1.04);
+  box-shadow: 0 8px 24px rgba(244, 196, 48, 0.35);
+}
+
+/* ---------- Reveal on scroll ---------- */
+.reveal {
+  opacity: 0;
+  transform: translateY(22px);
+  transition: opacity 0.7s cubic-bezier(0.2, 0.7, 0.2, 1), transform 0.7s cubic-bezier(0.2, 0.7, 0.2, 1);
+  will-change: transform, opacity;
+}
+.reveal.in {
+  opacity: 1;
+  transform: translateY(0);
+  /* Released once the element has arrived - a page holds many of these, and
+     leaving will-change set keeps a composited layer alive for each one. */
+  will-change: auto;
+}
+.reveal-stagger > * {
+  opacity: 0;
+  transform: translateY(18px);
+  transition: opacity 0.6s ease, transform 0.6s ease;
+  will-change: transform, opacity;
+}
+.reveal-stagger.in > * { opacity: 1; transform: translateY(0); will-change: auto; }
+.reveal-stagger.in > *:nth-child(1) { transition-delay: 0.03s; }
+.reveal-stagger.in > *:nth-child(2) { transition-delay: 0.09s; }
+.reveal-stagger.in > *:nth-child(3) { transition-delay: 0.15s; }
+.reveal-stagger.in > *:nth-child(4) { transition-delay: 0.21s; }
+.reveal-stagger.in > *:nth-child(5) { transition-delay: 0.27s; }
+.reveal-stagger.in > *:nth-child(6) { transition-delay: 0.33s; }
+.reveal-stagger.in > *:nth-child(7) { transition-delay: 0.39s; }
+.reveal-stagger.in > *:nth-child(8) { transition-delay: 0.45s; }
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal, .reveal-stagger > * {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+  .page-wrapper {
+    animation: none !important;
+  }
+}
+
+/* ---------- Page Sections ---------- */
+.page-section { padding: var(--section-padding) 0; }
+.page-section.dark {
+  background: var(--eduact-black);
+  color: var(--eduact-white);
+}
+.page-section.dark .section-head h2 { color: var(--eduact-white); }
+.page-section.dark .section-head p.desc { color: rgba(var(--eduact-white-rgb), 0.7); }
+
+/* Light "ink" sections (e.g. LineWaves light modes) keep gold accents readable */
+.page-section.light .eyebrow::before { background: var(--eduact-base); }
+
+/* Navy contact callout card - footer-style, sits on white sections */
+.contact-card {
+  display: inline-flex;
+  align-items: center;
+  gap: 22px;
+  background: var(--eduact-black);
+  color: #fff;
+  border-radius: var(--eduact-card-radius);
+  padding: 22px 34px;
+  text-decoration: none;
+  box-shadow: 0 16px 44px rgba(23, 42, 70, 0.24);
+  transition: transform 0.25s ease, box-shadow 0.25s ease;
+}
+.contact-card:hover {
+  transform: translateY(-3px);
+  box-shadow:
+    0 22px 56px rgba(23, 42, 70, 0.3),
+    0 0 0 1px rgba(179, 38, 45, 0.35),
+    0 0 34px rgba(179, 38, 45, 0.5);
+}
+.contact-card__label,
+.contact-card__number {
+  display: block;
+  font-family: var(--heading-font);
+}
+.contact-card__label {
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.65);
+  margin-bottom: 4px;
+}
+/* Stacked, so a long number never has to share a line with another one. */
+.contact-card__numbers {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.contact-card__number {
+  font-size: clamp(19px, 2vw, 25px);
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--eduact-secondary);
+  text-decoration: none;
+  width: fit-content;
+  transition: color 0.2s ease, transform 0.2s ease;
+}
+a.contact-card__number:hover {
+  color: #ffd85c;
+  transform: scale(1.02);
+}
+.contact-card__hint {
+  font-size: 12.5px;
+  color: rgba(255, 255, 255, 0.6);
+  max-width: 260px;
+}
+@media (max-width: 576px) {
+  .contact-card { flex-direction: column; text-align: center; padding: 20px 24px; gap: 8px; }
+}
+
+/* How-we-work step cards scale fully on hover (01-06) */
+.how-we-work-step { transition: transform 0.3s ease; }
+.how-we-work-step:hover { transform: scale(1.08); }
+.how-we-work-step:hover .step-badge {
+  color: var(--eduact-secondary) !important;
+}
+
+/* Learning programs preview cards scale fully on hover */
+.learning-preview-card { transition: transform 0.3s ease; }
+.learning-preview-card:hover { transform: scale(1.05); }
+.learning-preview-card:hover h4 { color: var(--eduact-base); }
+
+/* Learning programs heading changes color on hover */
+#learning .section-head h2 { transition: color 0.3s ease; }
+#learning .section-head h2:hover { color: var(--eduact-base); }
+
+/* Two paths: section heading + card titles change color on card hover */
+#two-paths .section-head h2 { transition: color 0.3s ease; }
+#two-paths .section-head h2:hover { color: var(--eduact-base); }
+.two-path-title { transition: color 0.3s ease; }
+.glare-hover:hover .two-path-title { color: var(--eduact-base); }
+
+/* ---------- Cards ---------- */
+.eduact-card {
+  background: var(--eduact-white);
+  border-radius: 18px;
+  padding: 32px 28px;
+  border: 1px solid var(--eduact-soft4);
+  transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
+  height: 100%;
+}
+.eduact-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 20px 40px rgba(var(--eduact-black-rgb), 0.1);
+  border-color: var(--eduact-base);
+}
+.eduact-card .idx {
+  font-family: var(--heading-font);
+  font-weight: 700;
+  font-size: 12px;
+  color: var(--eduact-base);
+  margin-bottom: 18px;
+  display: block;
+  letter-spacing: 0.06em;
+}
+/* h3 and h4 look identical here: cards sit under a section h2, so their
+   heading is an h3 for document order, while older markup still uses h4. */
+.eduact-card h3,
+.eduact-card h4 {
+  font-size: 18px;
+  margin-bottom: 10px;
+  color: var(--eduact-heading);
+}
+.eduact-card p {
+  font-size: 14px;
+  color: var(--eduact-body);
+  margin: 0 0 16px;
+}
+.eduact-card .card-link {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--eduact-base);
+}
+.eduact-card .card-link:hover { text-decoration: underline; }
+
+/* Clickable whole-card link for Career Tracks */
+a.track-card {
+  display: block;
+  text-decoration: none;
+  margin: 0;
+}
+a.track-card:hover {
+  border-color: var(--eduact-base);
+}
+a.track-card:hover .btn-eduact {
+  background: var(--eduact-base);
+}
+
+.page-section.dark .eduact-card {
+  background: var(--eduact-black);
+  border-color: rgba(var(--eduact-white-rgb), 0.1);
+}
+.page-section.dark .eduact-card:hover {
+  background: rgba(var(--eduact-white-rgb), 0.05);
+}
+.page-section.dark .eduact-card h3,
+.page-section.dark .eduact-card h4 { color: var(--eduact-white); }
+.page-section.dark .eduact-card p { color: rgba(var(--eduact-white-rgb), 0.7); }
+.page-section.dark .eduact-card .card-link { color: var(--eduact-secondary); }
+
+/* ---------- Icon feature lines ---------- */
+.feature-list {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.feature-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--eduact-black);
+}
+
+.feature-line__ico {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  color: var(--eduact-base);
+  background: rgba(var(--eduact-base-rgb), 0.08);
+  border: 1px solid rgba(var(--eduact-base-rgb), 0.16);
+  transition:
+    transform 0.28s cubic-bezier(0.2, 0.7, 0.2, 1),
+    background-color 0.28s ease,
+    border-color 0.28s ease;
+}
+
+.feature-line:hover .feature-line__ico {
+  transform: translateY(-1px) scale(1.06);
+  background: rgba(var(--eduact-base-rgb), 0.14);
+  border-color: rgba(var(--eduact-base-rgb), 0.4);
+}
+
+/* Security / data / verification lines get a secure-state pulse on hover. */
+.feature-line__ico.is-secure::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  border: 1px solid rgba(var(--eduact-base-rgb), 0.55);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.feature-line:hover .feature-line__ico.is-secure::after {
+  animation: feature-verify 1.6s cubic-bezier(0.22, 0.61, 0.36, 1) infinite;
+}
+
+@keyframes feature-verify {
+  0% { opacity: 0.6; transform: scale(0.94); }
+  70% { opacity: 0; transform: scale(1.35); }
+  100% { opacity: 0; transform: scale(1.35); }
+}
+
+/* Card variant - used where the line sits inside its own surface. */
+.feature-line--card {
+  align-items: center;
+  width: 100%;
+  padding: 16px 20px;
+  text-align: left;
+  font-size: 15px;
+  line-height: 1.65;
+  color: var(--eduact-text);
+}
+
+.page-section.dark .feature-line { color: rgba(var(--eduact-white-rgb), 0.78); }
+.page-section.dark .feature-line__ico {
+  color: var(--eduact-secondary);
+  background: rgba(var(--eduact-secondary-rgb), 0.1);
+  border-color: rgba(var(--eduact-secondary-rgb), 0.24);
+}
+.page-section.dark .feature-line:hover .feature-line__ico {
+  background: rgba(var(--eduact-secondary-rgb), 0.16);
+  border-color: rgba(var(--eduact-secondary-rgb), 0.45);
+}
+.page-section.dark .feature-line__ico.is-secure::after {
+  border-color: rgba(var(--eduact-secondary-rgb), 0.6);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .feature-line__ico,
+  .feature-line:hover .feature-line__ico {
+    transition: none !important;
+    transform: none !important;
+  }
+  .feature-line:hover .feature-line__ico.is-secure::after {
+    animation: none !important;
+  }
+}
+
+/* ---------- Partner Chips ---------- */
+.partner-chip {
+  font-family: var(--heading-font);
+  font-weight: 600;
+  font-size: 13px;
+  border: 1px solid rgba(var(--eduact-base-rgb), 0.4);
+  background: rgba(var(--eduact-base-rgb), 0.06);
+  padding: 11px 18px;
+  color: var(--eduact-black);
+  border-radius: 999px;
+  display: inline-block;
+  transition: border-color 0.18s ease, background-color 0.18s ease, transform 0.18s ease;
+  cursor: default;
+}
+.partner-chip:hover {
+  border-color: var(--eduact-base);
+  background: rgba(var(--eduact-base-rgb), 0.14);
+  transform: translateY(-3px);
+}
+.page-section.dark .partner-chip {
+  border-color: rgba(var(--eduact-secondary-rgb), 0.4);
+  background: rgba(var(--eduact-secondary-rgb), 0.06);
+  color: var(--eduact-white);
+}
+.page-section.dark .partner-chip:hover {
+  border-color: var(--eduact-secondary);
+  background: rgba(var(--eduact-secondary-rgb), 0.14);
+}
+
+/* ---------- FAQ ---------- */
+.faq-item {
+  border-bottom: 1px solid var(--eduact-soft4);
+  padding: 22px 0;
+}
+.faq-item summary {
+  cursor: pointer;
+  font-family: var(--heading-font);
+  font-size: 16.5px;
+  font-weight: 700;
+  list-style: none;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: var(--eduact-black);
+}
+.faq-item summary::-webkit-details-marker { display: none; }
+.faq-item summary::after {
+  content: "+";
+  color: var(--eduact-base);
+  font-size: 20px;
+  font-weight: 700;
+}
+.faq-item[open] summary::after { content: "-"; }
+.faq-item p {
+  color: var(--eduact-text);
+  font-size: 14.5px;
+  margin: 14px 0 0;
+  max-width: 640px;
+}
+
+/* ---------- Stat Cards ---------- */
+.stat-card {
+  background: var(--eduact-black);
+  padding: 36px 30px;
+  text-align: left;
+  border-radius: 12px;
+}
+.stat-num {
+  font-family: var(--heading-font);
+  font-weight: 800;
+  font-size: 44px;
+  color: var(--eduact-secondary);
+  display: block;
+  line-height: 1;
+}
+.stat-label {
+  color: rgba(var(--eduact-white-rgb), 0.7);
+  font-size: 13.5px;
+  margin-top: 10px;
+}
+
+/* ---------- Top utility bar (above main navbar) ---------- */
+.navbar-topbar {
+  background: var(--eduact-black);
+  color: var(--eduact-white);
+  font-size: 13px;
+  padding: 7px 0;
+  border-bottom: 1px solid rgba(var(--eduact-secondary-rgb), 0.35);
+}
+.navbar-topbar .navbar-topbar-phone {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.navbar-topbar .navbar-topbar-phone .q-icon {
+  color: var(--eduact-secondary);
+  flex-shrink: 0;
+}
+.navbar-topbar .navbar-topbar-tagline {
+  color: rgba(var(--eduact-white-rgb), 0.75);
+}
+
+/* ---------- Gold scroll progress bar ---------- */
+#scroll-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  height: 3px;
+  width: 100%;
+  transform-origin: 0 50%;
+  transform: scaleX(0);
+  background: linear-gradient(90deg, var(--eduact-secondary), var(--eduact-base));
+  z-index: 120;
+  pointer-events: none;
+}
+
+/* ---------- WhatsApp floating button ---------- */
+.wa-fab {
+  position: fixed;
+  left: 26px;
+  bottom: 26px;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: #25D366;
+  color: #fff;
+  border: 2px solid rgba(255,255,255,0.9);
+  box-shadow: 0 10px 24px rgba(24, 128, 56, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 90;
+  transition: transform 0.22s ease, box-shadow 0.22s ease;
+  animation: wa-pulse 2.4s ease-in-out infinite;
+}
+.wa-fab:hover {
+  transform: translateY(-3px) scale(1.06);
+  box-shadow: 0 14px 30px rgba(24, 128, 56, 0.45);
+}
+@keyframes wa-pulse {
+  0%, 100% { box-shadow: 0 10px 24px rgba(24, 128, 56, 0.35), 0 0 0 0 rgba(37, 211, 102, 0.45); }
+  50% { box-shadow: 0 10px 24px rgba(24, 128, 56, 0.35), 0 0 0 14px rgba(37, 211, 102, 0); }
+}
+
+/* ---------- Partner marquee ---------- */
+.marquee-mask {
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+}
+.marquee-track {
+  display: flex;
+  gap: 14px;
+  width: max-content;
+  animation: marquee-scroll 34s linear infinite;
+}
+.marquee-mask:hover .marquee-track { animation-play-state: paused; }
+.marquee-chip {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  background: rgba(255,255,255,0.08);
+  border: 1px solid rgba(255,255,255,0.14);
+  color: rgba(255,255,255,0.92);
+  font-size: 13.5px;
+  font-weight: 600;
+  padding: 10px 20px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.marquee-chip::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--eduact-secondary);
+  flex-shrink: 0;
+}
+@keyframes marquee-scroll {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+
+/* ---------- 3D tilt cards ---------- */
+.tilt-wrap {
+  perspective: 900px;
+}
+.tilt-card {
+  transform-style: preserve-3d;
+  transition: transform 0.25s ease, box-shadow 0.25s ease;
+  will-change: transform;
+}
+.tilt-card:hover {
+  box-shadow: 0 22px 44px rgba(23, 42, 70, 0.16);
+}
+
+/* ---------- Career / journey timeline ---------- */
+.journey-timeline {
+  position: relative;
+  padding-left: 34px;
+}
+.journey-timeline::before {
+  content: "";
+  position: absolute;
+  left: 10px;
+  top: 6px;
+  bottom: 6px;
+  width: 2px;
+  background: linear-gradient(180deg, var(--eduact-secondary), var(--eduact-base));
+}
+.journey-item {
+  position: relative;
+  padding-bottom: 34px;
+}
+.journey-item:last-child { padding-bottom: 0; }
+.journey-dot {
+  position: absolute;
+  left: -34px;
+  top: 4px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--eduact-secondary);
+  border: 3px solid var(--eduact-white);
+  box-shadow: 0 0 0 2px var(--eduact-secondary);
+}
+.journey-year {
+  font-family: var(--heading-font);
+  font-weight: 800;
+  font-size: 12px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--eduact-base);
+  margin-bottom: 6px;
+}
+.journey-item h4 {
+  font-size: 18px;
+  margin-bottom: 6px;
+}
+
+/* ---------- Back to top ---------- */
+#to-top {
+  position: fixed;
+  right: 26px;
+  bottom: 26px;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--eduact-base);
+  color: var(--eduact-white);
+  border: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(10px);
+  transition: opacity 0.25s ease, transform 0.25s ease;
+  will-change: transform, opacity;
+  z-index: 90;
+}
+#to-top.show {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(0);
+}
+
+/* ---------- Responsive ---------- */
+@media (max-width: 991px) {
+  .section-head { flex-direction: column; align-items: flex-start; }
+  .page-section { padding: 64px 0; }
+}
+
+/* Route-loading spinner */
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ---------- State wrappers (loading / empty / error) ---------- */
+.state-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 10px;
+  padding: 60px 20px;
+  width: 100%;
+}
+.state-wrap.compact { padding: 32px 16px; }
+.state-spinner {
+  width: 34px;
+  height: 34px;
+  border: 3px solid rgba(var(--eduact-base-rgb), 0.2);
+  border-top-color: var(--eduact-base);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+.state-icon {
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: rgba(var(--eduact-base-rgb), 0.08);
+  color: var(--eduact-base);
+  font-size: 22px;
+  font-weight: 800;
+}
+.state-icon.error { background: rgba(var(--eduact-base-rgb), 0.12); }
+.state-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--eduact-black);
+  margin: 0;
+  font-family: var(--heading-font);
+}
+.state-text {
+  font-size: 14px;
+  color: var(--eduact-text);
+  margin: 0;
+  max-width: 440px;
+  line-height: 1.55;
+}
+
+/* ---------- Shimmer / skeleton loading ---------- */
+.shimmer-wrap {
+  width: 100%;
+  padding: 60px 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+.shimmer-wrap.compact { padding: 32px 16px; }
+.shimmer-block {
+  position: relative;
+  overflow: hidden;
+  border-radius: 8px;
+  background: linear-gradient(90deg,
+    rgba(var(--eduact-base-rgb), 0.06) 0%,
+    rgba(var(--eduact-base-rgb), 0.12) 50%,
+    rgba(var(--eduact-base-rgb), 0.06) 100%);
+  background-size: 200% 100%;
+  animation: shimmer 1.3s ease-in-out infinite;
+}
+@keyframes shimmer {
+  0%   { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+.shimmer-title  { width: 260px; height: 26px; max-width: 80%; }
+.shimmer-subtitle { width: 460px; height: 14px; max-width: 90%; }
+.shimmer-grid {
+  width: 100%;
+  max-width: 1200px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 20px;
+  margin-top: 20px;
+}
+.shimmer-card {
+  border: 1px solid rgba(var(--eduact-base-rgb), 0.1);
+  border-radius: 14px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background: #fff;
+}
+.shimmer-thumb { width: 100%; height: 120px; }
+.shimmer-line  { height: 12px; width: 100%; }
+.shimmer-line-short { width: 60%; }
+.shimmer-line-third { width: 35%; }
+.shimmer-table {
+  width: 100%;
+  padding: 20px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.shimmer-table-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: 40px;
+}
+.shimmer-table-row .shimmer-line { flex: 1; height: 14px; }
+.shimmer-table-row .shimmer-line-short { flex: 0 0 120px; }
+.shimmer-table-row .shimmer-line-third { flex: 0 0 80px; }
+.shimmer-table-row .shimmer-line-thumb { flex: 0 0 36px; height: 36px; border-radius: 8px; }
+
+.state-btn {
+  background: var(--eduact-base);
+  color: #fff;
+  border: none;
+  border-radius: 10px;
+  padding: 10px 22px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity 0.15s, transform 0.15s;
+}
+.state-btn:hover { opacity: 0.9; transform: translateY(-1px); }
+.state-btn:focus-visible { outline: 2px solid var(--eduact-base); outline-offset: 2px; }
+
+/* ---------- Toasts ---------- */
+.toast-stack {
+  position: fixed;
+  top: 18px;
+  right: 18px;
+  z-index: 1200;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: min(360px, calc(100vw - 36px));
+}
+.toast {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: #fff;
+  border-radius: 12px;
+  padding: 12px 14px;
+  box-shadow: 0 12px 32px rgba(23, 42, 70, 0.18);
+  border-left: 4px solid var(--eduact-base);
+  font-size: 14px;
+  color: var(--eduact-black);
+  animation: toast-in 0.25s ease;
+}
+.toast-success { border-left-color: #2e7d32; }
+.toast-error { border-left-color: var(--eduact-base); }
+.toast-info { border-left-color: #1565c0; }
+.toast-msg { flex: 1; }
+.toast-close {
+  background: none;
+  border: none;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  color: rgba(0, 0, 0, 0.45);
+  padding: 0 2px;
+}
+.toast-close:hover { color: rgba(0, 0, 0, 0.8); }
+@keyframes toast-in {
+  from { opacity: 0; transform: translateX(24px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+/* ---------- Network (offline) banner ---------- */
+.network-banner {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 1100;
+  background: #b26a00;
+  color: #fff;
+  text-align: center;
+  padding: 10px 16px;
+  font-size: 14px;
+  font-weight: 600;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+}
+
+/* ---------- Cookie consent ---------- */
+.consent-banner {
+  position: fixed;
+  left: 50%;
+  bottom: 20px;
+  transform: translateX(-50%);
+  z-index: 1150;
+  background: #fff;
+  border: 1px solid var(--eduact-soft4);
+  border-radius: 14px;
+  box-shadow: 0 18px 50px rgba(23, 42, 70, 0.22);
+  padding: 18px 20px;
+  width: min(560px, calc(100vw - 32px));
+}
+.consent-banner p {
+  margin: 0 0 14px;
+  font-size: 14px;
+  color: var(--eduact-text);
+  line-height: 1.55;
+}
+.consent-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+/* ---------- skip link ----------
+   Off-screen until focused, so it costs nothing visually but gives keyboard and
+   screen-reader users a way past the navigation on every page. */
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  z-index: 10000;
+  padding: 12px 20px;
+  background: var(--eduact-base, #B3262D);
+  color: #fff;
+  font-weight: 700;
+  text-decoration: none;
+  border-bottom-right-radius: 10px;
+}
+.skip-link:focus {
+  left: 0;
+  outline: 3px solid var(--eduact-secondary, #F4C430);
+  outline-offset: 2px;
+}

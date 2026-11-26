@@ -52,7 +52,7 @@ interface ClientMeta {
 
 function linkFor(purpose: 'reset' | 'activate', token: string): string {
   const base = env.APP_URL.replace(/\/+$/, '');
-  return `${base}/reset-password?token=${encodeURIComponent(token)}${purpose === 'activate' ? '&activate=1' : ''}`;
+  return `${base}/app/reset-password?token=${encodeURIComponent(token)}${purpose === 'activate' ? '&activate=1' : ''}`;
 }
 
 async function recentLinks(userId: string): Promise<number> {

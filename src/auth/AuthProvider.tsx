@@ -177,7 +177,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             retrying={session.isFetching}
           />
           <p className="pb-4 text-center text-xs text-fg-subtle">
-            <a href="/status" className="underline underline-offset-2 hover:text-fg">
+            <a href="/app/status" className="underline underline-offset-2 hover:text-fg">
               Open the system status page
             </a>{' '}
             for diagnostics.

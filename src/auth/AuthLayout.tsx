@@ -82,7 +82,7 @@ export function AuthLayout({ children }: { children: ReactNode }) {
         </div>
 
         <footer className="text-center text-xs text-fg-subtle">
-          <a href="/status" className="underline-offset-2 hover:text-fg hover:underline">
+          <a href="/app/status" className="underline-offset-2 hover:text-fg hover:underline">
             System status
           </a>
         </footer>

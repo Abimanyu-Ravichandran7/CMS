@@ -1,0 +1,230 @@
+.business-template {
+  position: relative;
+}
+.business-template .af-blocks {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+/* Everything that carries content has to sit above .af-blocks, which is a
+   fixed full-viewport layer at z-index 0 placed last in the DOM. Anything left
+   at z-index auto is painted under it - which is what happens to a section the
+   moment it moves out of the container to run full width. */
+.business-template > .scroll-expand,
+.business-template > .solutions-roadmap-band,
+.business-template > .page-section {
+  position: relative;
+  z-index: 1;
+}
+
+/* Architectural frame around service cards */
+/* Height has to be carried the whole way down for the cards in a row to match.
+   Bootstrap already makes the columns equal height and TiltCard passes that on,
+   but this wrapper sat between them with an auto height - so .eduact-card's own
+   `height: 100%` resolved against content height and every card ended up as
+   tall as its own description. */
+.business-template .af-card-wrap {
+  position: relative;
+  border-radius: 16px;
+  height: 100%;
+}
+
+/* With the card now filling the wrapper, its content stacks: a short
+   description leaves space at the foot instead of shortening the card. */
+.business-template .af-card-wrap > .eduact-card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.business-template .af-card-wrap > .eduact-card > p {
+  /* Takes the slack, so the cards' text blocks start at the same line. */
+  flex: 1 1 auto;
+  margin-bottom: 0;
+}
+.business-template .af-card-wrap::before,
+.business-template .af-card-wrap::after {
+  content: "";
+  position: absolute;
+  width: 26px;
+  height: 26px;
+  pointer-events: none;
+  z-index: 2;
+}
+.business-template .af-card-wrap::before {
+  top: -8px;
+  left: -8px;
+  border-top: 2px solid var(--eduact-base);
+  border-left: 2px solid var(--eduact-base);
+  border-top-left-radius: 10px;
+}
+.business-template .af-card-wrap::after {
+  bottom: -8px;
+  right: -8px;
+  border-bottom: 2px solid var(--eduact-secondary);
+  border-right: 2px solid var(--eduact-secondary);
+  border-bottom-right-radius: 10px;
+}
+.business-template .af-card-wrap:hover::before {
+  border-color: var(--eduact-secondary);
+}
+.business-template .af-card-wrap:hover::after {
+  border-color: var(--eduact-base);
+}
+.business-template .af-card-wrap .eduact-card {
+  transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
+  border: 1px solid var(--eduact-soft4);
+  box-shadow: 0 1px 2px rgba(23, 42, 70, 0.04), 0 10px 24px rgba(23, 42, 70, 0.06);
+}
+.business-template .af-card-wrap:hover .eduact-card {
+  transform: translateY(-3px);
+  box-shadow: 0 14px 32px rgba(23, 42, 70, 0.11);
+  border-color: rgba(179, 38, 45, 0.28);
+}
+
+/* Section title accent (blueprint style) */
+.business-template .biz-eyebrow {
+  position: relative;
+  display: inline-block;
+  padding-left: 14px;
+}
+.business-template .biz-eyebrow::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  background: var(--eduact-base);
+  transform: translateY(-50%) rotate(45deg);
+  box-shadow: 0 0 0 2px var(--eduact-soft3);
+}
+
+/* ============================================================
+   ROADMAP CAROUSEL
+   ============================================================
+   Every word on a card is painted into its image by roadmapCards.js, so there
+   is nothing inside a card to style here - this only gives the row the room it
+   needs. The card colours are the site's three, picked in that file. */
+
+/* Full width, like container-fluid: the page's own width with Bootstrap's
+   half-gutter either side, rather than the capped container the rest of the
+   page sits in. No 100vw break-out is used - the band is a direct child of the
+   page, so 100% is already the full width and there is no scrollbar to
+   overshoot. */
+.solutions-roadmap-band {
+  width: 100%;
+  padding-inline: 12px;
+  margin-bottom: 56px;
+}
+
+/* The carousel fills the height it is given, and a card is a fraction of that,
+   so this height is what decides how large a card is drawn. */
+.rm-row {
+  position: relative;
+  height: 640px;
+  width: 100%;
+}
+
+.rm-row__hint {
+  margin: 18px 0 0;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--eduact-text);
+}
+
+/* ---- the plain gallery, under 800px ----
+   A scroll-snap strip rather than a scripted slider: the browser does the
+   swiping, the momentum and the snapping, which is smoother than anything
+   worth writing here and never fights the page's own scroll. */
+
+.rm-gallery__track {
+  display: flex;
+  gap: 14px;
+  list-style: none;
+  margin: 0;
+  /* The padding is what lets the first and last slide sit centred. */
+  padding: 4px calc((100% - min(340px, 82vw)) / 2);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+
+.rm-gallery__track::-webkit-scrollbar {
+  display: none;
+}
+
+.rm-gallery__slide {
+  flex: 0 0 min(340px, 82vw);
+  scroll-snap-align: center;
+}
+
+.rm-gallery__slide a {
+  display: block;
+  border-radius: 18px;
+  overflow: hidden;
+  box-shadow: 0 10px 28px rgba(23, 42, 70, 0.16);
+}
+
+.rm-gallery__slide img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.rm-gallery__dots {
+  display: flex;
+  justify-content: center;
+  gap: 7px;
+  margin-top: 16px;
+}
+
+.rm-gallery__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--eduact-soft4);
+  transition: background-color 0.2s ease, transform 0.2s ease;
+}
+
+.rm-gallery__dot.is-on {
+  background: var(--eduact-base);
+  transform: scale(1.35);
+}
+
+.rm-gallery__count {
+  margin: 12px 0 0;
+  text-align: center;
+  font-family: var(--heading-font);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--eduact-black);
+}
+
+@media (max-width: 991px) {
+  .rm-row {
+    height: 540px;
+  }
+}
+
+/* The card's width follows this height - width = height x 0.94 x 0.75 - and
+   the carousel does not clamp a card to its container, so the height is what
+   keeps the card inside the screen. 470 puts it at 331px wide, which clears a
+   360px phone with its gutters. */
+@media (max-width: 575px) {
+  .rm-row {
+    height: 470px;
+  }
+
+  .rm-row__hint {
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 359px) {
+  .rm-row {
+    height: 410px;
+  }
+}

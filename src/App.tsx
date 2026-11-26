@@ -178,7 +178,8 @@ export const routes: RouteObject[] = [
   },
 ];
 
-const router = createBrowserRouter(routes);
+// The application lives under /app; the public website owns the rest of the domain.
+const router = createBrowserRouter(routes, { basename: '/app' });
 
 export function App() {
   return <RouterProvider router={router} />;

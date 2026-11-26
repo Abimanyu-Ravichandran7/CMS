@@ -2,7 +2,46 @@
 import { fileURLToPath, URL } from 'node:url';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
-import { defineConfig, loadEnv } from 'vite';
+import { defineConfig, loadEnv, type Connect, type Plugin } from 'vite';
+
+/**
+ * One project, two pages:
+ *   /            the public website   (index.html -> src/site/main.jsx, Bootstrap)
+ *   /app/...     the application      (app.html   -> src/main.tsx, Tailwind)
+ * Production routing lives in vercel.json; this plugin gives the dev and
+ * preview servers the same behaviour: /app/* serves app.html, and the old
+ * application URLs (sign-in, password links, certificate checks, the student
+ * portal) redirect to their /app equivalents, so links already sent by email
+ * keep working.
+ */
+const LEGACY_APP_PATHS = /^\/(login|forgot-password|activate|reset-password|status|verify|portal)(\/[^?]*)?(\?.*)?$/;
+
+function unifiedRouting(): Plugin {
+  const handler: Connect.NextHandleFunction = (req, res, next) => {
+    const url = req.url ?? '/';
+    const legacy = LEGACY_APP_PATHS.exec(url);
+    if (legacy) {
+      res.statusCode = 308;
+      res.setHeader('Location', `/app/${legacy[1]}${legacy[2] ?? ''}${legacy[3] ?? ''}`);
+      res.end();
+      return;
+    }
+    const [path = '/', query = ''] = url.split('?');
+    if ((path === '/app' || path.startsWith('/app/')) && !path.slice(1).includes('.')) {
+      req.url = `/app.html${query ? `?${query}` : ''}`;
+    }
+    next();
+  };
+  return {
+    name: 'qaroo-unified-routing',
+    configureServer(server) {
+      server.middlewares.use(handler);
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use(handler);
+    },
+  };
+}
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
@@ -13,7 +52,7 @@ export default defineConfig(({ mode }) => {
   const apiProxyTarget = env.VITE_API_PROXY_TARGET || 'http://127.0.0.1:5000';
 
   return {
-    plugins: [react(), tailwindcss()],
+    plugins: [unifiedRouting(), react(), tailwindcss()],
 
     resolve: {
       alias: {
@@ -49,6 +88,10 @@ export default defineConfig(({ mode }) => {
       // well under 500 kB.
       chunkSizeWarningLimit: 600,
       rolldownOptions: {
+        input: {
+          index: fileURLToPath(new URL('./index.html', import.meta.url)),
+          app: fileURLToPath(new URL('./app.html', import.meta.url)),
+        },
         output: {
           codeSplitting: {
             groups: [
@@ -56,6 +99,11 @@ export default defineConfig(({ mode }) => {
               { name: 'motion', test: /node_modules[\\/](motion|motion-dom|motion-utils|framer-motion)[\\/]/, priority: 20 },
               { name: 'ui', test: /node_modules[\\/](radix-ui|@radix-ui|@floating-ui|cmdk|sonner|react-remove-scroll|react-remove-scroll-bar|aria-hidden|use-callback-ref|use-sidecar|react-style-singleton|detect-node-es|get-nonce|tslib)[\\/]/, priority: 10 },
               { name: 'data', test: /node_modules[\\/](@tanstack|react-hook-form|@hookform)[\\/]/, priority: 10 },
+              // Public website only.
+              { name: 'site-ui', test: /node_modules[\\/](react-bootstrap|@restart|bootstrap|@popperjs|dom-helpers|react-transition-group|uncontrollable|@react-aria|prop-types|warning|invariant|classnames)[\\/]/, priority: 15 },
+              { name: 'site-effects', test: /node_modules[\\/](gsap|ogl|react-intersection-observer)[\\/]/, priority: 15 },
+              // Website analytics, loaded lazily and only when configured.
+              { name: 'analytics', test: /node_modules[\\/](@firebase|firebase|idb)[\\/]/, priority: 15 },
             ],
           },
         },

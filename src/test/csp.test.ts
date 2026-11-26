@@ -1,8 +1,13 @@
 /**
- * The production Content-Security-Policy (vercel.json) allows exactly one
- * inline script: the pre-paint theme snippet in index.html, by its SHA-256.
- * Editing that snippet without updating the hash would silently break the
- * theme in production, so this test keeps them in step.
+ * Production Content-Security-Policy (vercel.json), one per page:
+ *
+ * - The application (/app, app.html) allows exactly one inline script: the
+ *   pre-paint theme snippet, by its SHA-256. Editing that snippet without
+ *   updating the hash would silently break the theme in production, so this
+ *   test keeps them in step.
+ * - The public website (index.html) allows no inline script at all; only
+ *   JSON-LD data blocks (not executed, so not subject to script-src) may be
+ *   inline there.
  */
 
 import { createHash } from 'node:crypto';
@@ -12,18 +17,41 @@ import { describe, expect, it } from 'vitest';
 
 const root = resolve(__dirname, '../..');
 
+interface HeaderBlock {
+  source: string;
+  headers: { key: string; value: string }[];
+}
+
+const vercel = JSON.parse(readFileSync(resolve(root, 'vercel.json'), 'utf8')) as { headers: HeaderBlock[] };
+const cspFor = (source: (s: string) => boolean) =>
+  vercel.headers.filter((h) => source(h.source)).flatMap((h) => h.headers).find((h) => h.key === 'Content-Security-Policy')!.value;
+const directive = (csp: string, name: string) => csp.split(';').map((d) => d.trim()).find((d) => d.startsWith(name))!;
+
 describe('content security policy', () => {
-  it('allows the inline theme script by its current hash, and nothing else inline', () => {
-    const html = readFileSync(resolve(root, 'index.html'), 'utf8');
+  it('lets the application run its inline theme script by hash, and nothing else inline', () => {
+    const html = readFileSync(resolve(root, 'app.html'), 'utf8');
     const inline = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]!);
     expect(inline).toHaveLength(1);
     const hash = `'sha256-${createHash('sha256').update(inline[0]!).digest('base64')}'`;
 
-    const vercel = JSON.parse(readFileSync(resolve(root, 'vercel.json'), 'utf8')) as { headers: { headers: { key: string; value: string }[] }[] };
-    const csp = vercel.headers.flatMap((h) => h.headers).find((h) => h.key === 'Content-Security-Policy')!.value;
-    const scriptSrc = csp.split(';').map((d) => d.trim()).find((d) => d.startsWith('script-src'))!;
-    expect(scriptSrc).toBe(`script-src 'self' ${hash}`);
+    const csp = cspFor((s) => s.startsWith('/app'));
+    expect(directive(csp, 'script-src')).toBe(`script-src 'self' ${hash}`);
     expect(csp).not.toContain("'unsafe-eval'");
-    expect(scriptSrc).not.toContain("'unsafe-inline'");
+    expect(directive(csp, 'connect-src')).toBe("connect-src 'self'");
+  });
+
+  it('keeps the public website free of inline scripts', () => {
+    const html = readFileSync(resolve(root, 'index.html'), 'utf8');
+    const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)];
+    for (const [, attrs, body] of scripts) {
+      const external = /\bsrc=/.test(attrs!);
+      const dataBlock = /type="application\/ld\+json"/.test(attrs!);
+      expect(external || dataBlock || body!.trim() === '').toBe(true);
+    }
+
+    const csp = cspFor((s) => s.startsWith('/((?!app'));
+    expect(directive(csp, 'script-src')).not.toContain("'unsafe-inline'");
+    expect(csp).not.toContain("'unsafe-eval'");
+    expect(directive(csp, 'frame-ancestors')).toBe("frame-ancestors 'none'");
   });
 });

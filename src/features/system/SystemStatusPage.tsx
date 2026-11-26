@@ -117,7 +117,7 @@ export function SystemStatusPage() {
 
         <footer className="mt-10 flex flex-wrap items-center justify-between gap-3 border-t pt-5 text-xs text-fg-subtle">
           <span>
-            Public diagnostics page. <a href="/" className="underline-offset-2 hover:text-fg hover:underline">Back to the app</a>
+            Public diagnostics page. <a href="/app" className="underline-offset-2 hover:text-fg hover:underline">Back to the app</a>
           </span>
           <span className="font-mono">{API_BASE_URL}</span>
         </footer>
