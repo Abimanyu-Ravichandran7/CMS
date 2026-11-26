@@ -176,6 +176,8 @@ export interface Viewer {
 
 /** The section each office job role works in most, moved to the top. */
 const SECTION_FIRST: Record<JobRole, string> = {
+  administrator: 'Overview',
+  accountant: 'Finance',
   counsellor: 'Growth',
   office_staff: 'Finance',
 };

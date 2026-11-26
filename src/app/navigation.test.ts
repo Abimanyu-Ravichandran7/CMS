@@ -74,6 +74,25 @@ describe('navigation follows who signed in', () => {
     expect(roleLabel({ role: 'staff', accountType: 'student' })).toBe('Student');
   });
 
+  it('gives an administrator the whole back office and an accountant a finance-first menu', () => {
+    const administrator = viewer('team', JOB_ROLE_PERMISSIONS.administrator, 'administrator');
+    expect(labels(administrator)).toEqual(
+      expect.arrayContaining(['Executive dashboard', 'Enquiries & leads', 'Fees & payments', 'Attendance', 'Placement drives', 'Inventory & assets']),
+    );
+    expect(visibleSections(administrator)[0]!.label).toBe('Overview');
+    expect(firstAllowedPath(administrator)).toBe('/');
+    expect(roleLabel({ role: 'staff', accountType: 'team', jobRole: 'administrator' })).toBe('Administrator');
+
+    const accountant = viewer('team', JOB_ROLE_PERMISSIONS.accountant, 'accountant');
+    expect(visibleSections(accountant).map((s) => s.label).slice(0, 2)).toEqual(['Overview', 'Finance']);
+    const items = labels(accountant);
+    expect(items).toEqual(expect.arrayContaining(['Fees & payments', 'Instalment plans', 'Loans & financing', 'Expenses']));
+    expect(items).not.toContain('Enquiries & leads');
+    // Accountants read financial reports, so they open on the dashboard's collection figures.
+    expect(firstAllowedPath(accountant)).toBe('/');
+    expect(roleLabel({ role: 'staff', accountType: 'team', jobRole: 'accountant' })).toBe('Accountant');
+  });
+
   it('lands each kind of account on its home', () => {
     expect(firstAllowedPath(viewer('team', ['payments:read']))).toBe('/payments');
     expect(firstAllowedPath(viewer('team', ['reports:read']))).toBe('/');

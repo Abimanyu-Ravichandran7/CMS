@@ -180,23 +180,59 @@ export const DEFAULT_FACULTY_PERMISSIONS: readonly Permission[] = [
 ];
 
 /**
- * What an office (team) account does day to day. The owner is the admin; other
- * office accounts are a counsellor (enquiries to admission) or office staff
- * (fees, payments, expenses and day-to-day operations). The job role picks
- * the starting permissions when the account is created, and shapes that
- * person's side navigation and landing page. Permissions stay authoritative:
- * the owner can still widen or narrow them per person, and the server checks
- * permissions, never the job role.
+ * What an office (team) account does day to day. The owner is the super
+ * admin. Other office accounts are:
+ *   - administrator -- runs the whole back office: every permission, but not
+ *     the owner's powers (only an owner creates, promotes or changes owners,
+ *     and nobody can grant a permission they do not hold);
+ *   - accountant    -- fees, payments, refunds, loans, expenses and financial
+ *     reports;
+ *   - counsellor    -- enquiries to admission;
+ *   - office staff  -- fees, payments, expenses and day-to-day operations.
+ * The job role picks the starting permissions when the account is created,
+ * and shapes that person's side navigation and landing page. Permissions stay
+ * authoritative: the owner can still widen or narrow them per person, and the
+ * server checks permissions, never the job role.
  */
-export const JOB_ROLES = ['counsellor', 'office_staff'] as const;
+export const JOB_ROLES = ['administrator', 'accountant', 'counsellor', 'office_staff'] as const;
 export type JobRole = (typeof JOB_ROLES)[number];
 
 export const JOB_ROLE_LABELS: Record<JobRole, string> = {
+  administrator: 'Administrator',
+  accountant: 'Accountant',
   counsellor: 'Counsellor',
   office_staff: 'Office staff',
 };
 
 export const JOB_ROLE_PERMISSIONS: Record<JobRole, readonly Permission[]> = {
+  // Every permission in the catalogue -- permissions added later are included
+  // automatically. Still not an owner: see the comment on JOB_ROLES.
+  administrator: PERMISSIONS,
+  accountant: [
+    'students:read',
+    'courses:read',
+    'admissions:read',
+    'payments:read',
+    'payments:write',
+    'payments:reverse',
+    'payments:refund',
+    'feePlans:read',
+    'feePlans:write',
+    'discounts:approve',
+    'loans:read',
+    'loans:write',
+    'loans:approve',
+    'loans:disburse',
+    'expenses:read',
+    'expenses:write',
+    'expenses:approve',
+    'reports:read',
+    'reports:financial',
+    'reports:export',
+    'reports:email',
+    'documents:read',
+    'documents:write',
+  ],
   counsellor: [
     'leads:read',
     'leads:write',

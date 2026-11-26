@@ -4,7 +4,7 @@
  * profiles and photos.
  */
 
-import { JOB_ROLE_PERMISSIONS } from '@ims/shared';
+import { JOB_ROLE_PERMISSIONS, PERMISSIONS } from '@ims/shared';
 import { eq } from 'drizzle-orm';
 import request from 'supertest';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -260,5 +260,33 @@ describe('staff profiles and photos', () => {
     const res = await owner.agent.get(`/api/v1/users/${staff.user.id}/photo`).expect(200);
     expect(res.headers['content-type']).toBe('image/png');
     expect((await signIn(app, staff.user)).user.id).toBe(staff.user.id);
+  });
+});
+
+describe('administrator and accountant job roles', () => {
+  it('start from their permission sets, and an administrator still cannot create or promote owners', async () => {
+    const create = async (name: string, email: string, jobRole: string) =>
+      (await owner.post('/api/v1/users', { name, email, role: 'staff', jobRole, temporaryPassword: 'Temp-Pass-2026' }).expect(201)).body.data;
+
+    const accountant = await create('Asha Accountant', 'asha.accountant@example.com', 'accountant');
+    expect(accountant.jobRole).toBe('accountant');
+    expect([...accountant.permissions].sort()).toEqual([...JOB_ROLE_PERMISSIONS.accountant].sort());
+
+    const administrator = await create('Arun Administrator', 'arun.administrator@example.com', 'administrator');
+    expect(administrator).toMatchObject({ role: 'staff', jobRole: 'administrator' });
+    expect([...administrator.permissions].sort()).toEqual([...PERMISSIONS].sort());
+
+    // The administrator runs the office: it may create staff with any permission it holds...
+    const admin = await login('arun.administrator@example.com', 'Temp-Pass-2026');
+    expect(admin.res.status).toBe(200);
+    const post = (url: string, body: object = {}) => admin.agent.post(url).set('X-CSRF-Token', admin.csrf).send(body);
+    const patch = (url: string, body: object) => admin.agent.patch(url).set('X-CSRF-Token', admin.csrf).send(body);
+    await post('/api/v1/users', { name: 'Second Accountant', email: 'second.accountant@example.com', role: 'staff', jobRole: 'accountant', temporaryPassword: 'Temp-Pass-2026' }).expect(201);
+
+    // ...but owner powers stay with owners.
+    await post('/api/v1/users', { name: 'Would-be Owner', email: 'would.be.owner@example.com', role: 'owner', temporaryPassword: 'Temp-Pass-2026' }).expect(403);
+    await patch(`/api/v1/users/${accountant.id}`, { role: 'owner' }).expect(403);
+    await post(`/api/v1/users/${owner.user.id}/deactivate`).expect(403);
+    await post(`/api/v1/users/${owner.user.id}/reset-password`, { temporaryPassword: 'Taken-Over-2026' }).expect(403);
   });
 });
