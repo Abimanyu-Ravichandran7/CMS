@@ -3,6 +3,11 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
   test: {
+    // Generous limits: on a busy Windows/OneDrive machine single tests have
+    // passed in isolation but exceeded the 5 s default under load. A timeout
+    // is never a pass -- assertions still fail fast.
+    testTimeout: 20_000,
+    hookTimeout: 30_000,
     projects: [
       {
         test: {
