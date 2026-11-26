@@ -10,6 +10,7 @@ const items = [
   { to: '/admin/business-solutions', label: 'Business Solutions', icon: 'B', permission: 'business.read' },
   { to: '/admin/careers', label: 'Careers', icon: '◆', permission: 'careers.read' },
   { to: '/admin/applications', label: 'Applications', icon: '⤓', permission: 'applications.read', badge: 'applications' },
+  { to: '/admin/assessments', label: 'Assessments', icon: '✎', permission: 'applications.read' },
   { to: '/admin/content', label: 'Website Content', icon: '◎', permission: 'content.update' },
   { to: '/admin/messages', label: 'Messages', icon: '✉', permission: 'contact.read', badge: 'messages' },
 ];

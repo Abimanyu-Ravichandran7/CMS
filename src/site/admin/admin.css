@@ -3097,3 +3097,22 @@ body.admin-dark .admin-form .admin-fieldset > legend {
   .admin-form .admin-add-btn { transition: none; }
   .admin-form .admin-add-btn:hover { transform: none; }
 }
+
+/* Recruitment panel (application detail) and the assessment editor. */
+.recruit-panel { margin-top: 22px; border-top: 1px solid var(--admin-border, #e5e7eb); padding-top: 14px; }
+.recruit-panel h3 { font-size: 15px; margin: 14px 0 8px; }
+.recruit-form, .recruit-feedback { margin-top: 10px; }
+.recruit-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin-bottom: 8px; }
+.recruit-row > label { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; flex: 1 1 160px; }
+.recruit-form label, .recruit-feedback label { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; }
+.recruit-row input, .recruit-row select, .recruit-feedback textarea, .recruit-form textarea { width: 100%; }
+.recruit-check { flex-direction: row !important; align-items: center; gap: 6px !important; }
+.recruit-check input { width: auto !important; }
+.recruit-link { display: flex; gap: 8px; align-items: center; margin-top: 6px; flex-wrap: wrap; }
+.recruit-link code { word-break: break-all; font-size: 12px; }
+.recruit-answers { margin: 8px 0 0 18px; font-size: 12.5px; }
+.recruit-answers li.ok { color: #1a7f37; }
+.recruit-answers li.no { color: #b42318; }
+.assess-question { border: 1px solid var(--admin-border, #e5e7eb); border-radius: 8px; padding: 12px; margin-bottom: 12px; }
+.assess-option { display: flex; gap: 8px; align-items: center; margin: 6px 0; }
+.assess-option input[type='text'] { flex: 1; }

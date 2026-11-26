@@ -3,5 +3,6 @@ Allow: /
 Disallow: /admin
 Disallow: /app
 Disallow: /api/
+Disallow: /careers/assessment
 
 Sitemap: https://www.qaroo.in/sitemap.xml

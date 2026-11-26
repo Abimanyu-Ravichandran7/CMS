@@ -130,6 +130,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { label: 'Website content', to: '/admin', icon: Globe, permission: 'website:read', audience: TEAM, external: true, keywords: ['cms', 'pages', 'programmes', 'mou', 'csr', 'public site'] },
       { label: 'Job vacancies', to: '/admin/careers', icon: Newspaper, permission: 'jobPostings:read', audience: TEAM, external: true, keywords: ['careers', 'jobs', 'openings', 'hiring'] },
       { label: 'Job applications', to: '/admin/applications', icon: FileText, permission: 'applications:read', audience: TEAM, external: true, keywords: ['candidates', 'resume', 'cv', 'hiring'] },
+      { label: 'Assessments', to: '/admin/assessments', icon: ClipboardCheck, permission: 'applications:read', audience: TEAM, external: true, keywords: ['tests', 'candidates', 'interview portal', 'hiring'] },
       { label: 'Website messages', to: '/admin/messages', icon: Inbox, permission: 'leads:read', audience: TEAM, external: true, keywords: ['contact form', 'brochure', 'enquiries'] },
     ],
   },

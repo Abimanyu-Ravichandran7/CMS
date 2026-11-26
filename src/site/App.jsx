@@ -22,6 +22,7 @@ const CSRProjects = lazy(() => import('./pages/CSRProjects'));
 const MOUDirectory = lazy(() => import('./pages/MOUDirectory'));
 const Careers = lazy(() => import('./pages/Careers'));
 const JobDetail = lazy(() => import('./pages/careers/JobDetail'));
+const Assessment = lazy(() => import('./pages/careers/Assessment'));
 const Contact = lazy(() => import('./pages/Contact'));
 const PrivacyPolicy = lazy(() => import('./pages/PrivacyPolicy'));
 const Terms = lazy(() => import('./pages/Terms'));
@@ -160,6 +161,7 @@ function App() {
               <Route path="/csr-projects" element={<PageWrapper><CSRProjects /></PageWrapper>} />
               <Route path="/mou-directory" element={<PageWrapper><MOUDirectory /></PageWrapper>} />
               <Route path="/careers" element={<PageWrapper><Careers /></PageWrapper>} />
+              <Route path="/careers/assessment" element={<PageWrapper><Assessment /></PageWrapper>} />
               <Route path="/careers/:slug" element={<PageWrapper><JobDetail /></PageWrapper>} />
               <Route path="/privacy-policy" element={<PageWrapper><PrivacyPolicy /></PageWrapper>} />
               <Route path="/terms" element={<PageWrapper><Terms /></PageWrapper>} />

@@ -1,0 +1,418 @@
+/**
+ * Recruitment after a job application (the HR side):
+ *
+ *   - interview rounds: when, how, who interviews, the result, a 1-5 rating
+ *     and written feedback (the interviewer is notified when assigned);
+ *   - online assessments: multiple-choice papers HR writes and publishes;
+ *   - invitations: a private, expiring link per candidate. Only a hash of its
+ *     token is stored; the link is shown (and optionally emailed) once.
+ *
+ * Candidates take the test through candidate.service.ts. Grading always
+ * happens on the server, against the paper as it was published.
+ */
+
+import { createHash, randomBytes } from 'node:crypto';
+import {
+  ASSESSMENT_LINK_DAYS,
+  INTERVIEW_MODES,
+  INTERVIEW_RESULTS,
+  newId,
+  nonEmptyString,
+  optionalString,
+  timestampSchema,
+  type AssessmentStatus,
+} from '@ims/shared';
+import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
+import { z } from 'zod';
+import { env } from '../../config/env';
+import { db } from '../../db';
+import { assessments, candidateAssessments, hiringInterviews, jobApplications, users, type Assessment, type AssessmentQuestion, type CandidateAssessment, type HiringInterview, type JobApplication } from '../../db/schema';
+import { recordAudit } from '../../services/audit';
+import { sendMail } from '../../services/mailer';
+import { getSettings } from '../../services/settings';
+import { ApiError } from '../../utils/ApiError';
+import type { RequestContext } from '../../utils/context';
+import { notifyUsers, safely } from '../notifications/notifications.service';
+
+async function applicationRow(id: string): Promise<JobApplication> {
+  const row = await db.select().from(jobApplications).where(eq(jobApplications.id, id)).get();
+  if (!row) throw ApiError.notFound('Application');
+  return row;
+}
+
+/* ------------------------------------------------------------------ *
+ * Interview rounds
+ * ------------------------------------------------------------------ */
+
+const interviewSchema = z.object({
+  roundName: nonEmptyString(120, 'Round'),
+  scheduledAt: timestampSchema,
+  mode: z.enum(INTERVIEW_MODES).default('in_person'),
+  location: optionalString(300),
+  interviewerId: z.string().min(1).max(64).nullish(),
+});
+
+const interviewUpdateSchema = interviewSchema
+  .extend({
+    result: z.enum(INTERVIEW_RESULTS),
+    rating: z.number().int().min(1).max(5).nullable(),
+    feedback: optionalString(4000).nullable(),
+  })
+  .partial();
+
+async function assertInterviewer(id: string | null | undefined): Promise<void> {
+  if (!id) return;
+  const user = await db.select({ isActive: users.isActive, accountType: users.accountType }).from(users).where(eq(users.id, id)).get();
+  if (!user || !user.isActive || user.accountType === 'student') {
+    throw ApiError.validation([{ path: 'interviewerId', message: 'Choose an active member of staff or faculty' }]);
+  }
+}
+
+function interviewDto(i: HiringInterview & { interviewerName?: string | null }) {
+  return {
+    id: i.id,
+    applicationId: i.applicationId,
+    roundNumber: i.roundNumber,
+    roundName: i.roundName,
+    scheduledAt: i.scheduledAt.toISOString(),
+    mode: i.mode,
+    location: i.location,
+    interviewerId: i.interviewerId,
+    interviewerName: i.interviewerName ?? null,
+    result: i.result,
+    rating: i.rating,
+    feedback: i.feedback,
+    createdAt: i.createdAt.toISOString(),
+  };
+}
+
+async function notifyInterviewer(i: HiringInterview, candidate: string): Promise<void> {
+  if (!i.interviewerId) return;
+  await safely('interviewer notice', () =>
+    notifyUsers([i.interviewerId!], {
+      type: 'interview_upcoming',
+      title: `Interview: ${candidate} (${i.roundName})`,
+      body: `Scheduled for ${i.scheduledAt.toISOString().slice(0, 16).replace('T', ' ')} UTC`,
+      link: '/admin/applications',
+      entityType: 'hiring_interview',
+      entityId: i.id,
+      dedupeKey: `hiring-interview:${i.id}:${i.interviewerId}:${i.scheduledAt.getTime()}`,
+    }),
+  );
+}
+
+export async function addInterview(ctx: RequestContext, applicationId: string, raw: unknown) {
+  const input = interviewSchema.parse(raw ?? {});
+  const application = await applicationRow(applicationId);
+  await assertInterviewer(input.interviewerId);
+  const created = await db.transaction(async (tx) => {
+    const last = await tx
+      .select({ n: sql<number>`coalesce(max(${hiringInterviews.roundNumber}), 0)`.mapWith(Number) })
+      .from(hiringInterviews)
+      .where(eq(hiringInterviews.applicationId, applicationId))
+      .get();
+    const row = await tx
+      .insert(hiringInterviews)
+      .values({
+        applicationId,
+        roundNumber: (last?.n ?? 0) + 1,
+        roundName: input.roundName,
+        scheduledAt: new Date(input.scheduledAt),
+        mode: input.mode,
+        location: input.location ?? null,
+        interviewerId: input.interviewerId ?? null,
+        createdById: ctx.actorId || null,
+      })
+      .returning()
+      .get();
+    // Scheduling moves a new or reviewed application to "interview scheduled".
+    if (application.status === 'new' || application.status === 'reviewed' || application.status === 'shortlisted') {
+      await tx.update(jobApplications).set({ status: 'scheduled' }).where(eq(jobApplications.id, applicationId)).run();
+    }
+    await recordAudit(tx, ctx, { action: 'create', entityType: 'hiring_interview', entityId: row.id, summary: `Scheduled ${row.roundName} for ${application.name}` });
+    return row;
+  });
+  await notifyInterviewer(created, application.name);
+  return interviewDto(created);
+}
+
+export async function updateInterview(ctx: RequestContext, interviewId: string, raw: unknown) {
+  const input = interviewUpdateSchema.parse(raw ?? {});
+  const existing = await db.select().from(hiringInterviews).where(eq(hiringInterviews.id, interviewId)).get();
+  if (!existing) throw ApiError.notFound('Interview');
+  if (input.interviewerId !== undefined) await assertInterviewer(input.interviewerId);
+  const set: Partial<HiringInterview> = {};
+  if (input.roundName !== undefined) set.roundName = input.roundName;
+  if (input.scheduledAt !== undefined) set.scheduledAt = new Date(input.scheduledAt);
+  if (input.mode !== undefined) set.mode = input.mode;
+  if (input.location !== undefined) set.location = input.location ?? null;
+  if (input.interviewerId !== undefined) set.interviewerId = input.interviewerId ?? null;
+  if (input.result !== undefined) set.result = input.result;
+  if (input.rating !== undefined) set.rating = input.rating;
+  if (input.feedback !== undefined) set.feedback = input.feedback ?? null;
+  if (Object.keys(set).length === 0) return interviewDto(existing);
+  const updated = await db.transaction(async (tx) => {
+    const row = await tx.update(hiringInterviews).set(set).where(eq(hiringInterviews.id, interviewId)).returning().get();
+    await recordAudit(tx, ctx, {
+      action: input.result && input.result !== existing.result ? 'status_change' : 'update',
+      entityType: 'hiring_interview',
+      entityId: interviewId,
+      summary: `Updated ${row.roundName}${input.result ? ` (${input.result})` : ''}`,
+    });
+    return row;
+  });
+  const reassigned = set.interviewerId !== undefined && set.interviewerId !== existing.interviewerId;
+  const moved = set.scheduledAt !== undefined && set.scheduledAt.getTime() !== existing.scheduledAt.getTime();
+  if (reassigned || moved) await notifyInterviewer(updated, (await applicationRow(updated.applicationId)).name);
+  return interviewDto(updated);
+}
+
+/** Active staff and faculty who can interview (for the picker). */
+export async function interviewerOptions() {
+  return await db
+    .select({ id: users.id, name: users.name })
+    .from(users)
+    .where(and(eq(users.isActive, true), inArray(users.accountType, ['team', 'faculty'])))
+    .orderBy(asc(users.name))
+    .all();
+}
+
+/* ------------------------------------------------------------------ *
+ * Assessments (the papers)
+ * ------------------------------------------------------------------ */
+
+const questionInputSchema = z
+  .object({
+    text: nonEmptyString(4000, 'Question'),
+    marks: z.coerce.number().int().min(1).max(100).default(1),
+    options: z
+      .array(z.object({ text: nonEmptyString(500, 'Option'), isCorrect: z.boolean().default(false) }))
+      .min(2, 'Give at least two options')
+      .max(8, 'At most eight options'),
+  })
+  .superRefine((q, issue) => {
+    if (q.options.filter((o) => o.isCorrect).length !== 1) issue.addIssue({ code: 'custom', path: ['options'], message: 'Mark exactly one option as correct' });
+  });
+
+const assessmentSchema = z.object({
+  title: nonEmptyString(200, 'Title'),
+  topic: optionalString(120),
+  instructions: optionalString(4000),
+  durationMinutes: z.coerce.number().int().min(1).max(240).default(20),
+  passPercent: z.coerce.number().int().min(0).max(100).default(50),
+  questions: z.array(questionInputSchema).max(200).default([]),
+});
+
+function storedQuestions(input: z.output<typeof questionInputSchema>[]): AssessmentQuestion[] {
+  return input.map((q) => {
+    const options = q.options.map((o) => ({ id: newId(), text: o.text, isCorrect: o.isCorrect }));
+    return { id: newId(), text: q.text, marks: q.marks, options: options.map(({ id, text }) => ({ id, text })), correctOptionId: options.find((o) => o.isCorrect)!.id };
+  });
+}
+
+/** For HR: the full paper, with the correct answers, in the editor's shape. */
+function assessmentDto(a: Assessment, counts?: { invited: number; submitted: number }) {
+  return {
+    id: a.id,
+    title: a.title,
+    topic: a.topic,
+    instructions: a.instructions,
+    durationMinutes: a.durationMinutes,
+    passPercent: a.passPercent,
+    status: a.status,
+    totalMarks: a.status === 'draft' ? a.questions.reduce((sum, q) => sum + q.marks, 0) : a.totalMarks,
+    questions: a.questions.map((q) => ({ id: q.id, text: q.text, marks: q.marks, options: q.options.map((o) => ({ text: o.text, isCorrect: o.id === q.correctOptionId })) })),
+    invited: counts?.invited ?? 0,
+    submitted: counts?.submitted ?? 0,
+    updatedAt: a.updatedAt.toISOString(),
+  };
+}
+
+async function assessmentRow(id: string): Promise<Assessment> {
+  const row = await db.select().from(assessments).where(eq(assessments.id, id)).get();
+  if (!row) throw ApiError.notFound('Assessment');
+  return row;
+}
+
+export async function listAssessments() {
+  const rows = await db.select().from(assessments).orderBy(desc(assessments.updatedAt)).all();
+  const usage = await db
+    .select({ id: candidateAssessments.assessmentId, invited: sql<number>`count(*)`.mapWith(Number), submitted: sql<number>`sum(${candidateAssessments.status} = 'submitted')`.mapWith(Number) })
+    .from(candidateAssessments)
+    .groupBy(candidateAssessments.assessmentId)
+    .all();
+  const byId = new Map(usage.map((u) => [u.id, { invited: u.invited, submitted: u.submitted ?? 0 }]));
+  return rows.map((r) => assessmentDto(r, byId.get(r.id)));
+}
+
+export async function getAssessment(id: string) {
+  return assessmentDto(await assessmentRow(id));
+}
+
+export async function createAssessment(ctx: RequestContext, raw: unknown) {
+  const input = assessmentSchema.parse(raw ?? {});
+  const row = await db.transaction(async (tx) => {
+    const created = await tx
+      .insert(assessments)
+      .values({ ...input, topic: input.topic ?? null, instructions: input.instructions ?? null, questions: storedQuestions(input.questions), createdById: ctx.actorId || null })
+      .returning()
+      .get();
+    await recordAudit(tx, ctx, { action: 'create', entityType: 'assessment', entityId: created.id, summary: `Created assessment "${created.title}"` });
+    return created;
+  });
+  return assessmentDto(row);
+}
+
+/** Only a draft can change: candidates must all sit the paper that was published. */
+export async function updateAssessment(ctx: RequestContext, id: string, raw: unknown) {
+  const existing = await assessmentRow(id);
+  if (existing.status !== 'draft') throw ApiError.conflict('Only a draft can be edited. Make a copy to change a published assessment.', 'NOT_DRAFT');
+  const input = assessmentSchema.parse(raw ?? {});
+  const row = await db.transaction(async (tx) => {
+    const updated = await tx
+      .update(assessments)
+      .set({ ...input, topic: input.topic ?? null, instructions: input.instructions ?? null, questions: storedQuestions(input.questions) })
+      .where(eq(assessments.id, id))
+      .returning()
+      .get();
+    await recordAudit(tx, ctx, { action: 'update', entityType: 'assessment', entityId: id, summary: `Edited assessment "${updated.title}"` });
+    return updated;
+  });
+  return assessmentDto(row);
+}
+
+const STATUS_MOVES: Record<AssessmentStatus, AssessmentStatus[]> = { draft: ['published'], published: ['archived'], archived: ['published'] };
+
+export async function setAssessmentStatus(ctx: RequestContext, id: string, raw: unknown) {
+  const { status } = z.object({ status: z.enum(['published', 'archived']) }).parse(raw ?? {});
+  const existing = await assessmentRow(id);
+  if (!STATUS_MOVES[existing.status].includes(status)) throw ApiError.conflict(`A ${existing.status} assessment cannot be ${status}.`, 'BAD_TRANSITION');
+  if (status === 'published' && existing.questions.length === 0) throw ApiError.unprocessable('Add at least one question before publishing.', 'NO_QUESTIONS');
+  const totalMarks = existing.status === 'draft' ? existing.questions.reduce((sum, q) => sum + q.marks, 0) : existing.totalMarks;
+  const row = await db.transaction(async (tx) => {
+    const updated = await tx.update(assessments).set({ status, totalMarks }).where(eq(assessments.id, id)).returning().get();
+    await recordAudit(tx, ctx, { action: 'status_change', entityType: 'assessment', entityId: id, summary: `${status === 'published' ? 'Published' : 'Archived'} assessment "${updated.title}"` });
+    return updated;
+  });
+  return assessmentDto(row);
+}
+
+/** A new draft with the same questions (the way to change a published paper). */
+export async function copyAssessment(ctx: RequestContext, id: string) {
+  const source = await assessmentRow(id);
+  const questions = source.questions.map((q) => ({ text: q.text, marks: q.marks, options: q.options.map((o) => ({ text: o.text, isCorrect: o.id === q.correctOptionId })) }));
+  return await createAssessment(ctx, { title: `${source.title} (copy)`.slice(0, 200), topic: source.topic ?? undefined, instructions: source.instructions ?? undefined, durationMinutes: source.durationMinutes, passPercent: source.passPercent, questions });
+}
+
+/* ------------------------------------------------------------------ *
+ * Invitations and results
+ * ------------------------------------------------------------------ */
+
+export const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
+
+export function assessmentLink(token: string): string {
+  return `${env.APP_URL.replace(/\/+$/, '')}/careers/assessment?t=${token}`;
+}
+
+const inviteSchema = z.object({
+  assessmentId: z.string().min(1).max(64),
+  days: z.coerce.number().int().min(ASSESSMENT_LINK_DAYS.min).max(ASSESSMENT_LINK_DAYS.max).default(ASSESSMENT_LINK_DAYS.default),
+  email: z.boolean().default(true),
+});
+
+/** HR sees the result and, per question, what was chosen and whether it was right. */
+function candidateAssessmentDto(c: CandidateAssessment, paper?: Assessment) {
+  const expired = c.status === 'invited' && c.expiresAt.getTime() < Date.now();
+  return {
+    id: c.id,
+    applicationId: c.applicationId,
+    assessmentId: c.assessmentId,
+    assessmentTitle: paper?.title ?? null,
+    status: expired ? 'expired' : c.status,
+    expiresAt: c.expiresAt.toISOString(),
+    startedAt: c.startedAt?.toISOString() ?? null,
+    submittedAt: c.submittedAt?.toISOString() ?? null,
+    autoSubmitted: c.autoSubmitted,
+    score: c.score,
+    totalMarks: c.totalMarks,
+    percent: c.percentBps === null ? null : c.percentBps / 100,
+    passed: c.passed,
+    answers:
+      c.status === 'submitted' && paper
+        ? paper.questions.map((q) => {
+            const chosen = c.answers?.[q.id];
+            return { question: q.text, chosen: q.options.find((o) => o.id === chosen)?.text ?? null, correct: chosen === q.correctOptionId, marks: q.marks };
+          })
+        : null,
+    createdAt: c.createdAt.toISOString(),
+  };
+}
+
+export async function inviteToAssessment(ctx: RequestContext, applicationId: string, raw: unknown) {
+  const input = inviteSchema.parse(raw ?? {});
+  const application = await applicationRow(applicationId);
+  const paper = await assessmentRow(input.assessmentId);
+  if (paper.status !== 'published') throw ApiError.unprocessable('Only a published assessment can be sent to candidates.', 'NOT_PUBLISHED');
+
+  const token = randomBytes(24).toString('base64url');
+  const row = await db.transaction(async (tx) => {
+    const created = await tx
+      .insert(candidateAssessments)
+      .values({ applicationId, assessmentId: paper.id, tokenHash: hashToken(token), expiresAt: new Date(Date.now() + input.days * 86_400_000), invitedById: ctx.actorId || null })
+      .returning()
+      .get();
+    await recordAudit(tx, ctx, { action: 'create', entityType: 'candidate_assessment', entityId: created.id, summary: `Invited ${application.name} to the assessment "${paper.title}"` });
+    return created;
+  });
+
+  const link = assessmentLink(token);
+  let emailed = false;
+  if (input.email) {
+    const institute = getSettings().legalName || getSettings().name;
+    try {
+      await sendMail({
+        to: [application.email],
+        subject: `Your assessment from ${institute}`,
+        text: [
+          `Dear ${application.name},`,
+          '',
+          `Thank you for applying${application.jobTitle ? ` for ${application.jobTitle}` : ''}. As the next step, please take the online assessment "${paper.title}" (${paper.durationMinutes} minutes, ${paper.questions.length} questions).`,
+          '',
+          `Open this link to begin; it works until ${row.expiresAt.toISOString().slice(0, 10)}:`,
+          link,
+          '',
+          'The timer starts when you press Start, and your answers are saved as you go.',
+          '',
+          institute,
+        ].join('\n'),
+      });
+      emailed = true;
+    } catch {
+      emailed = false; // HR still has the link to share another way.
+    }
+  }
+  return { invitation: candidateAssessmentDto(row, paper), link, emailed };
+}
+
+/** Everything HR needs on one application: interview rounds and assessment results. */
+export async function recruitmentFor(applicationId: string) {
+  await applicationRow(applicationId);
+  const interviews = await db
+    .select({ interview: hiringInterviews, interviewerName: users.name })
+    .from(hiringInterviews)
+    .leftJoin(users, eq(users.id, hiringInterviews.interviewerId))
+    .where(eq(hiringInterviews.applicationId, applicationId))
+    .orderBy(asc(hiringInterviews.roundNumber))
+    .all();
+  const invited = await db
+    .select({ invitation: candidateAssessments, paper: assessments })
+    .from(candidateAssessments)
+    .innerJoin(assessments, eq(assessments.id, candidateAssessments.assessmentId))
+    .where(eq(candidateAssessments.applicationId, applicationId))
+    .orderBy(desc(candidateAssessments.createdAt))
+    .all();
+  return {
+    interviews: interviews.map((r) => interviewDto({ ...r.interview, interviewerName: r.interviewerName })),
+    assessments: invited.map((r) => candidateAssessmentDto(r.invitation, r.paper)),
+  };
+}

@@ -4,6 +4,7 @@ import { Modal } from 'react-bootstrap';
 import { applicationApi } from '../api/applicationApi.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import PermissionGuard from '../components/PermissionGuard.jsx';
+import RecruitmentPanel from '../components/RecruitmentPanel.jsx';
 import { useNotifications } from '../context/NotificationContext.jsx';
 import { ShimmerPanel, EmptyState, ErrorState } from '../../components/ui/States';
 import { useToast } from '../../context/ToastContext';
@@ -291,7 +292,7 @@ export default function Applications() {
 
       {/* Candidate detail. A popup rather than an inline row, so a long list
           does not shift under the admin while they read one application. */}
-      <Modal show={!!detail} onHide={closeDetail} size="lg" centered scrollable>
+      <Modal show={!!detail} onHide={closeDetail} size="xl" centered scrollable>
         <Modal.Header closeButton>
           <Modal.Title style={{ fontSize: '17px' }}>
             {detail?.name}
@@ -403,6 +404,8 @@ export default function Applications() {
                   <p>{detail.notes}</p>
                 </div>
               ) : null}
+
+              <RecruitmentPanel applicationId={detail._id} canUpdate={canUpdate} onChanged={fetchApplications} />
             </>
           ) : null}
         </Modal.Body>

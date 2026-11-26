@@ -1204,3 +1204,14 @@ a.track-card:hover .btn-eduact {
   outline: 3px solid var(--eduact-secondary, #F4C430);
   outline-offset: 2px;
 }
+
+/* Candidate online assessment (/careers/assessment). */
+.assessment-page { max-width: 860px; }
+.assessment-card { background: #fff; border: 1px solid #e6e6ea; border-radius: 12px; padding: 22px 24px; margin-bottom: 16px; }
+.assessment-instructions { white-space: pre-line; background: #f7f7f5; border-radius: 8px; padding: 12px 14px; margin: 12px 0; }
+.assessment-bar { position: sticky; top: 76px; z-index: 5; display: flex; flex-wrap: wrap; gap: 16px; justify-content: space-between; align-items: center; background: #172a46; color: #fff; border-radius: 10px; padding: 10px 16px; margin-bottom: 16px; }
+.assessment-time { font-variant-numeric: tabular-nums; font-weight: 700; }
+.assessment-time.low { color: #f4c430; }
+.assessment-questions { list-style: none; padding: 0; }
+.assessment-q span { font-weight: 700; }
+.assessment-text { white-space: pre-line; font-size: 1.02rem; }
