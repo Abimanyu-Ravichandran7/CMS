@@ -33,6 +33,7 @@ import { getSettings } from '../../services/settings';
 import { ApiError } from '../../utils/ApiError';
 import type { RequestContext } from '../../utils/context';
 import { notifyUsers, safely } from '../notifications/notifications.service';
+import { candidateLoginUrl } from './candidateAccount';
 
 async function applicationRow(id: string): Promise<JobApplication> {
   const row = await db.select().from(jobApplications).where(eq(jobApplications.id, id)).get();
@@ -52,8 +53,15 @@ const interviewSchema = z.object({
   interviewerId: z.string().min(1).max(64).nullish(),
 });
 
-const interviewUpdateSchema = interviewSchema
-  .extend({
+// Every field optional and WITHOUT defaults: an update changes only what it
+// names (a default here once reset the mode to "in person" on every edit).
+const interviewUpdateSchema = z
+  .object({
+    roundName: nonEmptyString(120, 'Round'),
+    scheduledAt: timestampSchema,
+    mode: z.enum(INTERVIEW_MODES),
+    location: optionalString(300),
+    interviewerId: z.string().min(1).max(64).nullish(),
     result: z.enum(INTERVIEW_RESULTS),
     rating: z.number().int().min(1).max(5).nullable(),
     feedback: optionalString(4000).nullable(),
@@ -63,7 +71,7 @@ const interviewUpdateSchema = interviewSchema
 async function assertInterviewer(id: string | null | undefined): Promise<void> {
   if (!id) return;
   const user = await db.select({ isActive: users.isActive, accountType: users.accountType }).from(users).where(eq(users.id, id)).get();
-  if (!user || !user.isActive || user.accountType === 'student') {
+  if (!user || !user.isActive || user.accountType === 'student' || user.accountType === 'candidate') {
     throw ApiError.validation([{ path: 'interviewerId', message: 'Choose an active member of staff or faculty' }]);
   }
 }
@@ -348,50 +356,73 @@ function candidateAssessmentDto(c: CandidateAssessment, paper?: Assessment) {
   };
 }
 
+/** Create an invitation; the plain token exists only in this call's result. */
+async function createInvitation(actorId: string | null, application: JobApplication, paper: Assessment, days: number) {
+  const token = randomBytes(24).toString('base64url');
+  const row = await db
+    .insert(candidateAssessments)
+    .values({ applicationId: application.id, assessmentId: paper.id, tokenHash: hashToken(token), expiresAt: new Date(Date.now() + days * 86_400_000), invitedById: actorId || null })
+    .returning()
+    .get();
+  return { row, token };
+}
+
+/**
+ * Tell the candidate. With a candidate login they sign in and press Start
+ * (the careers page has the button); without one they get the private link.
+ */
+async function emailInvitation(application: JobApplication, paper: Assessment, row: CandidateAssessment, link: string): Promise<boolean> {
+  const institute = getSettings().legalName || getSettings().name;
+  const until = row.expiresAt.toISOString().slice(0, 10);
+  const how = application.candidateUserId
+    ? [`Sign in to the candidate portal and press "Start assessment" (available until ${until}):`, candidateLoginUrl(), '', 'Username: your email address. Password: the mobile number you gave on the application form.']
+    : [`Open this link to begin; it works until ${until}:`, link];
+  try {
+    await sendMail({
+      to: [application.email],
+      subject: `Your assessment from ${institute}`,
+      text: [
+        `Dear ${application.name},`,
+        '',
+        `Thank you for applying${application.jobTitle ? ` for ${application.jobTitle}` : ''}. As the next step, please take the online assessment "${paper.title}" (${paper.durationMinutes} minutes, ${paper.questions.length} questions).`,
+        '',
+        ...how,
+        '',
+        'The timer starts when you press Start, and your answers are saved as you go.',
+        '',
+        institute,
+      ].join('\n'),
+    });
+    return true;
+  } catch {
+    return false; // HR still has the link to share another way.
+  }
+}
+
 export async function inviteToAssessment(ctx: RequestContext, applicationId: string, raw: unknown) {
   const input = inviteSchema.parse(raw ?? {});
   const application = await applicationRow(applicationId);
   const paper = await assessmentRow(input.assessmentId);
   if (paper.status !== 'published') throw ApiError.unprocessable('Only a published assessment can be sent to candidates.', 'NOT_PUBLISHED');
 
-  const token = randomBytes(24).toString('base64url');
-  const row = await db.transaction(async (tx) => {
-    const created = await tx
-      .insert(candidateAssessments)
-      .values({ applicationId, assessmentId: paper.id, tokenHash: hashToken(token), expiresAt: new Date(Date.now() + input.days * 86_400_000), invitedById: ctx.actorId || null })
-      .returning()
-      .get();
-    await recordAudit(tx, ctx, { action: 'create', entityType: 'candidate_assessment', entityId: created.id, summary: `Invited ${application.name} to the assessment "${paper.title}"` });
-    return created;
-  });
-
+  const { row, token } = await createInvitation(ctx.actorId, application, paper, input.days);
+  await recordAudit(db, ctx, { action: 'create', entityType: 'candidate_assessment', entityId: row.id, summary: `Invited ${application.name} to the assessment "${paper.title}"` });
   const link = assessmentLink(token);
-  let emailed = false;
-  if (input.email) {
-    const institute = getSettings().legalName || getSettings().name;
-    try {
-      await sendMail({
-        to: [application.email],
-        subject: `Your assessment from ${institute}`,
-        text: [
-          `Dear ${application.name},`,
-          '',
-          `Thank you for applying${application.jobTitle ? ` for ${application.jobTitle}` : ''}. As the next step, please take the online assessment "${paper.title}" (${paper.durationMinutes} minutes, ${paper.questions.length} questions).`,
-          '',
-          `Open this link to begin; it works until ${row.expiresAt.toISOString().slice(0, 10)}:`,
-          link,
-          '',
-          'The timer starts when you press Start, and your answers are saved as you go.',
-          '',
-          institute,
-        ].join('\n'),
-      });
-      emailed = true;
-    } catch {
-      emailed = false; // HR still has the link to share another way.
-    }
-  }
+  const emailed = input.email ? await emailInvitation(application, paper, row, link) : false;
   return { invitation: candidateAssessmentDto(row, paper), link, emailed };
+}
+
+/**
+ * The vacancy's own assessment, given to every applicant automatically. With a
+ * candidate login the welcome email already says how to start it; otherwise
+ * the private link is emailed. Returns false when there is nothing to give.
+ */
+export async function assignVacancyAssessment(application: JobApplication, assessmentId: string): Promise<boolean> {
+  const paper = await db.select().from(assessments).where(eq(assessments.id, assessmentId)).get();
+  if (!paper || paper.status !== 'published') return false;
+  const { row, token } = await createInvitation(null, application, paper, ASSESSMENT_LINK_DAYS.max);
+  if (!application.candidateUserId) await emailInvitation(application, paper, row, assessmentLink(token));
+  return true;
 }
 
 /** Everything HR needs on one application: interview rounds and assessment results. */

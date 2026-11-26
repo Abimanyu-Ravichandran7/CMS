@@ -11,11 +11,11 @@ import type { DbLike } from '../../db/types';
 
 /**
  * Owners always hold the wildcard, whatever their stored list says. Student
- * logins hold nothing: the portal is reached by account type, never by
+ * and candidate logins hold nothing: the portal is reached by account type, never by
  * back-office permissions, so a mis-granted permission cannot open staff data.
  */
 export function effectivePermissions(user: Pick<User, 'role' | 'permissions' | 'accountType'>): string[] {
-  if (user.accountType === 'student') return [];
+  if (user.accountType === 'student' || user.accountType === 'candidate') return [];
   return user.role === 'owner' ? [ALL_PERMISSIONS] : [...user.permissions];
 }
 
@@ -143,6 +143,9 @@ export function toInstituteInfo(settings: InstituteSettings): InstituteInfo {
     receiptNote: settings.receiptNote,
     receiptTerms: settings.receiptTerms,
     signatoryName: settings.signatoryName,
+    billStartNumber: settings.billStartNumber,
+    hasReceiptLogo: Boolean(settings.receiptLogoKey),
+    hasSignature: Boolean(settings.signatureKey),
     timezone: settings.timezone,
     currency: settings.currency,
     locale: settings.locale,

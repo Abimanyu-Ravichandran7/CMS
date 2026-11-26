@@ -9,16 +9,11 @@ const fmt = (ms) => {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 };
 
-function Result({ result }) {
+/** Results are never shown to candidates: the office reviews them and gets in touch. */
+function Result() {
   return (
     <div className="assessment-card text-center">
       <h2>Thank you, your answers are in.</h2>
-      {result && result.score !== null ? (
-        <p className="lead">
-          You scored <strong>{result.score}</strong> of {result.totalMarks} ({result.percent}%).
-          {result.autoSubmitted ? ' Time ran out, so the answers you had saved were submitted.' : ''}
-        </p>
-      ) : null}
       <p>Our team will review your assessment with your application and get back to you.</p>
       <Link to="/careers" className="btn-eduact-outline">Back to careers</Link>
     </div>
@@ -74,7 +69,7 @@ export default function Assessment() {
       .open(token)
       .then((res) => {
         setInfo(res.data);
-        if (res.data.result) setResult(res.data.result);
+        if (res.data.status === 'submitted') setResult(true);
       })
       .catch((e) => setError(e.message || 'We could not open this assessment.'));
   }, [token]);
@@ -99,8 +94,8 @@ export default function Assessment() {
     submitted.current = true;
     setBusy(true);
     try {
-      const res = await assessmentApi.submit(token);
-      setResult(res.data);
+      await assessmentApi.submit(token);
+      setResult(true);
       setPaper(null);
     } catch (e) {
       submitted.current = false;
@@ -149,7 +144,7 @@ export default function Assessment() {
   return (
     <Container className="page-section assessment-page">
       {result ? (
-        <Result result={result} />
+        <Result />
       ) : paper ? (
         <>
           <div className="assessment-bar" role="timer" aria-live="off">

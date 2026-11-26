@@ -29,6 +29,19 @@ const DEFAULT_NAVBAR = {
   ctaPath: '/contact',
 };
 
+/**
+ * Every sign-in, in one menu. They all use the application's one login page
+ * (the tab only changes its wording); these are full page loads, since the
+ * application (/app) and the website admin (/admin) are separate pages.
+ */
+export const LOGIN_LINKS = [
+  { label: 'Staff / CRM login', hint: 'Owner, admin, staff, counsellor', href: '/app/login?as=office' },
+  { label: 'Student portal', hint: 'Classes, fees, exams, certificates', href: '/app/login?as=student' },
+  { label: 'Faculty login', hint: 'Batches, attendance, exams', href: '/app/login?as=faculty' },
+  { label: 'Candidate / Interview portal', hint: 'Job applicants: applications and assessments', href: '/app/login?as=candidate' },
+  { label: 'Website admin', hint: 'Website content and job applications', href: '/admin' },
+];
+
 const splitHalf = (arr = []) => {
   const mid = Math.ceil(arr.length / 2);
   return [arr.slice(0, mid), arr.slice(mid)];
@@ -371,6 +384,18 @@ export default function NavigationBar() {
           </Nav>
 
           <div className="d-flex align-items-center gap-3">
+            <Nav className="nav-login">
+              {renderDropdown('login', 'Login', '', (
+                <>
+                  {LOGIN_LINKS.map((l) => (
+                    <a key={l.href} href={l.href} className="dropdown-item" onClick={closeAll} style={{ padding: '10px 16px' }}>
+                      <span style={{ display: 'block', fontWeight: 700, fontSize: '14px', color: 'var(--eduact-black)' }}>{l.label}</span>
+                      <span style={{ display: 'block', fontSize: '12px', color: '#6b6b80' }}>{l.hint}</span>
+                    </a>
+                  ))}
+                </>
+              ))}
+            </Nav>
             <Link to={cfg.ctaPath} onClick={closeAll} className="btn-eduact" style={{
               fontSize: '13px',
               padding: '10px 20px',

@@ -104,6 +104,8 @@ export function stampFooters(doc: Doc, footerText: string): void {
 export interface InstituteHeader {
   name: string;
   lines: string[];
+  /** An uploaded logo (Settings > Receipts); otherwise the built-in one. */
+  logo?: Buffer | null;
 }
 
 /** Institute identity on the left, a document title block on the right. */
@@ -112,7 +114,7 @@ export function drawHeader(doc: Doc, institute: InstituteHeader, title: string, 
   const width = doc.page.width - left - doc.page.margins.right;
   let top = doc.y;
 
-  const logo = getLogoBuffer();
+  const logo = institute.logo ?? getLogoBuffer();
   if (logo) {
     try {
       doc.image(logo, left, top, { width: 130 });

@@ -49,7 +49,8 @@ import { photoRouter, portalAccessRouter } from '../modules/accounts/accounts.ro
 import { portalRouter } from '../modules/portal/portal.routes';
 import { attendanceRouter, scheduleRouter } from '../modules/schedule/schedule.routes';
 import { certificatesRouter, examsRouter, materialsRouter, verifyRouter } from '../modules/teaching.routes';
-import { candidateAssessmentRouter, recruitmentRouter } from '../modules/recruitment/recruitment.routes';
+import { candidateAssessmentRouter, candidatePortalRouter, recruitmentRouter } from '../modules/recruitment/recruitment.routes';
+import { billsRouter } from '../modules/bills/bills.routes';
 import { cmsRouter } from '../modules/website/cms.routes';
 import { publicRouter } from '../modules/website/public.routes';
 import { drivesRouter, inventoryRouter, leaveRouter, tasksRouter } from '../modules/workplace/workplace.routes';
@@ -74,6 +75,8 @@ v1Router.use(authenticate);
 v1Router.use('/notifications', notificationsRouter);
 // Student logins: their own records only.
 v1Router.use('/portal', portalRouter);
+// Candidate logins (job applicants): their own applications only, never results.
+v1Router.use('/candidate', candidatePortalRouter);
 
 // Everything below is the back office: team and faculty accounts only. A
 // student login is stopped here, whatever permissions a route checks.
@@ -90,6 +93,8 @@ v1Router.use('/admissions', admissionsRouter);
 v1Router.use('/admissions', admissionFinanceRouter);
 v1Router.use('/payments', paymentsRouter);
 v1Router.use('/legacy-receipts', legacyReceiptsRouter);
+// The bill generator (bills:generate -- owner-granted only).
+v1Router.use('/bills', billsRouter);
 v1Router.use('/adjustments', adjustmentsRouter);
 v1Router.use('/instalments', instalmentsRouter);
 v1Router.use('/loans', loansRouter);

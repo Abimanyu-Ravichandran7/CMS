@@ -22,6 +22,7 @@ import { z } from 'zod';
 import { requireAccount } from '../../middleware/auth';
 import { renderReceiptPdf } from '../../pdf/receipt';
 import { instituteToday } from '../../services/clock';
+import { receiptImages } from '../../services/receiptImages';
 import { getSettings } from '../../services/settings';
 import { contextFrom } from '../../utils/context';
 import { created, ok } from '../../utils/respond';
@@ -46,7 +47,7 @@ portalRouter.get('/receipts/:id', async (req, res) => {
   const id = paramId(req);
   await assertOwnPayment(me(req), id);
   const receipt = await getReceipt(id);
-  const pdf = await renderReceiptPdf(receipt, new Date(), getSettings().timezone);
+  const pdf = await renderReceiptPdf(receipt, new Date(), getSettings().timezone, await receiptImages());
   sendDownload(res, { buffer: pdf, fileName: `${receipt.payment.receiptNumber}.pdf`, mimeType: 'application/pdf' }, 'inline');
 });
 

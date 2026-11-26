@@ -1,5 +1,5 @@
 import { loginSchema } from '@ims/shared';
-import { Briefcase, GraduationCap, LockKeyhole, Mail, Presentation, type LucideIcon } from 'lucide-react';
+import { Briefcase, ClipboardCheck, GraduationCap, LockKeyhole, Mail, Presentation, type LucideIcon } from 'lucide-react';
 import { useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { Button } from '@/components/ui/Button';
@@ -29,7 +29,7 @@ function go(navigate: ReturnType<typeof useNavigate>, next: string) {
   else navigate(next, { replace: true });
 }
 
-type Audience = 'office' | 'faculty' | 'student';
+type Audience = 'office' | 'faculty' | 'student' | 'candidate';
 
 /**
  * Who is signing in. This only changes the wording and the help links: the
@@ -57,6 +57,13 @@ const AUDIENCES: Record<Audience, { label: string; icon: LucideIcon; title: stri
     icon: GraduationCap,
     title: 'Student portal',
     help: 'Use the email you gave at admission to see your classes, attendance, exams, fees and certificates.',
+    placeholder: 'you@example.com',
+  },
+  candidate: {
+    label: 'Candidate',
+    icon: ClipboardCheck,
+    title: 'Candidate portal',
+    help: 'For job applicants. Username: the email on your application. Password: the mobile number you gave on the form.',
     placeholder: 'you@example.com',
   },
 };
@@ -128,7 +135,7 @@ export function LoginPage() {
 
   return (
     <AuthLayout>
-      <SegmentedList label="Who is signing in" className="grid grid-cols-3 gap-1 rounded-control border bg-surface p-1">
+      <SegmentedList label="Who is signing in" className="grid grid-cols-2 gap-1 rounded-control border bg-surface p-1 sm:grid-cols-4">
         {AUDIENCE_KEYS.map((key) => {
           const { label, icon: Icon } = AUDIENCES[key];
           return (

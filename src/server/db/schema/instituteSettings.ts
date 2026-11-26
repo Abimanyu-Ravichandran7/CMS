@@ -45,6 +45,11 @@ export const instituteSettings = table(
     receiptTerms: str('receipt_terms'),
     /** Name printed under "Authorised signatory" on receipts. */
     signatoryName: str('signatory_name'),
+    /** First number of the bill generator's series (it continues the old generator's). */
+    billStartNumber: int('bill_start_number').notNull().default(848),
+    /** Uploaded images printed on bills and receipts (private file store keys). */
+    receiptLogoKey: str('receipt_logo_key'),
+    signatureKey: str('signature_key'),
 
     timezone: str('timezone').notNull(),
     currency: str('currency').notNull(),

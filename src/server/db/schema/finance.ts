@@ -12,6 +12,7 @@ import {
   EXPENSE_APPROVAL_STATUSES,
   FINANCE_TYPES,
   LOAN_STATUSES,
+  BILL_STATUSES,
   PAYMENT_DIRECTIONS,
   PAYMENT_METHODS,
   PAYMENT_TYPES,
@@ -21,6 +22,7 @@ import {
   type LoanStatus,
   type PaymentDirection,
   type PaymentMethod,
+  type BillStatus,
   type PaymentType,
   type ReceiptIssuer,
   type TransactionStatus,
@@ -294,3 +296,50 @@ export const legacyReceipts = table(
 );
 
 export type LegacyReceipt = typeof legacyReceipts.$inferSelect;
+
+/**
+ * Bills from the bill generator for walk-in payers (no admission): workshop
+ * fees, one-off certificates, short courses. Their own number series
+ * (continuing the old receipt generator's). A draft has no number; an issued
+ * bill is never edited or deleted, only cancelled with a reason. Bills for
+ * admitted students are payments above. Access: bills:generate (owner only
+ * unless the owner grants it).
+ */
+export const bills = table(
+  'bills',
+  {
+    id: id(),
+    billNumber: int('bill_number'),
+    billDate: dateOnly('bill_date').notNull(),
+    payerName: str('payer_name').notNull(),
+    courseName: str('course_name'),
+    address: str('address'),
+    phone: str('phone'),
+    feeHeads: json<{ head: string; amountMinor: number }[]>('fee_heads').notNull(),
+    totalMinor: money('total_minor').notNull(),
+    method: enumStr('method', PAYMENT_METHODS).$type<PaymentMethod>().notNull(),
+    referenceNumber: str('reference_number'),
+    notes: str('notes'),
+    status: enumStr('status', BILL_STATUSES).$type<BillStatus>().notNull().default('draft'),
+    issuer: json<ReceiptIssuer>('issuer'),
+    verifyCode: str('verify_code'),
+    issuedAt: instant('issued_at'),
+    issuedById: ref('issued_by_id').references(() => users.id),
+    cancelledAt: instant('cancelled_at'),
+    cancelledById: ref('cancelled_by_id').references(() => users.id),
+    cancelReason: str('cancel_reason'),
+    createdById: ref('created_by_id').references(() => users.id),
+    ...timestamps(),
+  },
+  (t) => [
+    uniqueIndex('bills_number_unique').on(t.billNumber),
+    index('bills_status_idx').on(t.status, t.billDate),
+    check('bills_status_check', inList(t.status, BILL_STATUSES)),
+    check('bills_method_check', inList(t.method, PAYMENT_METHODS)),
+    check('bills_date_format', isDateOnly(t.billDate)),
+    check('bills_total_positive', sql`${t.totalMinor} > 0`),
+    check('bills_numbered_when_issued', sql`(${t.status} = 'draft') = (${t.billNumber} is null)`),
+  ],
+);
+
+export type Bill = typeof bills.$inferSelect;

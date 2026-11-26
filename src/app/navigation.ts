@@ -102,6 +102,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { label: 'Instalment plans', to: '/instalments', icon: CalendarClock, permission: 'feePlans:read', audience: TEAM, keywords: ['due', 'overdue', 'schedule'] },
       { label: 'Loans & financing', to: '/loans', icon: Landmark, permission: 'loans:read', audience: TEAM, keywords: ['finance', 'emi', 'disbursement'] },
       { label: 'Expenses', to: '/expenses', icon: HandCoins, permission: 'expenses:read', audience: TEAM, keywords: ['spend', 'costs', 'bills'] },
+      { label: 'Bill generator', to: '/bills', icon: Receipt, permission: 'bills:generate', audience: TEAM, keywords: ['receipt generator', 'walk-in', 'bill', 'invoice'] },
       { label: 'Earlier receipts', to: '/legacy-receipts', icon: Archive, permission: 'payments:read', audience: TEAM, keywords: ['receipt generator', 'old receipts', 'history'] },
     ],
   },
@@ -184,7 +185,19 @@ export const STUDENT_NAV_SECTIONS: NavSection[] = [
   },
 ];
 
-export const ALL_NAV_ITEMS = [...NAV_SECTIONS, ...STUDENT_NAV_SECTIONS].flatMap((s) => s.items);
+/** The candidate portal (job applicants): their own applications only. */
+export const CANDIDATE_NAV_SECTIONS: NavSection[] = [
+  {
+    label: 'My applications',
+    items: [
+      { label: 'Overview', to: '/candidate', icon: House, audience: ['candidate'], keywords: ['home', 'applications', 'interviews'] },
+      { label: 'Assessments', to: '/candidate/assessments', icon: ClipboardCheck, audience: ['candidate'], keywords: ['test', 'exam'] },
+      { label: 'My profile', to: '/account', icon: UserRound, audience: ['candidate'], keywords: ['password'] },
+    ],
+  },
+];
+
+export const ALL_NAV_ITEMS = [...NAV_SECTIONS, ...STUDENT_NAV_SECTIONS, ...CANDIDATE_NAV_SECTIONS].flatMap((s) => s.items);
 
 type Can = (permission: Permission) => boolean;
 
@@ -208,6 +221,7 @@ const SECTION_FIRST: Record<JobRole, string> = {
 /** What to call the signed-in person's role (account menu, staff list). */
 export function roleLabel(user: { role: string; accountType: AccountType; jobRole?: JobRole | null }): string {
   if (user.accountType === 'student') return 'Student';
+  if (user.accountType === 'candidate') return 'Job candidate';
   if (user.accountType === 'faculty') return 'Faculty';
   if (user.role === 'owner') return 'Owner / Admin';
   return user.jobRole ? JOB_ROLE_LABELS[user.jobRole] : 'Staff';
@@ -220,7 +234,7 @@ function allowed(item: NavItem, viewer: Viewer): boolean {
 }
 
 export function visibleSections(viewer: Viewer): NavSection[] {
-  const source = viewer.accountType === 'student' ? STUDENT_NAV_SECTIONS : NAV_SECTIONS;
+  const source = viewer.accountType === 'student' ? STUDENT_NAV_SECTIONS : viewer.accountType === 'candidate' ? CANDIDATE_NAV_SECTIONS : NAV_SECTIONS;
   const sections = source
     .map((section) => ({ ...section, items: section.items.filter((item) => allowed(item, viewer)) }))
     .filter((section) => section.items.length > 0);
@@ -248,6 +262,7 @@ export function isExternalPath(path: string): boolean {
 /** Where to land after sign-in: the first page of the person's own menu. */
 export function firstAllowedPath(viewer: Viewer): string {
   if (viewer.accountType === 'student') return '/portal';
+  if (viewer.accountType === 'candidate') return '/candidate';
   if (viewer.accountType === 'faculty') return '/';
   return visibleItems(viewer)[0]?.to ?? '/notifications';
 }
@@ -276,6 +291,6 @@ export const QUICK_ACTIONS: QuickAction[] = [
 ];
 
 export function visibleQuickActions(viewer: Viewer): QuickAction[] {
-  if (viewer.accountType === 'student') return [];
+  if (viewer.accountType === 'student' || viewer.accountType === 'candidate') return [];
   return QUICK_ACTIONS.filter((a) => (a.audience ?? DEFAULT_AUDIENCE).includes(viewer.accountType) && viewer.can(a.permission));
 }

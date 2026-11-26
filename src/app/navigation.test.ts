@@ -112,6 +112,23 @@ describe('navigation follows who signed in', () => {
     expect(isExternalPath('/leads')).toBe(false);
   });
 
+  it('gives a job candidate only the candidate portal', () => {
+    const candidate = viewer('candidate', []);
+    expect(labels(candidate)).toEqual(['Overview', 'Assessments', 'My profile']);
+    expect(firstAllowedPath(candidate)).toBe('/candidate');
+    expect(visibleQuickActions(candidate)).toEqual([]);
+    expect(roleLabel({ role: 'staff', accountType: 'candidate' })).toBe('Job candidate');
+    // Even a mistakenly granted permission shows no office page.
+    expect(labels(viewer('candidate', ['leads:read']))).not.toContain('Enquiries & leads');
+  });
+
+  it('shows the bill generator only with its own permission', () => {
+    expect(labels(viewer('team', ['payments:read']))).not.toContain('Bill generator');
+    expect(labels(viewer('team', ['payments:read', 'bills:generate']))).toContain('Bill generator');
+    expect(labels(viewer('team', [...JOB_ROLE_PERMISSIONS.administrator], 'administrator'))).not.toContain('Bill generator');
+    expect(labels(viewer('team', ['*']))).toContain('Bill generator');
+  });
+
   it('lands each kind of account on its home', () => {
     expect(firstAllowedPath(viewer('team', ['payments:read']))).toBe('/payments');
     expect(firstAllowedPath(viewer('team', ['reports:read']))).toBe('/');

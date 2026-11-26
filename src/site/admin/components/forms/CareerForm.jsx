@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { recruitmentApi } from '../../api/recruitmentApi.js';
 import { StringListEditor, ModuleListEditor, SeoFields } from './ContentFields.jsx';
 import { slugify } from '../../../utils/slug.js';
 
@@ -14,7 +15,7 @@ const EMPLOYMENT_TYPES = [
 const defaults = {
   title: '', pageName: '', slug: '', status: 'draft', displayOrder: 0,
   jobType: '', experience: '', department: '', location: 'Coimbatore',
-  employmentType: 'FULL_TIME', overview: '', note: '',
+  employmentType: 'FULL_TIME', overview: '', note: '', assessmentId: '',
   responsibilities: [''], techStack: [{ title: '', items: [''] }],
   requiredSkills: [''], preferredSkills: [''], qualifications: [''],
   trainingAreas: [''], idealCandidate: [''], benefits: [''], knowledgeAreas: [''],
@@ -71,6 +72,11 @@ export default function CareerForm({ initial, onSubmit, submitting }) {
     };
   });
   const [slugAuto, setSlugAuto] = useState(() => !initial || !initial.slug);
+  // Published assessments HR can attach (empty without recruitment access).
+  const [papers, setPapers] = useState([]);
+  useEffect(() => {
+    recruitmentApi.listAssessments().then((r) => setPapers((r.data || []).filter((p) => p.status === 'published'))).catch(() => setPapers([]));
+  }, []);
 
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
 
@@ -169,6 +175,19 @@ export default function CareerForm({ initial, onSubmit, submitting }) {
           </select>
           <small className="admin-hint">
             Used by the JobPosting structured data Google reads - keep it accurate.
+          </small>
+        </div>
+        <div className="field">
+          <label htmlFor="job-assessment">Assessment for applicants</label>
+          <select id="job-assessment" value={form.assessmentId || ''} onChange={(e) => set('assessmentId', e.target.value)}>
+            <option value="">None</option>
+            {papers.map((p) => (
+              <option key={p.id} value={p.id}>{p.title} ({p.durationMinutes} min)</option>
+            ))}
+            {form.assessmentId && !papers.some((p) => p.id === form.assessmentId) && <option value={form.assessmentId}>Current assessment</option>}
+          </select>
+          <small className="admin-hint">
+            Everyone who applies for this role gets it in their candidate portal, with a Start button.
           </small>
         </div>
         <div className="field">

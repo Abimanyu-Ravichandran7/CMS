@@ -27,6 +27,7 @@ import { db } from '../../db';
 import { expenseCategories, INSTITUTE_SETTINGS_ID, instituteSettings, jobCategories, leadSources } from '../../db/schema';
 import { requirePermission } from '../../middleware/auth';
 import { diff, recordAudit } from '../../services/audit';
+import { RECEIPT_IMAGE_KINDS, clearReceiptImage, readReceiptImage, saveReceiptImage, type ReceiptImageKind } from '../../services/receiptImages';
 import { getSettings, loadSettings } from '../../services/settings';
 import { ApiError } from '../../utils/ApiError';
 import { contextFrom } from '../../utils/context';
@@ -65,6 +66,34 @@ settingsRouter.patch('/', requirePermission('settings:write'), async (req, res) 
   // Other server instances pick the change up within a minute (ensureSettings).
   await loadSettings();
   ok(res, toInstituteInfo(updated));
+});
+
+/* ------------------------------------------------------------------ *
+ * Images printed on bills and receipts (logo, signature)
+ * ------------------------------------------------------------------ */
+
+function imageKind(raw: unknown): ReceiptImageKind {
+  if (!(RECEIPT_IMAGE_KINDS as readonly string[]).includes(String(raw))) throw ApiError.notFound('Image');
+  return raw as ReceiptImageKind;
+}
+
+settingsRouter.get('/receipt-images/:kind', requirePermission('settings:read'), async (req, res) => {
+  const image = await readReceiptImage(imageKind(req.params.kind));
+  if (!image) throw ApiError.notFound('Image');
+  res.setHeader('Content-Type', image.mime);
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.end(image.buffer);
+});
+
+settingsRouter.put('/receipt-images/:kind', requirePermission('settings:write'), async (req, res) => {
+  await saveReceiptImage(contextFrom(req), imageKind(req.params.kind), req.body?.dataUrl);
+  ok(res, toInstituteInfo(getSettings()));
+});
+
+settingsRouter.delete('/receipt-images/:kind', requirePermission('settings:write'), async (req, res) => {
+  await clearReceiptImage(contextFrom(req), imageKind(req.params.kind));
+  ok(res, toInstituteInfo(getSettings()));
 });
 
 /* ------------------------------------------------------------------ *

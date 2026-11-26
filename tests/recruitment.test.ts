@@ -10,7 +10,7 @@ import { eq } from 'drizzle-orm';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { db } from '../src/server/db';
 import { candidateAssessments } from '../src/server/db/schema';
-import { importInterviewPortal } from '../src/server/modules/recruitment/legacyImport';
+import { importInterviewPortal, PORTAL_TOPICS, seedPortalTopics } from '../src/server/modules/recruitment/legacyImport';
 import { bootstrap, clientWith, ownerClient, type Client } from './support';
 
 let app: Awaited<ReturnType<typeof bootstrap>>;
@@ -123,8 +123,12 @@ describe('assessments', () => {
     const resumed = (await candidate('start', { token }).expect(200)).body.data;
     expect(Object.keys(resumed.answers)).toHaveLength(2);
 
+    // The candidate learns only that it was submitted: results stay with the office.
     const result = (await candidate('submit', { token }).expect(200)).body.data;
-    expect(result).toMatchObject({ score: 2, totalMarks: 3, passed: true, autoSubmitted: false });
+    expect(result).toEqual({ submitted: true });
+    const after = (await candidate('open', { token }).expect(200)).body.data;
+    expect(after.status).toBe('submitted');
+    expect(JSON.stringify(after)).not.toMatch(/score|passed|percent/);
     await candidate('answer', { token, questionId: defQ.id, optionId: defQ.options[1].id }).expect(409);
 
     const view = (await hr.get(`/api/v1/recruitment/applications/${id}`).expect(200)).body.data.assessments[0];
@@ -146,7 +150,8 @@ describe('assessments', () => {
       await candidate('answer', { token, questionId: lenQ.id, optionId: lenQ.options[1].id }).expect(409);
       const landing = (await candidate('open', { token }).expect(200)).body.data;
       expect(landing.status).toBe('submitted');
-      expect(landing.result).toMatchObject({ score: 2, autoSubmitted: true });
+      const [graded] = (await hr.get(`/api/v1/recruitment/applications/${id}`).expect(200)).body.data.assessments;
+      expect(graded).toMatchObject({ score: 2, autoSubmitted: true });
     } finally {
       vi.useRealTimers();
     }
@@ -178,5 +183,20 @@ describe('candidates from the old Interview Portal', () => {
     const [a] = (await hr.get('/api/v1/cms/applications?search=portal.person@example.com').expect(200)).body.data.applications;
     expect(a).toMatchObject({ name: 'Portal Person', status: 'new' });
     expect(a.notes).toContain('not imported');
+  });
+});
+
+describe('the Interview Portal topics', () => {
+  it('arrive as eight empty drafts, once, ready for HR to fill and publish', async () => {
+    expect(await seedPortalTopics()).toEqual({ created: 8, existing: 0 });
+    expect(await seedPortalTopics()).toEqual({ created: 0, existing: 8 });
+    const list = (await hr.get('/api/v1/recruitment/assessments').expect(200)).body.data as { title: string; status: string; questions: unknown[]; durationMinutes: number }[];
+    for (const topic of PORTAL_TOPICS) {
+      const draft = list.find((a) => a.title === `${topic} assessment`);
+      expect(draft).toMatchObject({ status: 'draft', questions: [], durationMinutes: 20 });
+    }
+    // An empty draft cannot be published (and so never reaches a candidate).
+    const html = list.find((a) => a.title === 'HTML assessment') as unknown as { id: string };
+    await hr.post(`/api/v1/recruitment/assessments/${html.id}/status`, { status: 'published' }).expect(422);
   });
 });

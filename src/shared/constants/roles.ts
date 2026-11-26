@@ -19,16 +19,19 @@ export const ROLE_LABELS: Record<Role, string> = {
  * Who an account is for. It decides which application the person sees:
  *   team    -- owner and office staff: the full back office, by permission;
  *   faculty -- a trainer: only their own batches (enforced on the server);
- *   student -- the student portal only, scoped to their own records.
+ *   student -- the student portal only, scoped to their own records;
+ *   candidate -- a job applicant: the candidate portal only (their own
+ *               applications, interviews and assessments; never results).
  * Kept separate from `role` (owner/staff), which governs administration.
  */
-export const ACCOUNT_TYPES = ['team', 'faculty', 'student'] as const;
+export const ACCOUNT_TYPES = ['team', 'faculty', 'student', 'candidate'] as const;
 export type AccountType = (typeof ACCOUNT_TYPES)[number];
 
 export const ACCOUNT_TYPE_LABELS: Record<AccountType, string> = {
   team: 'Team member',
   faculty: 'Faculty',
   student: 'Student',
+  candidate: 'Job candidate',
 };
 
 export const PERMISSIONS = [
@@ -118,6 +121,10 @@ export const PERMISSIONS = [
 
   // Bulk import of leads and students from CSV/Excel
   'data:import',
+
+  // The bill generator (bills for walk-in payers as well as students). Held
+  // only by the owner unless the owner grants it: no job role includes it.
+  'bills:generate',
 
   // The public website: page copy, programmes, solutions, MOUs, CSR projects.
   // Publishing (and removing) is separate from editing, so a writer's draft
@@ -222,9 +229,10 @@ export const JOB_ROLE_LABELS: Record<JobRole, string> = {
 };
 
 export const JOB_ROLE_PERMISSIONS: Record<JobRole, readonly Permission[]> = {
-  // Every permission in the catalogue -- permissions added later are included
-  // automatically. Still not an owner: see the comment on JOB_ROLES.
-  administrator: PERMISSIONS,
+  // Every permission in the catalogue (permissions added later are included
+  // automatically) except the bill generator, which only the owner grants.
+  // Still not an owner: see the comment on JOB_ROLES.
+  administrator: PERMISSIONS.filter((p) => p !== 'bills:generate'),
   accountant: [
     'students:read',
     'courses:read',
@@ -261,6 +269,7 @@ export const JOB_ROLE_PERMISSIONS: Record<JobRole, readonly Permission[]> = {
     'batches:read',
     'documents:read',
     'documents:write',
+    'applications:read',
   ],
   office_staff: [
     'students:read',
@@ -282,6 +291,7 @@ export const JOB_ROLE_PERMISSIONS: Record<JobRole, readonly Permission[]> = {
     'documents:read',
     'documents:write',
     'inventory:read',
+    'applications:read',
   ],
   content_manager: ['website:read', 'website:write', 'website:publish', 'jobPostings:read', 'jobPostings:write'],
   hr: ['jobPostings:read', 'jobPostings:write', 'applications:read', 'applications:write', 'leave:approve', 'documents:read'],

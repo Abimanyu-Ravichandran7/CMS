@@ -27,6 +27,7 @@ import {
   getApplication,
   getMessage,
   listApplications,
+  listClientErrors,
   listMessages,
   resolveMessage,
   saveMessageRemarks,
@@ -146,6 +147,12 @@ cmsRouter.put('/content/:page', requirePermission('website:write'), async (req, 
 cmsRouter.post('/media', requireAnyPermission('website:write', 'jobPostings:write'), async (req, res) => {
   const dataUrl = typeof req.body?.dataUrl === 'string' ? req.body.dataUrl : '';
   created(res, { url: await saveImage(contextFrom(req), dataUrl) });
+});
+
+/* Browser error reports from the public website (diagnostics) ---------------- */
+
+cmsRouter.get('/client-errors', requirePermission('settings:read'), async (_req, res) => {
+  ok(res, { errors: await listClientErrors() });
 });
 
 /* Website messages (contact and brochure forms) ----------------------------- */

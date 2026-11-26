@@ -8,7 +8,7 @@ Portal); see [docs/MIGRATION.md](docs/MIGRATION.md) for how their data comes acr
 | Page | Address | What it is |
 |---|---|---|
 | Public website | `/` | www.qaroo.in: programmes, business solutions, careers, MOUs, CSR; contact, brochure and job-application forms |
-| Back office | `/app` | Everything below, for staff, faculty and students (one sign-in at `/app/login`) |
+| Back office | `/app` | Everything below, for staff, faculty, students and job candidates (one sign-in at `/app/login`; the website's **Login** menu lists every kind) |
 | Website admin | `/admin` | Page copy, programmes, solutions, vacancies, MOUs, CSR, applications, assessments, website messages, signed in through `/app` |
 
 The back office covers the full student lifecycle:
@@ -230,6 +230,7 @@ Production problems are covered in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#7-tro
 
 ## Documentation
 
+- [Where everything from the four old projects lives](docs/FEATURES.md)
 - [Migration and cut-over](docs/MIGRATION.md): bringing the old systems' data across, and the switch-over checklist
 - [Architecture](docs/ARCHITECTURE.md): decisions, data model, financial definitions, known limitations
 - [API reference](docs/API.md): conventions, error codes, every endpoint with its permission

@@ -15,6 +15,10 @@ const GROUP_LABELS: Record<string, string> = {
   reports: 'Reports',
   documents: 'Documents',
   data: 'Data import',
+  bills: 'Bill generator',
+  website: 'Website content',
+  jobPostings: 'Job vacancies',
+  applications: 'Job applications',
   users: 'Staff accounts',
   settings: 'Settings',
   audit: 'Audit history',
@@ -35,6 +39,8 @@ const ACTION_LABELS: Record<string, string> = {
   email: 'Email reports',
   restricted: 'Restricted files',
   import: 'Bulk import',
+  publish: 'Publish & remove',
+  generate: 'Generate bills (owner grants only)',
 };
 
 export interface PermissionGroup {

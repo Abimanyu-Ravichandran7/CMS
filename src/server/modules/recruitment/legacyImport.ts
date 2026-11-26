@@ -15,7 +15,7 @@ import { phoneSchema } from '@ims/shared';
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../../db';
-import { jobApplications } from '../../db/schema';
+import { assessments, jobApplications } from '../../db/schema';
 
 const rowSchema = z.object({
   candidate_id: z.string().trim().min(1).max(100),
@@ -66,6 +66,47 @@ export async function importInterviewPortal(rows: unknown): Promise<PortalImport
       })
       .run();
     result.imported += 1;
+  }
+  return result;
+}
+
+/* The Interview Portal's eight test topics, as empty drafts ------------------ */
+
+/** The portal's topics; its questions are not copied (wrong answer keys). */
+export const PORTAL_TOPICS = ['HTML', 'CSS', 'JavaScript', 'Python', 'React', 'SQL', 'Java', 'Excel'] as const;
+
+/** The portal's instructions, updated for how tests work now (answers save; refresh is safe). */
+export const PORTAL_INSTRUCTIONS = [
+  'GENERAL GUIDELINES',
+  '- This is a timed assessment. The timer starts when you press Start.',
+  '- Your answers are saved as you choose them; if the page reloads, open the assessment again to continue.',
+  '- Once submitted, answers cannot be changed.',
+  '',
+  'TEST RULES',
+  '- Multiple-choice questions; no negative marking.',
+  '- You may move between questions before you submit.',
+  '- Submitting before the timer ends is allowed; when time is up, your saved answers are submitted.',
+  '',
+  'CODE OF CONDUCT',
+  '- Attempt the test on your own, without outside help.',
+  '- Do not copy answers from other sources, switch tabs or use several devices.',
+  '- Any malpractice leads to disqualification.',
+].join('\n');
+
+/**
+ * One draft assessment per portal topic, for HR (or a subject expert) to add
+ * correct questions and publish. Existing titles are left alone.
+ */
+export async function seedPortalTopics(createdById: string | null = null): Promise<{ created: number; existing: number }> {
+  const result = { created: 0, existing: 0 };
+  for (const topic of PORTAL_TOPICS) {
+    const title = `${topic} assessment`;
+    if (await db.select({ id: assessments.id }).from(assessments).where(eq(assessments.title, title)).get()) {
+      result.existing += 1;
+      continue;
+    }
+    await db.insert(assessments).values({ title, topic, instructions: PORTAL_INSTRUCTIONS, durationMinutes: 20, passPercent: 60, status: 'draft', questions: [], createdById }).run();
+    result.created += 1;
   }
   return result;
 }

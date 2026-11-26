@@ -34,6 +34,8 @@ import type { RequestContext } from '../../utils/context';
 import { containsText } from '../../utils/pagination';
 import { ALLOWED_TYPES, checkFile, type UploadedFile } from '../documents/documents.service';
 import { recordWebsiteLead } from '../leads/leads.service';
+import { candidateLoginFor, sendCandidateWelcome } from '../recruitment/candidateAccount';
+import { assignVacancyAssessment } from '../recruitment/recruitment.service';
 import { notifyPermission, safely } from '../notifications/notifications.service';
 
 /** Public submissions have no signed-in person; the audit trail names the website. */
@@ -274,6 +276,9 @@ export async function submitApplication(raw: unknown, file: UploadedFile | undef
     resume = { key, mime, name: file.originalname.replace(/[^\w.\- ()]+/g, '_').slice(0, 200), size: file.size };
   }
 
+  // The applicant's candidate login: email + mobile number (see candidateAccount.ts).
+  const login = await candidateLoginFor(a);
+
   const saved = await db
     .insert(jobApplications)
     .values({
@@ -294,9 +299,28 @@ export async function submitApplication(raw: unknown, file: UploadedFile | undef
       resumeMime: resume?.mime ?? null,
       resumeName: resume?.name ?? null,
       resumeSize: resume?.size ?? null,
+      candidateUserId: login.userId,
     })
     .returning()
     .get();
+
+  // The vacancy's own assessment, if it has one, is given straight away.
+  const vacancyAssessment = typeof job?.data.assessmentId === 'string' ? job.data.assessmentId : '';
+  const hasAssessment = vacancyAssessment ? await assignVacancyAssessment(saved, vacancyAssessment) : false;
+  if (login.created) await sendCandidateWelcome({ ...a, jobTitle: saved.jobTitle }, hasAssessment);
+  if (login.conflict) {
+    await safely('candidate login conflict', () =>
+      notifyPermission('applications:read', {
+        type: 'job_application',
+        title: `Application from ${saved.name}: no candidate login created`,
+        body: 'The email belongs to an existing staff, faculty or student account, which was left untouched. Send any assessment as a private link.',
+        link: '/admin/applications',
+        entityType: 'job_application',
+        entityId: saved.id,
+        dedupeKey: `job-application:${saved.id}:login-conflict`,
+      }),
+    );
+  }
 
   await safely('job application', () =>
     notifyPermission('applications:read', {
@@ -452,3 +476,9 @@ export async function recordClientError(raw: unknown): Promise<void> {
   if (cutoff) await db.delete(clientErrors).where(lt(clientErrors.createdAt, cutoff.createdAt)).run();
 }
 
+
+/** The most recent reports, newest first (kept short-term; see KEEP_CLIENT_ERRORS). */
+export async function listClientErrors() {
+  const rows = await db.select().from(clientErrors).orderBy(desc(clientErrors.createdAt)).limit(200).all();
+  return rows.map((e) => ({ id: e.id, message: e.message, stack: e.stack, url: e.url, userAgent: e.userAgent, extra: e.extra, createdAt: e.createdAt.toISOString() }));
+}

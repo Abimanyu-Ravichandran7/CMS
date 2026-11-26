@@ -1,15 +1,24 @@
 /**
- * A candidate taking an assessment through their private link. No account:
- * the link's token is the key (only its hash is stored). The correct answers
- * never leave the server; answers are saved as the candidate goes, so a
- * refresh or a dropped connection loses nothing; the clock is the server's,
- * and an attempt past its deadline is graded with what was saved by then.
+ * A candidate taking an assessment, reached two ways:
+ *
+ *   - signed in to the candidate portal (account type 'candidate'), for the
+ *     assessments on their own applications; or
+ *   - through a private link (for applicants without a candidate login); the
+ *     link's token is the key and only its hash is stored.
+ *
+ * The correct answers never leave the server; answers are saved as the
+ * candidate goes, so a refresh or a dropped connection loses nothing; the
+ * clock is the server's, and an attempt past its deadline is graded with what
+ * was saved by then.
+ *
+ * Results are NEVER shown to the candidate (the owner's decision): only office
+ * logins with applications:read see scores, in the website admin.
  */
 
-import { eq, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../../db';
-import { assessments, candidateAssessments, jobApplications, type Assessment, type CandidateAssessment } from '../../db/schema';
+import { assessments, candidateAssessments, hiringInterviews, jobApplications, type Assessment, type CandidateAssessment } from '../../db/schema';
 import { ApiError } from '../../utils/ApiError';
 import { notifyPermission, safely } from '../notifications/notifications.service';
 import { hashToken } from './recruitment.service';
@@ -17,9 +26,14 @@ import { hashToken } from './recruitment.service';
 /** Answers arriving this long after the deadline (network delay) still count. */
 const GRACE_MS = 5_000;
 
+interface Found {
+  invite: CandidateAssessment;
+  paper: Assessment;
+}
+
 const tokenSchema = z.object({ token: z.string().trim().min(20).max(100) });
 
-async function byToken(raw: unknown): Promise<{ invite: CandidateAssessment; paper: Assessment }> {
+async function byToken(raw: unknown): Promise<Found> {
   const { token } = tokenSchema.parse(raw ?? {});
   const row = await db
     .select({ invite: candidateAssessments, paper: assessments })
@@ -29,6 +43,19 @@ async function byToken(raw: unknown): Promise<{ invite: CandidateAssessment; pap
     .get();
   if (!row) throw new ApiError(404, 'LINK_NOT_FOUND', 'This assessment link is not valid. Please check it, or ask the institute for a new one.');
   return row;
+}
+
+/** An assessment on one of this candidate's own applications -- nobody else's. */
+async function forCandidate(userId: string, invitationId: string): Promise<Found> {
+  const row = await db
+    .select({ invite: candidateAssessments, paper: assessments })
+    .from(candidateAssessments)
+    .innerJoin(assessments, eq(assessments.id, candidateAssessments.assessmentId))
+    .innerJoin(jobApplications, eq(jobApplications.id, candidateAssessments.applicationId))
+    .where(and(eq(candidateAssessments.id, invitationId), eq(jobApplications.candidateUserId, userId)))
+    .get();
+  if (!row) throw ApiError.notFound('Assessment');
+  return { invite: row.invite, paper: row.paper };
 }
 
 function shuffled<T>(items: T[]): T[] {
@@ -43,7 +70,10 @@ function shuffled<T>(items: T[]): T[] {
 /** Grade against the published paper; idempotent once submitted. */
 async function grade(invite: CandidateAssessment, paper: Assessment, auto: boolean): Promise<CandidateAssessment> {
   if (invite.status === 'submitted') return invite;
-  const answers = invite.answers ?? {};
+  // Re-read: answers may have been saved since this request loaded the row.
+  const current = (await db.select().from(candidateAssessments).where(eq(candidateAssessments.id, invite.id)).get()) ?? invite;
+  if (current.status === 'submitted') return current;
+  const answers = current.answers ?? {};
   const score = paper.questions.reduce((sum, q) => sum + (answers[q.id] === q.correctOptionId ? q.marks : 0), 0);
   const total = paper.totalMarks || paper.questions.reduce((sum, q) => sum + q.marks, 0);
   const percentBps = total > 0 ? Math.round((score / total) * 10_000) : 0;
@@ -68,15 +98,27 @@ async function grade(invite: CandidateAssessment, paper: Assessment, auto: boole
 }
 
 /** An attempt whose time is up is graded before anything else is answered. */
-async function settle(invite: CandidateAssessment, paper: Assessment): Promise<CandidateAssessment> {
+async function settle({ invite, paper }: Found): Promise<CandidateAssessment> {
   if (invite.status === 'in_progress' && invite.deadlineAt && Date.now() > invite.deadlineAt.getTime() + GRACE_MS) {
     return await grade(invite, paper, true);
   }
   return invite;
 }
 
-function result(invite: CandidateAssessment) {
-  return { score: invite.score, totalMarks: invite.totalMarks, percent: invite.percentBps === null ? null : invite.percentBps / 100, passed: invite.passed, autoSubmitted: invite.autoSubmitted };
+const statusOf = (invite: CandidateAssessment) => (invite.status === 'invited' && invite.expiresAt.getTime() < Date.now() ? 'expired' : invite.status);
+
+/** What a candidate may know about an assessment: never its result. */
+function summary(invite: CandidateAssessment, paper: Assessment) {
+  return {
+    id: invite.id,
+    status: statusOf(invite),
+    title: paper.title,
+    instructions: paper.instructions,
+    durationMinutes: paper.durationMinutes,
+    questionCount: paper.questions.length,
+    expiresAt: invite.expiresAt.toISOString(),
+    submittedAt: invite.submittedAt?.toISOString() ?? null,
+  };
 }
 
 /** The paper as the candidate sees it: no correct answers, their own order, their saved choices. */
@@ -90,33 +132,11 @@ function paperFor(invite: CandidateAssessment, paper: Assessment) {
   };
 }
 
-/** What the landing page shows before the candidate starts (or the result, after). */
-export async function openAssessment(raw: unknown) {
-  const found = await byToken(raw);
-  const invite = await settle(found.invite, found.paper);
-  const application = await db.select({ name: jobApplications.name, jobTitle: jobApplications.jobTitle }).from(jobApplications).where(eq(jobApplications.id, invite.applicationId)).get();
-  const expired = invite.status === 'invited' && invite.expiresAt.getTime() < Date.now();
-  return {
-    status: expired ? 'expired' : invite.status,
-    candidate: application?.name.split(/\s+/)[0] ?? '',
-    role: application?.jobTitle ?? null,
-    title: found.paper.title,
-    instructions: found.paper.instructions,
-    durationMinutes: found.paper.durationMinutes,
-    questionCount: found.paper.questions.length,
-    passPercent: found.paper.passPercent,
-    expiresAt: invite.expiresAt.toISOString(),
-    result: invite.status === 'submitted' ? result(invite) : null,
-  };
-}
-
-/** Start the clock (or resume an attempt already running). */
-export async function startAssessment(raw: unknown) {
-  const found = await byToken(raw);
-  let invite = await settle(found.invite, found.paper);
+async function start(found: Found) {
+  let invite = await settle(found);
   if (invite.status === 'submitted') throw new ApiError(409, 'ALREADY_SUBMITTED', 'This assessment has already been submitted.');
   if (invite.status === 'invited') {
-    if (invite.expiresAt.getTime() < Date.now()) throw new ApiError(410, 'LINK_EXPIRED', 'This assessment link has expired. Please ask the institute for a new one.');
+    if (invite.expiresAt.getTime() < Date.now()) throw new ApiError(410, 'LINK_EXPIRED', 'This assessment has expired. Please contact the institute.');
     if (found.paper.status !== 'published') throw new ApiError(410, 'ASSESSMENT_CLOSED', 'This assessment is no longer open.');
     const now = new Date();
     invite = await db
@@ -135,12 +155,11 @@ export async function startAssessment(raw: unknown) {
   return paperFor(invite, found.paper);
 }
 
-const answerSchema = tokenSchema.extend({ questionId: z.string().min(1).max(64), optionId: z.string().min(1).max(64) });
+const answerSchema = z.object({ questionId: z.string().min(1).max(64), optionId: z.string().min(1).max(64) });
 
-export async function saveAnswer(raw: unknown) {
+async function answer(found: Found, raw: unknown) {
   const { questionId, optionId } = answerSchema.parse(raw ?? {});
-  const found = await byToken(raw);
-  const invite = await settle(found.invite, found.paper);
+  const invite = await settle(found);
   if (invite.status === 'submitted') throw new ApiError(409, 'TIME_UP', invite.autoSubmitted ? 'Time is up: your saved answers were submitted.' : 'This assessment has already been submitted.');
   if (invite.status !== 'in_progress') throw new ApiError(409, 'NOT_STARTED', 'Start the assessment first.');
   const question = found.paper.questions.find((q) => q.id === questionId);
@@ -155,9 +174,73 @@ export async function saveAnswer(raw: unknown) {
   return { saved: true };
 }
 
-export async function submitAssessment(raw: unknown) {
-  const found = await byToken(raw);
-  const invite = await settle(found.invite, found.paper);
+async function submit(found: Found) {
+  const invite = await settle(found);
   if (invite.status === 'invited') throw new ApiError(409, 'NOT_STARTED', 'Start the assessment first.');
-  return result(await grade(invite, found.paper, false));
+  await grade(invite, found.paper, false);
+  return { submitted: true };
 }
+
+/* Private link ------------------------------------------------------------------- */
+
+/** What the landing page shows before the candidate starts. */
+export async function openAssessment(raw: unknown) {
+  const found = await byToken(raw);
+  const invite = await settle(found);
+  const application = await db.select({ name: jobApplications.name, jobTitle: jobApplications.jobTitle }).from(jobApplications).where(eq(jobApplications.id, invite.applicationId)).get();
+  return { ...summary(invite, found.paper), candidate: application?.name.split(/\s+/)[0] ?? '', role: application?.jobTitle ?? null };
+}
+
+export const startAssessment = async (raw: unknown) => await start(await byToken(raw));
+export const saveAnswer = async (raw: unknown) => await answer(await byToken(raw), raw);
+export const submitAssessment = async (raw: unknown) => await submit(await byToken(raw));
+
+/* Candidate portal (signed in) ---------------------------------------------------- */
+
+/**
+ * Applications are shown with a neutral status: whether a candidate was
+ * selected is a result, and results stay with the office.
+ */
+const PORTAL_STATUS: Record<string, string> = {
+  new: 'Received',
+  reviewed: 'Under review',
+  shortlisted: 'Under review',
+  rejected: 'Under review',
+  scheduled: 'Interview scheduled',
+};
+
+export async function candidateOverview(userId: string) {
+  const apps = await db.select().from(jobApplications).where(eq(jobApplications.candidateUserId, userId)).orderBy(desc(jobApplications.createdAt)).all();
+  const ids = apps.map((a) => a.id);
+  const interviews = ids.length
+    ? await db.select().from(hiringInterviews).where(inArray(hiringInterviews.applicationId, ids)).orderBy(hiringInterviews.scheduledAt).all()
+    : [];
+  const invites = ids.length
+    ? await db
+        .select({ invite: candidateAssessments, paper: assessments })
+        .from(candidateAssessments)
+        .innerJoin(assessments, eq(assessments.id, candidateAssessments.assessmentId))
+        .where(inArray(candidateAssessments.applicationId, ids))
+        .orderBy(desc(candidateAssessments.createdAt))
+        .all()
+    : [];
+  const settled = await Promise.all(invites.map(async (r) => ({ invite: await settle(r), paper: r.paper })));
+  return {
+    applications: apps.map((a) => ({ id: a.id, jobTitle: a.jobTitle ?? 'General application', appliedOn: a.createdAt.toISOString(), status: PORTAL_STATUS[a.status] ?? 'Under review' })),
+    // When, how and where -- never the interviewer's rating or feedback.
+    interviews: interviews.map((i) => ({
+      id: i.id,
+      applicationId: i.applicationId,
+      roundName: i.roundName,
+      scheduledAt: i.scheduledAt.toISOString(),
+      mode: i.mode,
+      location: i.location,
+      cancelled: i.result === 'cancelled',
+    })),
+    assessments: settled.map((r) => ({ ...summary(r.invite, r.paper), applicationId: r.invite.applicationId })),
+  };
+}
+
+export const candidateStart = async (userId: string, id: string) => await start(await forCandidate(userId, id));
+export const candidateAnswer = async (userId: string, id: string, raw: unknown) => await answer(await forCandidate(userId, id), raw);
+export const candidateSubmit = async (userId: string, id: string) => await submit(await forCandidate(userId, id));

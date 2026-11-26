@@ -24,6 +24,7 @@ import CareerEdit from './pages/CareerEdit.jsx';
 import Applications from './pages/Applications.jsx';
 import Messages from './pages/Messages.jsx';
 import { AssessmentEditor, AssessmentList } from './pages/Assessments.jsx';
+import ClientErrors from './pages/ClientErrors.jsx';
 
 /** A full page load to another page of the site. */
 function Leave({ to }) {
@@ -78,6 +79,7 @@ export default function AdminRoutes() {
             <Route path="careers/:id/edit" element={<CareerEdit />} />
             <Route path="applications" element={<Applications />} />
             <Route path="messages" element={<Messages />} />
+            <Route path="errors" element={<ClientErrors />} />
             <Route path="assessments" element={<AssessmentList />} />
             <Route path="assessments/create" element={<AssessmentEditor />} />
             <Route path="assessments/:id" element={<AssessmentEditor />} />

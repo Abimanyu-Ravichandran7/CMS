@@ -49,7 +49,12 @@ export async function login(input: LoginInput, meta: ClientMeta): Promise<Issued
     );
   }
 
-  const valid = await verifyPassword(user.passwordHash, input.password);
+  // A candidate's password is their mobile number (the owner's decision),
+  // stored as its last 10 digits; "+91 98765 43210" is accepted too.
+  const candidateDigits = user.accountType === 'candidate' ? input.password.replace(/\D/g, '').slice(-10) : '';
+  const valid =
+    (await verifyPassword(user.passwordHash, input.password)) ||
+    (candidateDigits.length === 10 && candidateDigits !== input.password && (await verifyPassword(user.passwordHash, candidateDigits)));
   if (!valid) {
     const failures = user.failedLoginCount + 1;
     const lock = failures >= MAX_FAILED_LOGINS;

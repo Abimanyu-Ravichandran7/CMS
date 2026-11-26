@@ -57,6 +57,20 @@
       "when": 1795708198325,
       "tag": "0007_recruitment",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1795710572929,
+      "tag": "0008_candidates",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1795711072173,
+      "tag": "0009_bills",
+      "breakpoints": true
     }
   ]
 }

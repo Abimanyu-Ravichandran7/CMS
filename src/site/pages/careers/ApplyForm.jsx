@@ -103,6 +103,13 @@ export default function ApplyForm({ jobSlug, jobTitle }) {
           Thank you for applying{jobTitle ? ` for ${jobTitle}` : ''}. Our team will review your
           application and get back to you.
         </p>
+        <p>
+          Follow your application and take any assessment in the <strong>candidate portal</strong>:
+          sign in with your <strong>email address</strong>, and your <strong>mobile number</strong> as the password.
+        </p>
+        <a href="/app/login?as=candidate&next=%2Fcandidate" className="btn-eduact" style={{ marginRight: '10px' }}>
+          Open the candidate portal
+        </a>
         <button type="button" className="btn-eduact-outline" onClick={() => setSent(false)}>
           Submit another application
         </button>

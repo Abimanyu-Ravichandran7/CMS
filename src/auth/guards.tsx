@@ -27,8 +27,9 @@ export function RequireAuth({ children }: { children: ReactNode }) {
  */
 export function RequirePermission({ permission, children }: { permission: Permission; children: ReactNode }) {
   const auth = useAuth();
-  // A student who follows a staff link lands back in their portal.
+  // A student or candidate who follows a staff link lands back in their portal.
   if (auth.accountType === 'student') return <Navigate to="/portal" replace />;
+  if (auth.accountType === 'candidate') return <Navigate to="/candidate" replace />;
   if (!auth.can(permission)) {
     return (
       <EmptyState
@@ -48,6 +49,7 @@ export function RequirePermission({ permission, children }: { permission: Permis
 export function HomeGate({ children, faculty }: { children: ReactNode; faculty: ReactNode }) {
   const auth = useAuth();
   if (auth.accountType === 'student') return <Navigate to="/portal" replace />;
+  if (auth.accountType === 'candidate') return <Navigate to="/candidate" replace />;
   if (auth.accountType === 'faculty') return <>{faculty}</>;
   if (!auth.can('reports:read')) {
     const path = firstAllowedPath(auth.viewer);

@@ -548,7 +548,7 @@ export async function getReceipt(id: string): Promise<ReceiptDto> {
  * ------------------------------------------------------------------ */
 
 /** "Reena Thomas" -> "R**** T*****": enough to recognise, not enough to collect. */
-function maskName(name: string): string {
+export function maskName(name: string): string {
   return name
     .trim()
     .split(/\s+/)

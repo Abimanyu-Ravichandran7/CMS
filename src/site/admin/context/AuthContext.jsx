@@ -42,10 +42,11 @@ const PERMISSION_MAP = {
   'contact.read': 'leads:read',
   'contact.update': 'leads:write',
   'contact.delete': 'leads:write',
+  'errors.read': 'settings:read',
 };
 
 /** Anything at all to do in the website admin. */
-const ANY_ADMIN = ['website:read', 'jobPostings:read', 'applications:read', 'leads:read'];
+const ANY_ADMIN = ['website:read', 'jobPostings:read', 'applications:read', 'leads:read', 'settings:read'];
 
 const holds = (user, permission) => user.permissions.includes('*') || user.permissions.includes(permission);
 

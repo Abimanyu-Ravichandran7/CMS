@@ -163,11 +163,14 @@ export const jobApplications = table(
     status: enumStr('status', APPLICATION_STATUSES).$type<ApplicationStatus>().notNull().default('new'),
     interviewAttended: enumStr('interview_attended', INTERVIEW_ATTENDANCE).$type<InterviewAttendance>().notNull().default(''),
     notes: str('notes'),
+    /** The applicant's candidate login (created from the form; see intake.service). */
+    candidateUserId: ref('candidate_user_id').references(() => users.id),
     legacyId: str('legacy_id'),
     ...timestamps(),
   },
   (t) => [
     uniqueIndex('job_applications_legacy_unique').on(t.legacyId),
+    index('job_applications_candidate_idx').on(t.candidateUserId),
     index('job_applications_status_idx').on(t.status, t.createdAt),
     index('job_applications_job_idx').on(t.jobEntryId),
     check('job_applications_status_check', inList(t.status, APPLICATION_STATUSES)),

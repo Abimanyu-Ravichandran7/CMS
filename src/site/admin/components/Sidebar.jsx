@@ -13,6 +13,7 @@ const items = [
   { to: '/admin/assessments', label: 'Assessments', icon: '✎', permission: 'applications.read' },
   { to: '/admin/content', label: 'Website Content', icon: '◎', permission: 'content.update' },
   { to: '/admin/messages', label: 'Messages', icon: '✉', permission: 'contact.read', badge: 'messages' },
+  { to: '/admin/errors', label: 'Error reports', icon: '!', permission: 'errors.read' },
 ];
 
 export default function Sidebar({ onNavigate }) {

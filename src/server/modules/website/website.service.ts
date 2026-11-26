@@ -22,7 +22,7 @@ import {
 } from '@ims/shared';
 import { and, asc, count, desc, eq, ne, or, type SQL } from 'drizzle-orm';
 import { db } from '../../db';
-import { cmsEntries, cmsMedia, cmsPages, type CmsEntry } from '../../db/schema';
+import { assessments, cmsEntries, cmsMedia, cmsPages, type CmsEntry } from '../../db/schema';
 import type { DbLike } from '../../db/types';
 import { recordAudit } from '../../services/audit';
 import { newKey, readStoredFile, saveFile } from '../../services/storage';
@@ -226,6 +226,13 @@ const can = (ctx: RequestContext, permission: Permission) => ctx.isOwner || hasP
 async function prepare(ctx: RequestContext, collection: CmsCollection, body: unknown, existing?: CmsEntry): Promise<Normalised> {
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw ApiError.badRequest('Nothing to save');
   const normalised = NORMALISE[collection](body as Record<string, unknown>);
+  // A vacancy may name the assessment its applicants take; it must exist.
+  const assessmentId = normalised.data.assessmentId;
+  if (collection === 'careers' && typeof assessmentId === 'string' && assessmentId) {
+    if (!(await db.select({ id: assessments.id }).from(assessments).where(eq(assessments.id, assessmentId)).get())) {
+      throw ApiError.badRequest('The chosen assessment does not exist.');
+    }
+  }
   if (!can(ctx, COLLECTIONS[collection].publish)) {
     normalised.status = existing?.status ?? 'draft';
   }

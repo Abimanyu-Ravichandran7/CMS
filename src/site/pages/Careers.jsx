@@ -16,6 +16,9 @@ import { SITE_URL } from '../data/site.js';
 
 const SITE = SITE_URL;
 
+/** The candidate portal's assessments, after signing in as a candidate. */
+const ASSESSMENT_START = '/app/login?as=candidate&next=%2Fcandidate%2Fassessments';
+
 export default function Careers() {
   const [content, setContent] = useState(CAREERS_PAGE);
   const [jobs, setJobs] = useState([]);
@@ -123,6 +126,16 @@ export default function Careers() {
         </h1>
         <p style={{ color: 'rgba(255,255,255,0.78)', maxWidth: '620px', marginTop: '14px' }}>
           {content.intro}
+        </p>
+        <div className="d-flex flex-wrap" style={{ gap: '12px', marginTop: '22px' }}>
+          <a href="#positions" className="btn-eduact-secondary">View Open Positions</a>
+          {/* Applicants sign in with the email and mobile number from their application. */}
+          <a href={ASSESSMENT_START} className="btn-eduact-outline" style={{ borderColor: 'rgba(255,255,255,0.35)', color: '#fff' }}>
+            Start assessment
+          </a>
+        </div>
+        <p style={{ color: 'rgba(255,255,255,0.6)', fontSize: '13px', marginTop: '10px' }}>
+          Already applied? Sign in with the email and mobile number from your application to take your assessment.
         </p>
       </PageHero>
 
@@ -319,6 +332,9 @@ export default function Careers() {
           <div className="d-flex flex-wrap" style={{ gap: '12px' }}>
             <a href="#positions" className="btn-eduact-secondary">
               View Open Positions
+            </a>
+            <a href={ASSESSMENT_START} className="btn-eduact-outline" style={{ borderColor: 'rgba(255,255,255,0.24)', color: '#fff' }}>
+              Start assessment
             </a>
             <Link
               to="/contact"

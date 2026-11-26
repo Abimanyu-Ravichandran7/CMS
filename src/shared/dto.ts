@@ -41,6 +41,9 @@ export interface InstituteInfo {
   receiptNote: string | null;
   receiptTerms: string | null;
   signatoryName: string | null;
+  billStartNumber: number;
+  hasReceiptLogo: boolean;
+  hasSignature: boolean;
   timezone: string;
   currency: string;
   locale: string;

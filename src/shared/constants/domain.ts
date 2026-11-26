@@ -151,6 +151,13 @@ export const FEE_HEAD_LABELS: Record<FeeHead, string> = {
   others: 'Others',
 };
 
+/** A bill from the bill generator: a draft has no number yet; issued bills are only ever cancelled. */
+export const BILL_STATUSES = ['draft', 'issued', 'cancelled'] as const;
+export type BillStatus = (typeof BILL_STATUSES)[number];
+
+/** Bill numbers continue the old receipt generator's series by default. */
+export const DEFAULT_BILL_START_NUMBER = 848;
+
 export const PAYMENT_METHODS = [
   'cash',
   'upi',

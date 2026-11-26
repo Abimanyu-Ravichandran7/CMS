@@ -208,6 +208,8 @@ function careers(b: Doc): Normalised {
     benefits: list(b.benefits),
     knowledgeAreas: list(b.knowledgeAreas),
     note: text(b.note, 2_000),
+    /** Optional online assessment every applicant to this vacancy is given. */
+    assessmentId: text(b.assessmentId, 64).trim(),
     ...seo(b),
   };
   return { data, title, slug: data.slug, status: data.status, displayOrder: data.displayOrder, tag: null, year: null };

@@ -7,7 +7,12 @@ import { createDocument, drawHeader, drawTable, PDF_COLORS, stampFooters, toBuff
 
 const label = (value: string) => value.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
 
-export async function renderReceiptPdf(receipt: ReceiptDto, generatedAt: Date, timeZone: string): Promise<Buffer> {
+export async function renderReceiptPdf(
+  receipt: ReceiptDto,
+  generatedAt: Date,
+  timeZone: string,
+  images: { logo: Buffer | null; signature: Buffer | null } = { logo: null, signature: null },
+): Promise<Buffer> {
   const { payment, institute, issuer } = receipt;
   const money = (minor: number) => formatMoney(minor, { currency: institute.currency, locale: institute.locale });
   const isRefund = payment.direction === 'refund';
@@ -19,6 +24,7 @@ export async function renderReceiptPdf(receipt: ReceiptDto, generatedAt: Date, t
     doc,
     {
       name: issuer.legalName || issuer.name,
+      logo: images.logo,
       lines: [
         issuer.address,
         [issuer.phone, issuer.email, issuer.website].filter(Boolean).join(' · '),
@@ -127,6 +133,14 @@ export async function renderReceiptPdf(receipt: ReceiptDto, generatedAt: Date, t
   doc.y += 18;
   const signTop = doc.y;
   doc.font('Inter').fontSize(9).fillColor(PDF_COLORS.muted).text(`For ${issuer.legalName || issuer.name}`, left + width * 0.5, signTop, { width: width * 0.5, align: 'right' });
+  if (images.signature) {
+    try {
+      doc.image(images.signature, left + width - 140, doc.y + 4, { fit: [140, 46], align: 'right' });
+      doc.y += 32;
+    } catch {
+      // An unreadable image is skipped; the signature line still prints.
+    }
+  }
   doc.y += 22;
   if (issuer.signatoryName) doc.font('Inter-SemiBold').fontSize(9.5).fillColor(PDF_COLORS.ink).text(issuer.signatoryName, left + width * 0.5, doc.y, { width: width * 0.5, align: 'right' });
   doc.font('Inter').fontSize(8.5).fillColor(PDF_COLORS.subtle).text('Authorised signatory', left + width * 0.5, doc.y, { width: width * 0.5, align: 'right' });

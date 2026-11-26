@@ -42,7 +42,7 @@ export function createApp(): Express {
   // Vercel function accepts. Resumes arrive as multipart, parsed by their route.
   const json = express.json({ limit: '1mb' });
   const cmsJson = express.json({ limit: '4mb' });
-  app.use((req, res, next) => (/^\/(?:api\/)?v1\/cms\//.test(req.path) ? cmsJson : json)(req, res, next));
+  app.use((req, res, next) => (/^\/(?:api\/)?v1\/(?:cms\/|settings\/receipt-images\/)/.test(req.path) ? cmsJson : json)(req, res, next));
   app.use(express.urlencoded({ extended: false, limit: '1mb' }));
   app.use(cookieParser());
 

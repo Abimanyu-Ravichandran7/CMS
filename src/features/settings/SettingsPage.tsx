@@ -1,6 +1,6 @@
 import { updateSettingsSchema, type InstituteInfo, type SessionResponse, type UpdateSettingsInput } from '@ims/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Controller } from 'react-hook-form';
 import { toast } from 'sonner';
 import { sessionQueryKey, useAuth } from '@/auth/AuthProvider';
@@ -14,6 +14,73 @@ import { Switch } from '@/components/ui/Toggle';
 import { api } from '@/lib/api';
 import { handleFormError, useZodForm } from '@/lib/forms';
 import { LookupManager } from './LookupManager';
+
+/**
+ * Logo or signature image printed on bills and receipts. Uploaded on its own
+ * (not with "Save changes"); PNG or JPEG under 1 MB.
+ */
+function ReceiptImageField({ kind, present, canWrite }: { kind: 'logo' | 'signature'; present: boolean; canWrite: boolean }) {
+  const queryClient = useQueryClient();
+  const [version, setVersion] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const label = kind === 'logo' ? 'Logo on bills and receipts' : 'Signature image';
+  const done = (updated: InstituteInfo) => {
+    queryClient.setQueryData<SessionResponse | null>(sessionQueryKey, (session) => (session ? { ...session, institute: updated } : session));
+    setVersion((v) => v + 1);
+  };
+  const upload = (file: File | undefined) => {
+    if (!file) return;
+    if (file.size > 1024 * 1024) {
+      toast.error('The image must be under 1 MB.');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = async () => {
+      setBusy(true);
+      try {
+        done(await api.put<InstituteInfo>(`/settings/receipt-images/${kind}`, { dataUrl: reader.result }));
+        toast.success(`${label} saved`);
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : 'Could not upload the image');
+      } finally {
+        setBusy(false);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+  const remove = async () => {
+    setBusy(true);
+    try {
+      done(await api.delete<InstituteInfo>(`/settings/receipt-images/${kind}`));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Field label={label} hint="PNG or JPEG, under 1 MB.">
+      <div className="flex flex-wrap items-center gap-3">
+        {present ? (
+          <img src={`/api/v1/settings/receipt-images/${kind}?v=${version}`} alt={label} className="h-12 max-w-40 rounded border bg-white object-contain p-1" />
+        ) : (
+          <span className="text-sm text-fg-muted">None</span>
+        )}
+        {canWrite && (
+          <>
+            <label className="cursor-pointer text-sm font-medium text-primary hover:underline">
+              {present ? 'Replace' : 'Upload'}
+              <input type="file" accept="image/png,image/jpeg" className="sr-only" disabled={busy} onChange={(e) => upload(e.target.files?.[0])} />
+            </label>
+            {present && (
+              <button type="button" className="text-sm text-fg-muted hover:text-danger" disabled={busy} onClick={() => void remove()}>
+                Remove
+              </button>
+            )}
+          </>
+        )}
+      </div>
+    </Field>
+  );
+}
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -89,6 +156,13 @@ function SettingsForm({ institute, canWrite }: { institute: InstituteInfo; canWr
               <Field label="Authorised signatory" hint="Name printed above the signature line." error={errors.signatoryName?.message}>
                 <Input {...form.register('signatoryName')} />
               </Field>
+              <Field label="First bill number" hint="The bill generator continues from here (the old receipt generator's series)." error={errors.billStartNumber?.message}>
+                <Input type="number" min={1} {...form.register('billStartNumber', { valueAsNumber: true })} />
+              </Field>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <ReceiptImageField kind="logo" present={institute.hasReceiptLogo} canWrite={canWrite} />
+              <ReceiptImageField kind="signature" present={institute.hasSignature} canWrite={canWrite} />
             </div>
             <Field label="Receipt note" hint="One line under the amount, e.g. the refund policy." error={errors.receiptNote?.message}>
               <Input {...form.register('receiptNote')} />

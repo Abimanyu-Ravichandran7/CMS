@@ -143,6 +143,7 @@ export const updateSettingsSchema = z
     receiptNote: optionalString(300).nullable(),
     receiptTerms: optionalString(6000).nullable(),
     signatoryName: optionalString(120).nullable(),
+    billStartNumber: z.number().int().min(1).max(999_999_999),
     fiscalYearStartMonth: z.number().int().min(1).max(12),
     weekStartsOn: z.number().int().min(0).max(6),
     studentCodePrefix: prefix,

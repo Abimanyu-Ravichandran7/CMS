@@ -45,7 +45,7 @@ function blobPathname(key: string): string {
 }
 
 /** A fresh key under a folder, partitioned by month to keep directories small. */
-export function newKey(folder: 'documents' | 'reports' | 'photos' | 'materials' | 'certificates' | 'tasks' | 'website' | 'resumes', extension: string, now: Date = new Date()): string {
+export function newKey(folder: 'documents' | 'reports' | 'photos' | 'materials' | 'certificates' | 'tasks' | 'website' | 'resumes' | 'branding', extension: string, now: Date = new Date()): string {
   const ext = extension.replace(/[^a-z0-9]/gi, '').toLowerCase().slice(0, 8) || 'bin';
   const y = now.getUTCFullYear();
   const m = String(now.getUTCMonth() + 1).padStart(2, '0');

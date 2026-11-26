@@ -30,6 +30,7 @@ import { z } from 'zod';
 import { requireAnyPermission, requirePermission } from '../../middleware/auth';
 import { renderReceiptPdf } from '../../pdf/receipt';
 import { env } from '../../config/env';
+import { receiptImages } from '../../services/receiptImages';
 import { getSettings } from '../../services/settings';
 import { ApiError } from '../../utils/ApiError';
 import { contextFrom } from '../../utils/context';
@@ -40,6 +41,7 @@ import { addAdjustment, adjustmentsForAdmission, voidAdjustment } from './adjust
 import { createFeePlan, plansForAdmission, restructureFeePlan } from './feePlans.service';
 import { listInstalments } from './instalments.service';
 import { changeLoanStatus, createLoan, getLoan, listLoans, loanSummary, loansForAdmission, markDisbursementReceived, recordDisbursement, updateLoan } from './loans.service';
+import { verifyBill } from '../bills/bills.service';
 import { listLegacyReceipts } from './legacyReceipts.service';
 import { getPayment, getReceipt, listPayments, paymentsForAdmission, recordPayment, refundPayment, reversePayment, verifyReceipt } from './payments.service';
 
@@ -105,7 +107,7 @@ paymentsRouter.get('/:id/receipt', requirePermission('payments:read'), async (re
 
 paymentsRouter.get('/:id/receipt.pdf', requirePermission('payments:read'), async (req, res) => {
   const receipt = await getReceipt(paramId(req));
-  const pdf = await renderReceiptPdf(receipt, new Date(), getSettings().timezone);
+  const pdf = await renderReceiptPdf(receipt, new Date(), getSettings().timezone, await receiptImages());
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader('Content-Disposition', `inline; filename="${receipt.payment.receiptNumber}.pdf"`);
   res.setHeader('Cache-Control', 'private, no-store');
@@ -192,7 +194,8 @@ receiptVerifyRouter.get('/receipts/:number', receiptCheckLimiter, async (req, re
     throw ApiError.badRequest('Enter the receipt number and the 10-character check code printed on the receipt.');
   }
   res.setHeader('Cache-Control', 'no-store');
-  ok(res, await verifyReceipt(number, code));
+  // Bill-generator bills have plain numbers (848, 849...); receipts have RCT-... numbers.
+  ok(res, /^\d+$/.test(number) ? await verifyBill(number, code) : await verifyReceipt(number, code));
 });
 
 /* Receipts from the old receipt generator (read-only) ----------------------- */

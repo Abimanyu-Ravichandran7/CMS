@@ -274,7 +274,7 @@ describe('administrator and accountant job roles', () => {
 
     const administrator = await create('Arun Administrator', 'arun.administrator@example.com', 'administrator');
     expect(administrator).toMatchObject({ role: 'staff', jobRole: 'administrator' });
-    expect([...administrator.permissions].sort()).toEqual([...PERMISSIONS].sort());
+    expect([...administrator.permissions].sort()).toEqual(PERMISSIONS.filter((p) => p !== 'bills:generate').sort()); // only the owner grants the bill generator
 
     // The administrator runs the office: it may create staff with any permission it holds...
     const admin = await login('arun.administrator@example.com', 'Temp-Pass-2026');

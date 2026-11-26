@@ -10,7 +10,7 @@ import { date, dateTime, humanize } from '@/utils/format';
 import { usePortalOverview } from '../campus/api';
 import { PhotoPicker } from '../staff/StaffPage';
 
-const ACCOUNT_LABEL = { team: 'Office team', faculty: 'Faculty', student: 'Student' } as const;
+const ACCOUNT_LABEL = { team: 'Office team', faculty: 'Faculty', student: 'Student', candidate: 'Job candidate' } as const;
 
 function StudentDetails() {
   const overview = usePortalOverview();
@@ -28,7 +28,7 @@ function StudentDetails() {
 
 export function AccountPage() {
   const { user, accountType } = useAuth();
-  const staff = accountType !== 'student';
+  const staff = accountType === 'team' || accountType === 'faculty';
   const me = useQuery({ queryKey: ['users', 'me'], queryFn: () => api.get<UserSummary>('/users/me'), enabled: staff });
   if (!user) return null;
   const permissions = user.permissions.includes('*') ? ['Full access'] : user.permissions;

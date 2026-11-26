@@ -216,7 +216,7 @@ async function assertAssignee(ctx: RequestContext, assignedToId: string | undefi
   if (!assignedToId || assignedToId === ctx.actorId) return;
   if (!hasPermission(ctx.permissions, 'tasks:assign')) throw ApiError.forbidden('Assigning tasks to others needs the task assignment permission.');
   const target = await db.select({ isActive: users.isActive, accountType: users.accountType }).from(users).where(eq(users.id, assignedToId)).get();
-  if (!target || !target.isActive || target.accountType === 'student') throw ApiError.validation([{ path: 'assignedToId', message: 'Choose an active team or faculty member' }]);
+  if (!target || !target.isActive || target.accountType === 'student' || target.accountType === 'candidate') throw ApiError.validation([{ path: 'assignedToId', message: 'Choose an active team or faculty member' }]);
 }
 
 async function storeAttachment(file: UploadedFile | undefined) {

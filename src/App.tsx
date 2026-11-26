@@ -35,6 +35,10 @@ const NewAdmissionPage = lazyPage(() => import('@/features/admissions/NewAdmissi
 const CoursesPage = lazyPage(() => import('@/features/courses/CoursesPage'), 'CoursesPage');
 const PaymentsPage = lazyPage(() => import('@/features/payments/PaymentsPage'), 'PaymentsPage');
 const InstalmentsPage = lazyPage(() => import('@/features/payments/InstalmentsPage'), 'InstalmentsPage');
+const CandidateOverviewPage = lazyPage(() => import('@/features/candidate/CandidatePages'), 'CandidateOverviewPage');
+const CandidateAssessmentsPage = lazyPage(() => import('@/features/candidate/CandidatePages'), 'CandidateAssessmentsPage');
+const CandidateTestPage = lazyPage(() => import('@/features/candidate/CandidatePages'), 'CandidateTestPage');
+const BillGeneratorPage = lazyPage(() => import('@/features/bills/BillGeneratorPage'), 'BillGeneratorPage');
 const LegacyReceiptsPage = lazyPage(() => import('@/features/payments/LegacyReceiptsPage'), 'LegacyReceiptsPage');
 const LoansPage = lazyPage(() => import('@/features/loans/LoansPage'), 'LoansPage');
 const ExpensesPage = lazyPage(() => import('@/features/expenses/ExpensesPage'), 'ExpensesPage');
@@ -136,6 +140,7 @@ export const routes: RouteObject[] = [
           { path: 'loans', element: gated('loans:read', LoansPage) },
           { path: 'expenses', element: gated('expenses:read', ExpensesPage) },
           { path: 'legacy-receipts', element: gated('payments:read', LegacyReceiptsPage) },
+          { path: 'bills', element: gated('bills:generate', BillGeneratorPage) },
           { path: 'batches', element: gated('batches:read', BatchesPage) },
           { path: 'batches/:id', element: gated('batches:read', BatchDetailPage) },
           { path: 'schedule', element: gated('schedule:read', SchedulePage) },
@@ -156,6 +161,19 @@ export const routes: RouteObject[] = [
           { path: 'audit', element: gated('audit:read', AuditPage) },
           { path: 'settings', element: gated('settings:read', SettingsPage) },
           { path: 'account', element: <AccountPage /> },
+          {
+            path: 'candidate',
+            element: (
+              <RequireAccount types={['candidate']}>
+                <Outlet />
+              </RequireAccount>
+            ),
+            children: [
+              { index: true, element: <CandidateOverviewPage /> },
+              { path: 'assessments', element: <CandidateAssessmentsPage /> },
+              { path: 'assessments/:id', element: <CandidateTestPage /> },
+            ],
+          },
           {
             path: 'portal',
             element: (

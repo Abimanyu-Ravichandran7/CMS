@@ -14,12 +14,12 @@
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { env } from '../../config/env';
-import { requirePermission } from '../../middleware/auth';
+import { requireAccount, requirePermission } from '../../middleware/auth';
 import { ApiError } from '../../utils/ApiError';
 import { contextFrom } from '../../utils/context';
 import { created, ok } from '../../utils/respond';
 import { paramId } from '../../utils/validate';
-import { openAssessment, saveAnswer, startAssessment, submitAssessment } from './candidate.service';
+import { candidateAnswer, candidateOverview, candidateStart, candidateSubmit, openAssessment, saveAnswer, startAssessment, submitAssessment } from './candidate.service';
 import {
   addInterview,
   copyAssessment,
@@ -113,4 +113,29 @@ candidateAssessmentRouter.post('/answer', async (req, res) => {
 
 candidateAssessmentRouter.post('/submit', async (req, res) => {
   ok(res, await submitAssessment(req.body));
+});
+
+/* Candidate portal (signed-in candidate logins only) ------------------------------ */
+
+export const candidatePortalRouter = Router();
+
+candidatePortalRouter.use(requireAccount('candidate'), (_req, res, next) => {
+  res.setHeader('Cache-Control', 'no-store');
+  next();
+});
+
+candidatePortalRouter.get('/overview', async (req, res) => {
+  ok(res, await candidateOverview(req.auth!.user.id));
+});
+
+candidatePortalRouter.post('/assessments/:id/start', async (req, res) => {
+  ok(res, await candidateStart(req.auth!.user.id, paramId(req)));
+});
+
+candidatePortalRouter.post('/assessments/:id/answer', async (req, res) => {
+  ok(res, await candidateAnswer(req.auth!.user.id, paramId(req), req.body));
+});
+
+candidatePortalRouter.post('/assessments/:id/submit', async (req, res) => {
+  ok(res, await candidateSubmit(req.auth!.user.id, paramId(req)));
 });
