@@ -4,19 +4,18 @@
  * POST /auth/logout     revokes the session family
  * GET  /auth/csrf       issues the CSRF cookie (call before login)
  * GET  /auth/me         current user + institute settings
- * POST /auth/password   change own password
+ * POST /auth/password   change own password (also the way out of a forced
+ *                       change: while a temporary password is pending,
+ *                       only /auth/* routes answer -- see middleware/auth.ts)
  * POST /auth/forgot-password   public: email a reset link (same answer whether or not the email exists)
  * POST /auth/activate          public: a student claims a portal login with their registered email
  * POST /auth/reset-password    public: set a password with an emailed token (reset or activation)
  */
 
 import { changePasswordSchema, loginSchema, type SessionResponse } from '@ims/shared';
-import { eq } from 'drizzle-orm';
 import { Router, type Request, type Response } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { env } from '../../config/env';
-import { db } from '../../db';
-import { users } from '../../db/schema';
 import { authenticate } from '../../middleware/auth';
 import { getSettings } from '../../services/settings';
 import { ApiError } from '../../utils/ApiError';
@@ -26,7 +25,7 @@ import { parseBody } from '../../utils/validate';
 import { toInstituteInfo, toSessionUser } from '../users/serialize';
 import { requestPasswordReset, requestStudentActivation, setPasswordWithToken } from '../accounts/accounts.service';
 import { changePassword, login, refreshSession, withAccessToken, type IssuedSession } from './auth.service';
-import { clearSessionCookies, ensureCsrfToken, issueRefreshToken, REFRESH_COOKIE, revokeRefreshFamily, setSessionCookies } from './tokens';
+import { clearSessionCookies, ensureCsrfToken, REFRESH_COOKIE, revokeRefreshFamily, setSessionCookies } from './tokens';
 
 export const authRouter = Router();
 
@@ -115,31 +114,6 @@ authRouter.get('/me', authenticate, async (req, res) => {
 authRouter.post('/password', authenticate, async (req, res) => {
   const input = parseBody(changePasswordSchema, req);
   const session = await changePassword(contextFrom(req), input, meta(req));
-  setSessionCookies(res, session.accessToken, session.refresh);
-  ok(res, await sessionBody(req, res, session));
-});
-
-authRouter.post('/keep-password', authenticate, async (req, res) => {
-  const ctx = contextFrom(req);
-  const user = await db.select().from(users).where(eq(users.id, ctx.actorId)).get();
-  if (!user) throw ApiError.unauthorized();
-
-  const session = await withAccessToken(
-    await db.transaction(async (tx) => {
-      const updated = await tx
-        .update(users)
-        .set({
-          mustChangePassword: false,
-          passwordChangedAt: new Date(),
-        })
-        .where(eq(users.id, user.id))
-        .returning()
-        .get();
-      const refresh = await issueRefreshToken(tx, user.id, meta(req));
-      return { user: updated, accessToken: '', refresh };
-    }),
-  );
-
   setSessionCookies(res, session.accessToken, session.refresh);
   ok(res, await sessionBody(req, res, session));
 });

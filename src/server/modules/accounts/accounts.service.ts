@@ -18,14 +18,18 @@ import {
   activationRequestSchema,
   DEFAULT_FACULTY_PERMISSIONS,
   forgotPasswordSchema,
+  hasPermission,
+  passwordSchema,
   portalAccessSchema,
   tokenPasswordSchema,
 } from '@ims/shared';
-import { and, eq, gt, isNull, sql } from 'drizzle-orm';
+import { and, eq, gt, isNull, ne, sql } from 'drizzle-orm';
+import { z } from 'zod';
 import { env, isProduction } from '../../config/env';
 import { logger } from '../../config/logger';
 import { db } from '../../db';
 import { admissions, passwordTokens, students, trainers, users, type User } from '../../db/schema';
+import type { DbLike } from '../../db/types';
 import { recordAudit } from '../../services/audit';
 import { mailTransportName, sendMail } from '../../services/mailer';
 import { getSettings } from '../../services/settings';
@@ -198,7 +202,7 @@ async function grantLogin(
     if (existing) {
       await db.transaction(async (tx) => {
         await tx.update(users)
-          .set({ isActive: true, passwordHash, mustChangePassword: false, email, failedLoginCount: 0, lockedUntil: null, tokenVersion: sql`${users.tokenVersion} + 1` })
+          .set({ isActive: true, passwordHash, mustChangePassword: true, email, failedLoginCount: 0, lockedUntil: null, tokenVersion: sql`${users.tokenVersion} + 1` })
           .where(eq(users.id, existing.id))
           .run();
         await revokeAllForUser(tx, existing.id);
@@ -222,7 +226,7 @@ async function grantLogin(
         role: 'staff',
         accountType: kind,
         permissions: kind === 'faculty' ? [...DEFAULT_FACULTY_PERMISSIONS] : [],
-        mustChangePassword: false,
+        mustChangePassword: true,
         createdById: ctx.actorId || null,
       })
       .returning()
@@ -233,6 +237,71 @@ async function grantLogin(
     return created.id;
   });
   return { userId };
+}
+
+const recordPasswordSchema = z.object({ portalPassword: passwordSchema });
+
+/**
+ * Set (or reset) the temporary password of a student's or trainer's OWN
+ * login, from the student and trainer forms, inside the caller's transaction.
+ *
+ * Same rules as the portal-access screen (grantLogin): it needs
+ * portal:manage, only ever changes the login linked to this record, refuses
+ * an email that any other account already uses (EMAIL_IN_USE) instead of
+ * taking that account over, ends the login's existing sessions, and makes the
+ * person choose their own password at first sign-in.
+ */
+export async function setRecordLoginPassword(
+  tx: DbLike,
+  ctx: RequestContext,
+  kind: 'student' | 'faculty',
+  record: { id: string; name: string; email: string | null; phone: string | null; userId: string | null },
+  temporaryPassword: string,
+): Promise<string> {
+  if (!ctx.isOwner && !hasPermission(ctx.permissions, 'portal:manage')) {
+    throw ApiError.forbidden('Giving someone a login needs the "portal:manage" permission.');
+  }
+  const { portalPassword } = recordPasswordSchema.parse({ portalPassword: temporaryPassword });
+  if (!record.email) throw ApiError.unprocessable(`Add an email address to ${record.name} first: it is their sign-in name.`, 'EMAIL_REQUIRED');
+  const email = record.email.trim().toLowerCase();
+  const emailInUse = () => ApiError.conflict(`Another account already uses ${email}. Each login needs its own email address.`, 'EMAIL_IN_USE');
+  const passwordHash = await hashPassword(portalPassword);
+  const label = kind === 'student' ? 'student portal' : 'faculty';
+
+  const linked = record.userId ? await tx.select().from(users).where(eq(users.id, record.userId)).get() : undefined;
+  if (linked) {
+    if (linked.accountType !== kind) throw emailInUse();
+    if (await tx.select({ id: users.id }).from(users).where(and(eq(users.email, email), ne(users.id, linked.id))).get()) throw emailInUse();
+    await tx
+      .update(users)
+      .set({ passwordHash, email, isActive: true, mustChangePassword: true, failedLoginCount: 0, lockedUntil: null, tokenVersion: sql`${users.tokenVersion} + 1` })
+      .where(eq(users.id, linked.id))
+      .run();
+    await revokeAllForUser(tx, linked.id);
+    await recordAudit(tx, ctx, { action: 'update', entityType: 'user', entityId: linked.id, summary: `Set a new temporary ${label} password for ${record.name}` });
+    return linked.id;
+  }
+
+  if (await tx.select({ id: users.id }).from(users).where(eq(users.email, email)).get()) throw emailInUse();
+  const created = await tx
+    .insert(users)
+    .values({
+      name: record.name,
+      email,
+      phone: record.phone,
+      passwordHash,
+      role: 'staff',
+      accountType: kind,
+      permissions: kind === 'faculty' ? [...DEFAULT_FACULTY_PERMISSIONS] : [],
+      mustChangePassword: true,
+      createdById: ctx.actorId || null,
+    })
+    .returning()
+    .get();
+  if (kind === 'student') await tx.update(students).set({ userId: created.id }).where(eq(students.id, record.id)).run();
+  else await tx.update(trainers).set({ userId: created.id }).where(eq(trainers.id, record.id)).run();
+  await recordAudit(tx, ctx, { action: 'create', entityType: 'user', entityId: created.id, summary: `Gave ${record.name} a ${label} login` });
+  return created.id;
 }
 
 export async function grantStudentPortal(ctx: RequestContext, studentId: string, raw: unknown) {

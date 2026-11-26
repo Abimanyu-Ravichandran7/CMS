@@ -26,6 +26,7 @@ import { toOptions } from '../shared/hooks';
 import { PortalAccessCard } from '../staff/PortalAccessCard';
 import { useBatches, useBatchMutation, useQueue, useTrainers } from './api';
 import { AssignDialog, BatchFormDrawer, CapacityMeter } from './components';
+import { generateTemporaryPassword } from '../staff/permissionGroups';
 
 type Tab = 'batches' | 'queue' | 'schedule' | 'trainers';
 const TAB_LABELS: Record<Tab, string> = { batches: 'Batches', queue: 'Assignment queue', schedule: 'Schedule', trainers: 'Trainers' };
@@ -178,13 +179,13 @@ function TrainerDrawer({ trainer, open, onOpenChange }: { trainer: TrainerDto | 
   const defaults = useMemo(() => ({ name: trainer?.name ?? '', email: trainer?.email ?? '', phone: trainer?.phone ?? '', expertise: trainer?.expertise ?? '', isActive: trainer?.isActive ?? true }), [trainer]);
   const form = useZodForm(trainerSchema, { defaultValues: defaults });
   const [enableFacultyLogin, setEnableFacultyLogin] = useState(true);
-  const [portalPassword, setPortalPassword] = useState('Faculty@1234');
+  const [portalPassword, setPortalPassword] = useState(generateTemporaryPassword);
 
   useEffect(() => {
     if (open) {
       form.reset(defaults);
       setEnableFacultyLogin(true);
-      setPortalPassword('Faculty@1234');
+      setPortalPassword(generateTemporaryPassword());
     }
   }, [open, defaults, form]);
 

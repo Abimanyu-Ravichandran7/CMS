@@ -12,6 +12,7 @@ import { handleFormError, useZodForm } from '@/lib/forms';
 import { humanize } from '@/utils/format';
 import { useDuplicateCheck } from '../leads/api';
 import { DuplicateWarning } from '../leads/DuplicateWarning';
+import { generateTemporaryPassword } from '../staff/permissionGroups';
 
 /** The contact fields of a student, reused by the admission form. */
 export function StudentFields({ form }: { form: ReturnType<typeof useZodForm<typeof studentSchema>> }) {
@@ -128,14 +129,14 @@ export function StudentFormDrawer({ student, open, onOpenChange, onSaved }: Stud
   const form = useZodForm(studentSchema, { defaultValues: defaults });
   const [conflict, setConflict] = useState<DuplicateMatch[] | null>(null);
   const [enablePortal, setEnablePortal] = useState(true);
-  const [portalPassword, setPortalPassword] = useState('Student@1234');
+  const [portalPassword, setPortalPassword] = useState(generateTemporaryPassword);
 
   useEffect(() => {
     if (open) {
       form.reset(defaults);
       setConflict(null);
       setEnablePortal(true);
-      setPortalPassword('Student@1234');
+      setPortalPassword(generateTemporaryPassword());
     }
   }, [open, defaults, form]);
 

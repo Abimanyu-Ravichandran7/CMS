@@ -150,7 +150,7 @@ describe('student portal logins', () => {
     await owner.post(`/api/v1/portal-access/students/${studentId}`, { temporaryPassword: 'Temp-Pass-2026' }).expect(409);
 
     const first = await login('ravi.portal@example.com', 'Temp-Pass-2026');
-    expect(first.res.body.data.user.mustChangePassword).toBe(false);
+    expect(first.res.body.data.user.mustChangePassword).toBe(true);
 
     await owner.post(`/api/v1/portal-access/${granted.userId}/revoke`).expect(200);
     const blocked = await login('ravi.portal@example.com', 'Temp-Pass-2026');
@@ -279,6 +279,11 @@ describe('administrator and accountant job roles', () => {
     // The administrator runs the office: it may create staff with any permission it holds...
     const admin = await login('arun.administrator@example.com', 'Temp-Pass-2026');
     expect(admin.res.status).toBe(200);
+    expect(admin.res.body.data.user.mustChangePassword).toBe(true);
+    // A temporary password opens nothing but the change-password step...
+    const blocked = await admin.agent.get('/api/v1/users').expect(403);
+    expect(blocked.body.error.code).toBe('PASSWORD_CHANGE_REQUIRED');
+    await admin.agent.post('/api/v1/auth/password').set('X-CSRF-Token', admin.csrf).send({ newPassword: 'Arun-Chosen-2026' }).expect(200);
     const post = (url: string, body: object = {}) => admin.agent.post(url).set('X-CSRF-Token', admin.csrf).send(body);
     const patch = (url: string, body: object) => admin.agent.patch(url).set('X-CSRF-Token', admin.csrf).send(body);
     await post('/api/v1/users', { name: 'Second Accountant', email: 'second.accountant@example.com', role: 'staff', jobRole: 'accountant', temporaryPassword: 'Temp-Pass-2026' }).expect(201);
@@ -288,5 +293,35 @@ describe('administrator and accountant job roles', () => {
     await patch(`/api/v1/users/${accountant.id}`, { role: 'owner' }).expect(403);
     await post(`/api/v1/users/${owner.user.id}/deactivate`).expect(403);
     await post(`/api/v1/users/${owner.user.id}/reset-password`, { temporaryPassword: 'Taken-Over-2026' }).expect(403);
+  });
+});
+
+describe('portal passwords set from the student and trainer forms', () => {
+  it('need portal:manage and never take over another account', async () => {
+    // May add students, may not hand out logins.
+    const counsellor = await clientWith(app, { permissions: ['students:read', 'students:write'] });
+    await counsellor
+      .post('/api/v1/students', { fullName: 'Form Student', phone: '9500007001', email: 'form.student@example.com', portalPassword: 'Form-Pass-2026' })
+      .expect(403);
+
+    // With portal:manage: the owner's email is refused for a student and for a trainer...
+    const manager = await clientWith(app, { permissions: ['students:read', 'students:write', 'batches:read', 'batches:write', 'portal:manage'] });
+    const asStudent = await manager
+      .post('/api/v1/students', { fullName: 'Owner Lookalike', phone: '9500007002', email: owner.user.email, portalPassword: 'Taken-Over-2026' })
+      .expect(409);
+    expect(asStudent.body.error.code).toBe('EMAIL_IN_USE');
+    const asTrainer = await manager.post('/api/v1/trainers', { name: 'Owner Lookalike', email: owner.user.email, portalPassword: 'Taken-Over-2026' }).expect(409);
+    expect(asTrainer.body.error.code).toBe('EMAIL_IN_USE');
+    // ...and the owner's own password is untouched.
+    expect((await login(owner.user.email, 'Taken-Over-2026')).res.status).toBe(401);
+    expect((await login(owner.user.email, TEST_PASSWORD)).res.status).toBe(200);
+
+    // A fresh email gets the student's own login, to be replaced at first sign-in.
+    await manager
+      .post('/api/v1/students', { fullName: 'Form Student', phone: '9500007003', email: 'form.student@example.com', portalPassword: 'Form-Pass-2026' })
+      .expect(201);
+    const first = await login('form.student@example.com', 'Form-Pass-2026');
+    expect(first.res.status).toBe(200);
+    expect(first.res.body.data.user).toMatchObject({ accountType: 'student', mustChangePassword: true });
   });
 });

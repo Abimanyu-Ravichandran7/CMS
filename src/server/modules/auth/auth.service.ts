@@ -93,7 +93,7 @@ export async function login(input: LoginInput, meta: ClientMeta): Promise<Issued
   return await db.transaction(async (tx) => {
     const updated = await tx
       .update(users)
-      .set({ failedLoginCount: 0, lockedUntil: null, lastLoginAt: new Date(), mustChangePassword: false })
+      .set({ failedLoginCount: 0, lockedUntil: null, lastLoginAt: new Date() })
       .where(eq(users.id, user.id))
       .returning()
       .get();

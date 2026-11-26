@@ -43,7 +43,7 @@ import { getSettings } from '../../services/settings';
 import { ApiError } from '../../utils/ApiError';
 import type { RequestContext } from '../../utils/context';
 import { containsText, pageWindow, paginated } from '../../utils/pagination';
-import { hashPassword } from '../auth/password';
+import { setRecordLoginPassword } from '../accounts/accounts.service';
 import { admissionQuery, toAdmissionDto } from '../admissions/admissions.service';
 import { leadsByIds } from '../leads/leads.service';
 
@@ -295,36 +295,10 @@ export async function createStudent(ctx: RequestContext, raw: unknown): Promise<
       .get();
     await recordAudit(tx, ctx, { action: 'create', entityType: 'student', entityId: student.id, summary: `Registered student ${student.studentCode} ${student.fullName}`, after: student });
 
-    // If portalPassword provided and email is present, provision student portal login
+    // A portal password from the form gives this student their OWN login,
+    // never another account's (see setRecordLoginPassword).
     if (portalPassword && input.email) {
-      const cleanEmail = input.email.trim().toLowerCase();
-      const passwordHash = await hashPassword(portalPassword);
-      const user = await tx.select().from(users).where(eq(users.email, cleanEmail)).get();
-      if (user) {
-        await tx.update(users).set({
-          passwordHash,
-          mustChangePassword: false,
-          isActive: true,
-          failedLoginCount: 0,
-          lockedUntil: null,
-          tokenVersion: sql`${users.tokenVersion} + 1`,
-        }).where(eq(users.id, user.id)).run();
-        await tx.update(students).set({ userId: user.id }).where(eq(students.id, student.id)).run();
-      } else {
-        const createdUser = await tx.insert(users).values({
-          name: input.fullName,
-          email: cleanEmail,
-          phone: input.phone,
-          passwordHash,
-          role: 'staff',
-          accountType: 'student',
-          permissions: [],
-          mustChangePassword: false,
-          isActive: true,
-          createdById: ctx.actorId || null,
-        }).returning().get();
-        await tx.update(students).set({ userId: createdUser.id }).where(eq(students.id, student.id)).run();
-      }
+      await setRecordLoginPassword(tx, ctx, 'student', { id: student.id, name: student.fullName, email: student.email, phone: student.phone, userId: student.userId }, portalPassword);
     }
 
     return student.id;
@@ -348,40 +322,8 @@ export async function updateStudent(ctx: RequestContext, id: string, raw: unknow
       ...diff(existing as unknown as Record<string, unknown>, updated as unknown as Record<string, unknown>),
     });
 
-    if (portalPassword && (input.email || existing.email)) {
-      const cleanEmail = (input.email || existing.email)!.trim().toLowerCase();
-      const passwordHash = await hashPassword(portalPassword);
-      const user = existing.userId
-        ? await tx.select().from(users).where(eq(users.id, existing.userId)).get()
-        : await tx.select().from(users).where(eq(users.email, cleanEmail)).get();
-
-      if (user) {
-        await tx.update(users).set({
-          passwordHash,
-          mustChangePassword: false,
-          isActive: true,
-          failedLoginCount: 0,
-          lockedUntil: null,
-          tokenVersion: sql`${users.tokenVersion} + 1`,
-        }).where(eq(users.id, user.id)).run();
-        if (!existing.userId) {
-          await tx.update(students).set({ userId: user.id }).where(eq(students.id, id)).run();
-        }
-      } else {
-        const createdUser = await tx.insert(users).values({
-          name: input.fullName,
-          email: cleanEmail,
-          phone: input.phone,
-          passwordHash,
-          role: 'staff',
-          accountType: 'student',
-          permissions: [],
-          mustChangePassword: false,
-          isActive: true,
-          createdById: ctx.actorId || null,
-        }).returning().get();
-        await tx.update(students).set({ userId: createdUser.id }).where(eq(students.id, id)).run();
-      }
+    if (portalPassword && updated.email) {
+      await setRecordLoginPassword(tx, ctx, 'student', { id, name: updated.fullName, email: updated.email, phone: updated.phone, userId: updated.userId }, portalPassword);
     }
   });
   return await getStudent(id);

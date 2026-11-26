@@ -16,7 +16,6 @@ export function ChangePasswordForm({ onDone, className }: { onDone?: () => void;
   const isForced = Boolean(auth.user?.mustChangePassword);
   const [showCurrent, setShowCurrent] = useState(false);
   const [showNew, setShowNew] = useState(false);
-  const [keeping, setKeeping] = useState(false);
 
   const form = useZodForm(changePasswordSchema, {
     defaultValues: { currentPassword: '', newPassword: '' },
@@ -37,20 +36,6 @@ export function ChangePasswordForm({ onDone, className }: { onDone?: () => void;
       handleFormError(form, error, 'Could not change the password');
     }
   });
-
-  const handleKeepPassword = async () => {
-    setKeeping(true);
-    try {
-      const session = await api.post<SessionResponse>('/auth/keep-password');
-      auth.updateSession(session);
-      toast.success('Welcome to your workspace!');
-      onDone?.();
-    } catch (error) {
-      handleFormError(form, error, 'Could not continue with current password');
-    } finally {
-      setKeeping(false);
-    }
-  };
 
   return (
     <form onSubmit={onSubmit} noValidate className={cn('space-y-4', className)}>
@@ -101,18 +86,6 @@ export function ChangePasswordForm({ onDone, className }: { onDone?: () => void;
         <Button type="submit" className="w-full" loading={form.formState.isSubmitting}>
           {isForced ? 'Save password & continue' : 'Change password'}
         </Button>
-
-        {isForced && (
-          <Button
-            type="button"
-            variant="secondary"
-            className="w-full"
-            loading={keeping}
-            onClick={handleKeepPassword}
-          >
-            Keep current password & continue
-          </Button>
-        )}
       </div>
     </form>
   );

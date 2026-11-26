@@ -13,7 +13,6 @@
 
 import {
   BATCH_ASSIGNABLE_STATUSES,
-  DEFAULT_FACULTY_PERMISSIONS,
   assignSchema,
   batchListQuerySchema,
   batchSchema,
@@ -40,7 +39,7 @@ import { instituteToday } from '../../services/clock';
 import { ApiError } from '../../utils/ApiError';
 import type { RequestContext } from '../../utils/context';
 import { containsText, pageWindow, paginated } from '../../utils/pagination';
-import { hashPassword } from '../auth/password';
+import { setRecordLoginPassword } from '../accounts/accounts.service';
 import { admissionHooks } from '../admissions/hooks';
 
 const B_ID = qualified('batches', 'id');
@@ -92,41 +91,10 @@ export async function saveTrainer(ctx: RequestContext, raw: unknown, id?: string
       await recordAudit(tx, ctx, { action: 'create', entityType: 'trainer', entityId: trainerRow.id, summary: `Added trainer ${trainerRow.name}`, after: trainerRow });
     }
 
-    // If portalPassword provided and email is present, provision or update the user account
-    if (portalPassword && values.email) {
-      const cleanEmail = values.email.trim().toLowerCase();
-      const passwordHash = await hashPassword(portalPassword);
-      const user = trainerRow.userId
-        ? await tx.select().from(users).where(eq(users.id, trainerRow.userId)).get()
-        : await tx.select().from(users).where(eq(users.email, cleanEmail)).get();
-
-      if (user) {
-        await tx.update(users).set({
-          passwordHash,
-          mustChangePassword: false,
-          isActive: true,
-          failedLoginCount: 0,
-          lockedUntil: null,
-          tokenVersion: sql`${users.tokenVersion} + 1`,
-        }).where(eq(users.id, user.id)).run();
-        if (!trainerRow.userId) {
-          await tx.update(trainers).set({ userId: user.id }).where(eq(trainers.id, trainerRow.id)).run();
-        }
-      } else {
-        const createdUser = await tx.insert(users).values({
-          name: values.name,
-          email: cleanEmail,
-          phone: values.phone,
-          passwordHash,
-          role: 'staff',
-          accountType: 'faculty',
-          permissions: [...DEFAULT_FACULTY_PERMISSIONS],
-          mustChangePassword: false,
-          isActive: true,
-          createdById: ctx.actorId || null,
-        }).returning().get();
-        await tx.update(trainers).set({ userId: createdUser.id }).where(eq(trainers.id, trainerRow.id)).run();
-      }
+    // A portal password from the form gives this trainer their OWN faculty
+    // login, never another account's (see setRecordLoginPassword).
+    if (portalPassword && trainerRow.email) {
+      await setRecordLoginPassword(tx, ctx, 'faculty', { id: trainerRow.id, name: trainerRow.name, email: trainerRow.email, phone: trainerRow.phone, userId: trainerRow.userId }, portalPassword);
     }
   });
   return await listTrainers();
