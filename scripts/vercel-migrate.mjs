@@ -27,17 +27,11 @@ const hasRemoteDb = Boolean(
 // Only attempt database migration during build if a remote database is configured OR MIGRATE_ON_BUILD is explicitly true
 if (hasRemoteDb || process.env.MIGRATE_ON_BUILD === 'true') {
   console.log('Running database migrations and seed for remote database...');
-  try {
-    const env = { ...process.env, NODE_ENV: 'production', JOBS_ENABLED: 'false' };
-    for (const step of ['migrate.js', 'seed.js']) {
-      execFileSync(process.execPath, [dist(step)], { stdio: 'inherit', env });
-    }
-  } catch (error) {
-    if (process.env.FAIL_ON_MIGRATE_ERROR === 'true') {
-      throw error;
-    }
-    console.warn('⚠️ Warning: Database migration/seed could not complete during build:', error.message);
-    console.warn('The build will continue. Ensure TURSO_DATABASE_URL and production environment variables are configured in Vercel settings.');
+  // A failed migration or seed fails the build, so code that expects a newer
+  // schema never goes live against an older database.
+  const env = { ...process.env, NODE_ENV: 'production', JOBS_ENABLED: 'false' };
+  for (const step of ['migrate.js', 'seed.js']) {
+    execFileSync(process.execPath, [dist(step)], { stdio: 'inherit', env });
   }
 } else {
   console.log('Database migration skipped during build: no remote database configured (TURSO_DATABASE_URL / DATABASE_URL).');

@@ -49,7 +49,9 @@ export function createApp(): Express {
   const distDir = resolve(process.cwd(), 'dist');
   if (env.NODE_ENV === 'production' && !onVercel && existsSync(resolve(distDir, 'index.html'))) {
     app.use(express.static(distDir));
-    app.get('*', (req, res, next) => {
+    // Express 5 (path-to-regexp 8) needs a named wildcard; a bare '*' throws
+    // "Missing parameter name" and stopped standalone production servers at boot.
+    app.get('/{*splat}', (req, res, next) => {
       if (req.path.startsWith('/api')) return next();
       res.sendFile(resolve(distDir, 'index.html'));
     });

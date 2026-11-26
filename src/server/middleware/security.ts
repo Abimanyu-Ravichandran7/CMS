@@ -11,7 +11,7 @@
 import cors from 'cors';
 import { rateLimit } from 'express-rate-limit';
 import helmet from 'helmet';
-import { env, onVercel } from '../config/env';
+import { env } from '../config/env';
 import { ApiError } from '../utils/ApiError';
 
 export const securityHeaders = helmet({
@@ -36,13 +36,9 @@ export const corsMiddleware = cors({
     // probes. CORS does not apply to them, so there is nothing to allow or deny.
     if (!origin) return callback(null, true);
     if (allowedOrigins.has(origin)) return callback(null, true);
-    // On Vercel, allow preview and production deployments under vercel.app
-    if (onVercel || process.env.VERCEL === '1') {
-      try {
-        const url = new URL(origin);
-        if (url.hostname.endsWith('.vercel.app')) return callback(null, true);
-      } catch {}
-    }
+    // Only the configured origins (CLIENT_URL). The site and the API share one
+    // origin on Vercel, so no wildcard such as "*.vercel.app" is needed -- and
+    // one would let any site on that domain read responses with credentials.
     // Unknown origins get no CORS headers, so the browser refuses to expose the
     // response. Not an error -- throwing here would turn it into a 500.
     return callback(null, false);

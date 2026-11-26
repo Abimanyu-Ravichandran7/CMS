@@ -236,21 +236,24 @@ const envSchema = z
 
     if (value.NODE_ENV !== 'production') return;
 
-    if ((value.JWT_ACCESS_SECRET === DEV_JWT_SECRET || value.JWT_ACCESS_SECRET.includes('dev-only')) && !onVercel) {
+    // These checks apply on every platform, Vercel included: a production
+    // deployment that starts without its secrets must fail loudly instead of
+    // signing sessions with a published placeholder.
+    if (value.JWT_ACCESS_SECRET === DEV_JWT_SECRET || value.JWT_ACCESS_SECRET.includes('dev-only')) {
       ctx.addIssue({
         code: 'custom',
         path: ['JWT_ACCESS_SECRET'],
         message: 'set a unique random secret in production (see .env.example)',
       });
     }
-    if (value.OWNER_INITIAL_PASSWORD === DEV_OWNER_PASSWORD && !onVercel) {
+    if (value.OWNER_INITIAL_PASSWORD === DEV_OWNER_PASSWORD) {
       ctx.addIssue({
         code: 'custom',
         path: ['OWNER_INITIAL_PASSWORD'],
         message: 'set a private initial owner password in production',
       });
     }
-    if (value.EMAIL_TRANSPORT === 'log' && !onVercel) {
+    if (value.EMAIL_TRANSPORT === 'log') {
       ctx.addIssue({
         code: 'custom',
         path: ['EMAIL_TRANSPORT'],
@@ -266,19 +269,18 @@ const envSchema = z
       });
     }
     // Vercel Functions have a temporary, read-only disk: a database file or
-    // uploads kept there would vanish (or fail) on the next invocation.
-    // If Turso is not connected yet, fall back gracefully to ephemeral /tmp storage
-    // unless ENFORCE_REMOTE_DB is explicitly set.
-    const enforceRemoteDb = process.env.ENFORCE_REMOTE_DB === 'true';
-    if (onVercel && !REMOTE_DATABASE.test(value.DATABASE_URL) && enforceRemoteDb) {
+    // uploads kept there would vanish (or fail) on the next invocation, so a
+    // hosted database and a Blob store are required. Only a throwaway preview
+    // may opt out, explicitly, with ALLOW_LOCAL_ON_VERCEL=true.
+    const allowLocalOnVercel = process.env.ALLOW_LOCAL_ON_VERCEL === 'true';
+    if (onVercel && !REMOTE_DATABASE.test(value.DATABASE_URL) && !allowLocalOnVercel) {
       ctx.addIssue({
         code: 'custom',
         path: ['DATABASE_URL'],
         message: 'on Vercel, connect a hosted Turso database (libsql://...) for persistent storage',
       });
     }
-    const enforceBlobStorage = process.env.ENFORCE_BLOB_STORAGE === 'true';
-    if (onVercel && value.STORAGE_DRIVER === 'local' && enforceBlobStorage) {
+    if (onVercel && value.STORAGE_DRIVER === 'local' && !allowLocalOnVercel) {
       ctx.addIssue({
         code: 'custom',
         path: ['STORAGE_DRIVER'],
