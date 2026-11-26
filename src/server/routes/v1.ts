@@ -29,8 +29,10 @@ import {
   adjustmentsRouter,
   admissionFinanceRouter,
   instalmentsRouter,
+  legacyReceiptsRouter,
   loansRouter,
   paymentsRouter,
+  receiptVerifyRouter,
 } from '../modules/finance/finance.routes';
 import { healthRouter } from '../modules/health/health.routes';
 import { leadsRouter } from '../modules/leads/leads.routes';
@@ -57,6 +59,7 @@ v1Router.use('/health', healthRouter);
 v1Router.use('/cron', cronRouter);
 // Public: confirm a certificate reference (read-only, rate limited).
 v1Router.use('/verify', verifyRouter);
+v1Router.use('/verify', receiptVerifyRouter);
 // Public: the website's content and forms.
 v1Router.use('/public', publicRouter);
 
@@ -84,6 +87,7 @@ v1Router.use('/students', studentsRouter);
 v1Router.use('/admissions', admissionsRouter);
 v1Router.use('/admissions', admissionFinanceRouter);
 v1Router.use('/payments', paymentsRouter);
+v1Router.use('/legacy-receipts', legacyReceiptsRouter);
 v1Router.use('/adjustments', adjustmentsRouter);
 v1Router.use('/instalments', instalmentsRouter);
 v1Router.use('/loans', loansRouter);

@@ -1,3 +1,4 @@
+import { FEE_HEAD_LABELS, type FeeHead } from '@ims/shared';
 import { Download, Printer } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/Button';
@@ -52,10 +53,13 @@ export function ReceiptDialog({ paymentId, onOpenChange }: { paymentId: string |
               <div className="flex items-start gap-4">
                 <img src={r.institute.logoUrl || '/logo.png'} alt="Qaroo India Private Limited" className="h-10 w-auto object-contain" />
                 <div>
-                  <p className="text-lg font-semibold">{r.institute.legalName || r.institute.name}</p>
-                  {r.institute.address && <p className="text-xs text-slate-600">{r.institute.address}</p>}
-                  <p className="text-xs text-slate-600">{[r.institute.phone, r.institute.email].filter(Boolean).join(' · ')}</p>
-                  {r.institute.taxId && <p className="text-xs text-slate-600">GSTIN {r.institute.taxId}</p>}
+                  {/* The issuer as printed on this receipt (its snapshot), not today's settings. */}
+                  <p className="text-lg font-semibold">{r.issuer.legalName || r.issuer.name}</p>
+                  {r.issuer.address && <p className="text-xs whitespace-pre-line text-slate-600">{r.issuer.address}</p>}
+                  <p className="text-xs text-slate-600">{[r.issuer.phone, r.issuer.email].filter(Boolean).join(' · ')}</p>
+                  {(r.issuer.cin || r.issuer.taxId) && (
+                    <p className="text-xs text-slate-600">{[r.issuer.cin && `CIN ${r.issuer.cin}`, r.issuer.taxId && `GSTIN ${r.issuer.taxId}`].filter(Boolean).join(' · ')}</p>
+                  )}
                 </div>
               </div>
               <div className="text-right">
@@ -84,6 +88,19 @@ export function ReceiptDialog({ paymentId, onOpenChange }: { paymentId: string |
               <div><dt className="text-xs text-slate-500">Type</dt><dd>{humanize(r.payment.paymentType)}</dd></div>
               <div><dt className="text-xs text-slate-500">Status</dt><dd><StatusBadge status={r.payment.status} /></dd></div>
             </dl>
+            {r.payment.feeHeads && r.payment.feeHeads.length > 0 && (
+              <table className="w-full text-sm">
+                <thead><tr className="border-b text-left text-xs text-slate-500 uppercase"><th className="py-1.5">Particulars</th><th className="py-1.5 text-right">Amount</th></tr></thead>
+                <tbody>
+                  {r.payment.feeHeads.map((l) => (
+                    <tr key={l.head} className="border-b last:border-b-0">
+                      <td className="py-1.5">{FEE_HEAD_LABELS[l.head as FeeHead] ?? l.head}</td>
+                      <td className="py-1.5 text-right tabular-nums">{money(l.amountMinor)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
             {r.payment.allocations.some((a) => a.instalmentSequence) && (
               <table className="w-full text-sm">
                 <thead><tr className="border-b text-left text-xs text-slate-500 uppercase"><th className="py-1.5">Applied to</th><th className="py-1.5">Due</th><th className="py-1.5 text-right">Amount</th></tr></thead>
@@ -103,6 +120,12 @@ export function ReceiptDialog({ paymentId, onOpenChange }: { paymentId: string |
               <div><dt className="text-xs text-slate-500">Received to date</dt><dd className="tabular-nums">{money(r.totalReceivedMinor)}</dd></div>
               <div><dt className="text-xs text-slate-500">Balance due</dt><dd className="font-semibold tabular-nums">{money(r.balanceAfterMinor)}</dd></div>
             </dl>
+            {r.issuer.receiptNote && r.payment.direction !== 'refund' && <p className="text-xs font-semibold">{r.issuer.receiptNote}</p>}
+            {r.payment.verifyCode && (
+              <p className="text-xs text-slate-500">
+                Check code <span className="font-mono">{r.payment.verifyCode}</span> — anyone holding this receipt can confirm it is genuine on the institute's receipt check page.
+              </p>
+            )}
           </article>
         ) : null}
       </DialogContent>

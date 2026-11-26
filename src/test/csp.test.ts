@@ -42,8 +42,8 @@ describe('content security policy', () => {
 
   it('runs the website admin with no inline script and only this site to talk to', () => {
     const html = readFileSync(resolve(root, 'admin.html'), 'utf8');
-    for (const [, attrs, body] of html.matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/g)) {
-      expect(/src=/.test(attrs!) || body!.trim() === '').toBe(true);
+    for (const [, attrs, body] of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)) {
+      expect(/\bsrc=/.test(attrs!) || body!.trim() === '').toBe(true);
     }
     const csp = cspFor((s) => s.startsWith('/admin'));
     expect(directive(csp, 'script-src')).toBe("script-src 'self'");

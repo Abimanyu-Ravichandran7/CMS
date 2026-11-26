@@ -25,10 +25,13 @@
 
 import { dateOnlySchema, instalmentListQuerySchema, loanListQuerySchema, paymentListQuerySchema, type AdmissionFinanceView } from '@ims/shared';
 import { Router } from 'express';
+import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
 import { requireAnyPermission, requirePermission } from '../../middleware/auth';
 import { renderReceiptPdf } from '../../pdf/receipt';
+import { env } from '../../config/env';
 import { getSettings } from '../../services/settings';
+import { ApiError } from '../../utils/ApiError';
 import { contextFrom } from '../../utils/context';
 import { created, ok } from '../../utils/respond';
 import { paramId, parseBody, parseQuery } from '../../utils/validate';
@@ -37,7 +40,8 @@ import { addAdjustment, adjustmentsForAdmission, voidAdjustment } from './adjust
 import { createFeePlan, plansForAdmission, restructureFeePlan } from './feePlans.service';
 import { listInstalments } from './instalments.service';
 import { changeLoanStatus, createLoan, getLoan, listLoans, loanSummary, loansForAdmission, markDisbursementReceived, recordDisbursement, updateLoan } from './loans.service';
-import { getPayment, getReceipt, listPayments, paymentsForAdmission, recordPayment, refundPayment, reversePayment } from './payments.service';
+import { listLegacyReceipts } from './legacyReceipts.service';
+import { getPayment, getReceipt, listPayments, paymentsForAdmission, recordPayment, refundPayment, reversePayment, verifyReceipt } from './payments.service';
 
 const idempotencyKey = z
   .string()
@@ -166,4 +170,35 @@ loansRouter.post('/:id/disbursements', requirePermission('loans:disburse'), asyn
 loansRouter.post('/:id/disbursements/:did/received', requirePermission('loans:disburse'), async (req, res) => {
   const { receivedOn } = parseBody(z.object({ receivedOn: dateOnlySchema }), req);
   ok(res, await markDisbursementReceived(contextFrom(req), paramId(req), paramId(req, 'did'), receivedOn));
+});
+
+/* Public receipt check ------------------------------------------------------ */
+
+/** Mounted at /verify before any session check: whoever holds a receipt can confirm it. */
+export const receiptVerifyRouter = Router();
+
+const receiptCheckLimiter = rateLimit({
+  windowMs: 15 * 60_000,
+  limit: env.NODE_ENV === 'test' ? 10_000 : 30,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  handler: (_req, _res, next) => next(new ApiError(429, 'RATE_LIMITED', 'Too many checks. Please wait a few minutes.')),
+});
+
+receiptVerifyRouter.get('/receipts/:number', receiptCheckLimiter, async (req, res) => {
+  const number = String(req.params.number ?? '');
+  const code = typeof req.query.code === 'string' ? req.query.code.trim() : '';
+  if (!/^[A-Za-z0-9-]{4,40}$/.test(number) || !/^[0-9a-fA-F]{10}$/.test(code)) {
+    throw ApiError.badRequest('Enter the receipt number and the 10-character check code printed on the receipt.');
+  }
+  res.setHeader('Cache-Control', 'no-store');
+  ok(res, await verifyReceipt(number, code));
+});
+
+/* Receipts from the old receipt generator (read-only) ----------------------- */
+
+export const legacyReceiptsRouter = Router();
+
+legacyReceiptsRouter.get('/', requirePermission('payments:read'), async (req, res) => {
+  ok(res, await listLegacyReceipts(typeof req.query.q === 'string' ? req.query.q : undefined));
 });

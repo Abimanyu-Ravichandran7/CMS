@@ -78,6 +78,29 @@ function SettingsForm({ institute, canWrite }: { institute: InstituteInfo; canWr
               <Textarea {...form.register('address')} />
             </Field>
           </FormSection>
+          <FormSection
+            title="Receipts"
+            description="Printed on every new receipt. Each receipt keeps the details it was issued with, so changes here never alter receipts already given out."
+          >
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Company Identification Number (CIN)" error={errors.cin?.message}>
+                <Input {...form.register('cin')} />
+              </Field>
+              <Field label="Authorised signatory" hint="Name printed above the signature line." error={errors.signatoryName?.message}>
+                <Input {...form.register('signatoryName')} />
+              </Field>
+            </div>
+            <Field label="Receipt note" hint="One line under the amount, e.g. the refund policy." error={errors.receiptNote?.message}>
+              <Input {...form.register('receiptNote')} />
+            </Field>
+            <Field
+              label="Terms and conditions"
+              hint='Lines in CAPITALS print as headings; numbered lines ("1. ...") as terms.'
+              error={errors.receiptTerms?.message}
+            >
+              <Textarea rows={8} {...form.register('receiptTerms')} />
+            </Field>
+          </FormSection>
           {footer}
         </TabsContent>
 

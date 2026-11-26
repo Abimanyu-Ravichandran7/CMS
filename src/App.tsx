@@ -17,7 +17,7 @@ import { AppShell } from '@/app/AppShell';
 import { AuthProvider } from '@/auth/AuthProvider';
 import { HomeGate, RequireAccount, RequireAuth, RequirePermission } from '@/auth/guards';
 import { LoginPage } from '@/auth/LoginPage';
-import { ActivatePage, ForgotPasswordPage, ResetPasswordPage, VerifyCertificatePage } from '@/auth/SelfServicePages';
+import { ActivatePage, ForgotPasswordPage, ResetPasswordPage, VerifyCertificatePage, VerifyReceiptPage } from '@/auth/SelfServicePages';
 import { SystemStatusPage } from '@/features/system/SystemStatusPage';
 import { NotFoundPage } from '@/routes/NotFoundPage';
 import { RouteErrorPage } from '@/routes/RouteErrorPage';
@@ -35,6 +35,7 @@ const NewAdmissionPage = lazyPage(() => import('@/features/admissions/NewAdmissi
 const CoursesPage = lazyPage(() => import('@/features/courses/CoursesPage'), 'CoursesPage');
 const PaymentsPage = lazyPage(() => import('@/features/payments/PaymentsPage'), 'PaymentsPage');
 const InstalmentsPage = lazyPage(() => import('@/features/payments/InstalmentsPage'), 'InstalmentsPage');
+const LegacyReceiptsPage = lazyPage(() => import('@/features/payments/LegacyReceiptsPage'), 'LegacyReceiptsPage');
 const LoansPage = lazyPage(() => import('@/features/loans/LoansPage'), 'LoansPage');
 const ExpensesPage = lazyPage(() => import('@/features/expenses/ExpensesPage'), 'ExpensesPage');
 const BatchesPage = lazyPage(() => import('@/features/batches/BatchesPage'), 'BatchesPage');
@@ -107,6 +108,8 @@ export const routes: RouteObject[] = [
       { path: '/reset-password', element: <ResetPasswordPage /> },
       { path: '/verify', element: <VerifyCertificatePage /> },
       { path: '/verify/:reference', element: <VerifyCertificatePage /> },
+      { path: '/verify/receipt', element: <VerifyReceiptPage /> },
+      { path: '/verify/receipt/:number', element: <VerifyReceiptPage /> },
       {
         element: (
           <RequireAuth>
@@ -132,6 +135,7 @@ export const routes: RouteObject[] = [
           { path: 'instalments', element: gated('feePlans:read', InstalmentsPage) },
           { path: 'loans', element: gated('loans:read', LoansPage) },
           { path: 'expenses', element: gated('expenses:read', ExpensesPage) },
+          { path: 'legacy-receipts', element: gated('payments:read', LegacyReceiptsPage) },
           { path: 'batches', element: gated('batches:read', BatchesPage) },
           { path: 'batches/:id', element: gated('batches:read', BatchDetailPage) },
           { path: 'schedule', element: gated('schedule:read', SchedulePage) },

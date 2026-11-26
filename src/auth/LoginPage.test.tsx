@@ -29,7 +29,11 @@ const session: SessionResponse = {
   },
   institute: {
     name: 'Apex Skills Academy', legalName: null, tagline: null, logoUrl: null, email: null, phone: null, website: null,
-    address: null, taxId: null, timezone: 'Asia/Kolkata', currency: 'INR', locale: 'en-IN', fiscalYearStartMonth: 4,
+    address: null, taxId: null,
+    cin: null,
+    receiptNote: null,
+    receiptTerms: null,
+    signatoryName: null, timezone: 'Asia/Kolkata', currency: 'INR', locale: 'en-IN', fiscalYearStartMonth: 4,
     weekStartsOn: 1, studentCodePrefix: 'STU', admissionNumberPrefix: 'ADM', receiptNumberPrefix: 'RCT', leadCodePrefix: 'LEAD',
     expenseCodePrefix: 'EXP', expenseApprovalRequired: false, dueReminderDays: 3, unassignedAlertDays: 7, reportRecipients: [],
   },

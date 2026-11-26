@@ -14,7 +14,7 @@
  *   - money given back is a separate REFUND row, shown separately in reports.
  */
 
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import {
   formatMoney,
   paymentCreateSchema,
@@ -25,6 +25,8 @@ import {
   type PaymentDto,
   type PaymentList,
   type ReceiptDto,
+  type ReceiptIssuer,
+  type ReceiptVerification,
 } from '@ims/shared';
 import { and, asc, count, desc, eq, inArray, isNull, or, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
@@ -39,6 +41,7 @@ import { ApiError } from '../../utils/ApiError';
 import type { RequestContext } from '../../utils/context';
 import { containsText, pageWindow, paginated } from '../../utils/pagination';
 import { activateIfFeeCovered, getAdmission, getAdmissionRow } from '../admissions/admissions.service';
+import { env } from '../../config/env';
 import { toInstituteInfo } from '../users/serialize';
 import { openInstalments } from './feePlans.service';
 import { paymentHooks } from './hooks';
@@ -107,6 +110,8 @@ export async function withAllocations(rows: PaymentRow[], database: DbLike = db)
     refundOfId: p.refundOfId,
     recordedByName: row.recordedByName,
     createdAt: p.createdAt.toISOString(),
+    feeHeads: p.feeHeads ?? null,
+    verifyCode: p.verifyCode,
     allocations: allocationRows
       .filter((a) => a.allocation.paymentId === p.id)
       .map((a) => ({
@@ -230,6 +235,37 @@ function inferType(allocations: Allocation[], amountMinor: number, agreedFeeMino
   return 'part_payment';
 }
 
+/**
+ * What every new receipt carries: the issuer as it stands now (so a later
+ * change of address or terms never rewrites it) and a random check code.
+ */
+function receiptStamp(): { issuer: ReceiptIssuer; verifyCode: string } {
+  return { issuer: currentIssuer(), verifyCode: randomBytes(5).toString('hex') };
+}
+
+export function currentIssuer(): ReceiptIssuer {
+  const s = getSettings();
+  return {
+    name: s.name,
+    legalName: s.legalName,
+    address: s.address,
+    phone: s.phone,
+    email: s.email,
+    website: s.website,
+    taxId: s.taxId,
+    cin: s.cin,
+    receiptNote: s.receiptNote,
+    receiptTerms: s.receiptTerms,
+    signatoryName: s.signatoryName,
+  };
+}
+
+/** The public page where a receipt can be checked (receipt number plus its code). */
+export function receiptVerifyUrl(receiptNumber: string, code: string | null): string | null {
+  if (!code) return null;
+  return `${env.APP_URL.replace(/\/+$/, '')}/app/verify/receipt/${encodeURIComponent(receiptNumber)}?code=${code}`;
+}
+
 export interface RecordedPayment {
   payment: PaymentDto;
   created: boolean;
@@ -318,6 +354,8 @@ export async function insertPayment(
       notes: input.notes ?? null,
       status: 'succeeded',
       recordedById: ctx.actorId || null,
+      feeHeads: input.feeHeads?.length ? input.feeHeads : null,
+      ...receiptStamp(),
     })
     .returning()
     .get();
@@ -451,6 +489,7 @@ export async function refundPayment(ctx: RequestContext, admissionId: string, ra
         status: 'succeeded',
         refundOfId: input.refundOfId ?? null,
         recordedById: ctx.actorId || null,
+        ...receiptStamp(),
       })
       .returning()
       .get();
@@ -491,12 +530,60 @@ export async function getReceipt(id: string): Promise<ReceiptDto> {
       .where(and(eq(feeAdjustments.admissionId, payment.admissionId), isNull(feeAdjustments.voidedAt), sql`${feeAdjustments.effectiveDate} <= ${payment.paymentDate}`))
       .get())?.total ?? 0;
 
+  const stored = (await db.select({ issuer: payments.issuer }).from(payments).where(eq(payments.id, id)).get())?.issuer;
   return {
     payment,
     institute: toInstituteInfo(getSettings()),
+    issuer: stored ? { ...currentIssuer(), ...stored } : currentIssuer(),
+    verifyUrl: receiptVerifyUrl(payment.receiptNumber, payment.verifyCode),
     agreedFeeMinor: admission.agreedFeeMinor,
     totalReceivedMinor: received,
     balanceAfterMinor: Math.max(0, admission.agreedFeeMinor - adjustments - received),
     amountInWords: amountInWords(payment.amountMinor),
+  };
+}
+
+/* ------------------------------------------------------------------ *
+ * Public receipt check
+ * ------------------------------------------------------------------ */
+
+/** "Reena Thomas" -> "R**** T*****": enough to recognise, not enough to collect. */
+function maskName(name: string): string {
+  return name
+    .trim()
+    .split(/\s+/)
+    .map((word) => (word.length <= 1 ? word : `${word[0]}${'*'.repeat(Math.min(word.length - 1, 6))}`))
+    .join(' ');
+}
+
+/**
+ * Confirms a receipt for whoever holds it. Both the number and the printed
+ * code must match (compared in constant time); otherwise the answer is the
+ * same "no match", whether the number exists or not.
+ */
+export async function verifyReceipt(receiptNumber: string, code: string): Promise<ReceiptVerification> {
+  const row = await db
+    .select({ payment: payments, studentName: students.fullName })
+    .from(payments)
+    .innerJoin(students, eq(students.id, payments.studentId))
+    .where(eq(payments.receiptNumber, receiptNumber.toUpperCase()))
+    .get();
+  const expected = Buffer.from(row?.payment.verifyCode ?? '0'.repeat(10));
+  const given = Buffer.from(code.toLowerCase().padEnd(10, '_').slice(0, 10));
+  if (!row || !row.payment.verifyCode || !timingSafeEqual(expected, given)) return { valid: false, receiptNumber };
+
+  const p = row.payment;
+  const settings = getSettings();
+  return {
+    valid: true,
+    receiptNumber: p.receiptNumber,
+    paymentDate: p.paymentDate,
+    amountMinor: p.amountMinor,
+    currency: settings.currency,
+    locale: settings.locale,
+    kind: p.direction === 'refund' ? 'refund' : 'receipt',
+    reversed: p.status === 'reversed',
+    payer: maskName(row.studentName),
+    institute: p.issuer?.legalName || p.issuer?.name || settings.legalName || settings.name,
   };
 }

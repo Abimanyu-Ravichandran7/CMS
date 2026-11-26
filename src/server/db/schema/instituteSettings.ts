@@ -37,6 +37,14 @@ export const instituteSettings = table(
     address: str('address'),
     /** GSTIN or other tax registration, printed on receipts when present. */
     taxId: str('tax_id'),
+    /** Company Identification Number, printed on receipts when present. */
+    cin: str('cin'),
+    /** One line printed under a receipt's amount (e.g. the refund policy). */
+    receiptNote: str('receipt_note'),
+    /** Terms printed on receipts: CAPITALISED lines are headings, "1." lines are numbered terms. */
+    receiptTerms: str('receipt_terms'),
+    /** Name printed under "Authorised signatory" on receipts. */
+    signatoryName: str('signatory_name'),
 
     timezone: str('timezone').notNull(),
     currency: str('currency').notNull(),

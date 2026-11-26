@@ -37,6 +37,10 @@ export interface InstituteInfo {
   website: string | null;
   address: string | null;
   taxId: string | null;
+  cin: string | null;
+  receiptNote: string | null;
+  receiptTerms: string | null;
+  signatoryName: string | null;
   timezone: string;
   currency: string;
   locale: string;
@@ -372,6 +376,10 @@ export interface PaymentDto {
   recordedByName: string | null;
   createdAt: string;
   allocations: AllocationDto[];
+  /** Itemisation printed on the receipt, when the cashier gave one. */
+  feeHeads: { head: string; amountMinor: number }[] | null;
+  /** The code printed on the receipt for the public check. */
+  verifyCode: string | null;
 }
 
 export interface PaymentListSummary {
@@ -386,10 +394,49 @@ export interface PaymentList extends Paginated<PaymentDto> {
   summary: PaymentListSummary;
 }
 
+/**
+ * The public receipt check. Only someone holding the receipt (its number and
+ * the code printed on it) gets an answer, and the payer's name is masked.
+ */
+export interface ReceiptVerification {
+  valid: boolean;
+  receiptNumber: string;
+  paymentDate?: string;
+  amountMinor?: number;
+  currency?: string;
+  locale?: string;
+  kind?: 'receipt' | 'refund';
+  reversed?: boolean;
+  payer?: string;
+  institute?: string;
+}
+
+/**
+ * Who issued a receipt, as it stood when the receipt was recorded: a later
+ * change of address or terms never alters a receipt already given out.
+ */
+export interface ReceiptIssuer {
+  name: string;
+  legalName: string | null;
+  address: string | null;
+  phone: string | null;
+  email: string | null;
+  website: string | null;
+  taxId: string | null;
+  cin: string | null;
+  receiptNote: string | null;
+  receiptTerms: string | null;
+  signatoryName: string | null;
+}
+
 /** Receipt view: the payment plus the admission's balance after it. */
 export interface ReceiptDto {
   payment: PaymentDto;
   institute: InstituteInfo;
+  /** The issuer printed on this receipt (its snapshot; the current settings for older receipts). */
+  issuer: ReceiptIssuer;
+  /** Public page where anyone holding the receipt can check it is genuine. */
+  verifyUrl: string | null;
   agreedFeeMinor: number;
   totalReceivedMinor: number;
   balanceAfterMinor: number;

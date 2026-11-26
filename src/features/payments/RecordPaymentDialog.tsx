@@ -5,7 +5,7 @@
  * after a network blip returns the same receipt instead of a second one.
  */
 
-import { PAYMENT_METHODS, paymentCreateFormSchema, todayInZone, toMinor, type AdmissionDto, type PaymentDto } from '@ims/shared';
+import { FEE_HEAD_LABELS, FEE_HEADS, PAYMENT_METHODS, paymentCreateFormSchema, todayInZone, toMinor, type AdmissionDto, type PaymentDto } from '@ims/shared';
 import { useMutation } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
@@ -35,6 +35,9 @@ export function RecordPaymentDialog({ open, onOpenChange, admission: preset, onR
   const [key, setKey] = useState(newIdempotencyKey);
   const [manual, setManual] = useState(false);
   const [split, setSplit] = useState<Record<string, string>>({});
+  // Optional itemisation printed on the receipt (registration, tuition, ...).
+  const [itemise, setItemise] = useState(false);
+  const [heads, setHeads] = useState<Record<string, string>>({});
   const finance = useAdmissionFinance(admission?.id);
   const today = todayInZone(getFormatConfig().timeZone);
 
@@ -48,6 +51,8 @@ export function RecordPaymentDialog({ open, onOpenChange, admission: preset, onR
     setKey(newIdempotencyKey());
     setManual(false);
     setSplit({});
+    setItemise(false);
+    setHeads({});
     form.reset({ admissionId: preset?.id ?? '', paymentDate: today, amountMinor: '', method: 'upi', referenceNumber: '', notes: '' });
   }, [open, preset, form, today]);
 
@@ -60,6 +65,14 @@ export function RecordPaymentDialog({ open, onOpenChange, admission: preset, onR
     [finance.data],
   );
   const splitTotal = Object.values(split).reduce((sum, value) => {
+    try {
+      return sum + (value.trim() ? toMinor(value) : 0);
+    } catch {
+      return Number.NaN;
+    }
+  }, 0);
+
+  const headsTotal = Object.values(heads).reduce((sum, value) => {
     try {
       return sum + (value.trim() ? toMinor(value) : 0);
     } catch {
@@ -84,7 +97,10 @@ export function RecordPaymentDialog({ open, onOpenChange, admission: preset, onR
           .filter(([, value]) => value.trim())
           .map(([instalmentId, value]) => ({ instalmentId, amountMinor: toMinor(value) }))
       : undefined;
-    save.mutate({ ...values, allocations });
+    const feeHeads = itemise
+      ? FEE_HEADS.filter((h) => heads[h]?.trim()).map((head) => ({ head, amountMinor: toMinor(heads[head]!) }))
+      : undefined;
+    save.mutate({ ...values, allocations, ...(feeHeads?.length ? { feeHeads } : {}) });
   });
 
   const outstanding = finance.data?.admission.outstandingMinor ?? admission?.outstandingMinor ?? 0;
@@ -100,7 +116,7 @@ export function RecordPaymentDialog({ open, onOpenChange, admission: preset, onR
         footer={
           <>
             <Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
-            <Button loading={save.isPending} disabled={!admission || (manual && !Number.isFinite(splitTotal))} onClick={() => void submit()}>
+            <Button loading={save.isPending} disabled={!admission || (manual && !Number.isFinite(splitTotal)) || (itemise && !Number.isFinite(headsTotal))} onClick={() => void submit()}>
               Record receipt
             </Button>
           </>
@@ -137,6 +153,31 @@ export function RecordPaymentDialog({ open, onOpenChange, admission: preset, onR
               <Textarea rows={1} {...form.register('notes')} />
             </Field>
           </div>
+
+          <fieldset className="space-y-2">
+            <legend className="flex w-full items-center justify-between text-sm font-medium text-fg">
+              Fee breakdown on the receipt
+              <button type="button" className="text-xs font-medium text-primary hover:underline" onClick={() => setItemise((v) => !v)}>
+                {itemise ? 'Do not itemise' : 'Itemise'}
+              </button>
+            </legend>
+            {!itemise ? (
+              <p className="text-xs text-fg-muted">Optional. The receipt shows the amount as course fee.</p>
+            ) : (
+              <div className="rounded-control border p-3">
+                <div className="grid gap-3 sm:grid-cols-3">
+                  {FEE_HEADS.map((head) => (
+                    <Field key={head} label={FEE_HEAD_LABELS[head]}>
+                      <MoneyInput className="h-8" value={heads[head] ?? ''} onChange={(e) => setHeads((h) => ({ ...h, [head]: e.target.value }))} />
+                    </Field>
+                  ))}
+                </div>
+                <p className="mt-2 text-right text-xs text-fg-muted">
+                  Itemised {Number.isFinite(headsTotal) ? money(headsTotal) : 'invalid amount'} — must equal the payment amount
+                </p>
+              </div>
+            )}
+          </fieldset>
 
           {openInstalments.length > 0 && (
             <fieldset className="space-y-2">

@@ -43,6 +43,13 @@
       "when": 1795690870507,
       "tag": "0005_website",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1795706913749,
+      "tag": "0006_receipts",
+      "breakpoints": true
     }
   ]
 }

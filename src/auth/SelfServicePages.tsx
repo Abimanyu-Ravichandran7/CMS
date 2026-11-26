@@ -4,7 +4,7 @@
  * certificate check.
  */
 
-import { passwordSchema, type CertificateVerification } from '@ims/shared';
+import { formatMoney, passwordSchema, type CertificateVerification, type ReceiptVerification } from '@ims/shared';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { BadgeCheck, CircleCheck, CircleX, LockKeyhole, Mail, Search } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
@@ -176,6 +176,64 @@ export function VerifyCertificatePage() {
           </div>
         ) : (
           <Notice tone="danger">No issued certificate has the reference <strong>{result.referenceNumber}</strong>. Check for typing mistakes.</Notice>
+        ))}
+      <BackToSignIn />
+    </AuthLayout>
+  );
+}
+
+/**
+ * Public: whoever holds a receipt can confirm it is genuine with the receipt
+ * number and the check code printed on it (the PDF carries a ready link).
+ * The payer's name is shown masked.
+ */
+export function VerifyReceiptPage() {
+  const { number: initial } = useParams();
+  const [params] = useSearchParams();
+  const navigate = useNavigate();
+  const initialCode = params.get('code') ?? '';
+  const [number, setNumber] = useState(initial ?? '');
+  const [code, setCode] = useState(initialCode);
+  const check = useQuery({
+    queryKey: ['verify-receipt', initial, initialCode],
+    queryFn: () => api.get<ReceiptVerification>(`/verify/receipts/${encodeURIComponent(initial!)}?code=${encodeURIComponent(initialCode)}`),
+    enabled: Boolean(initial && initialCode),
+    retry: false,
+  });
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (number.trim() && code.trim()) navigate(`/verify/receipt/${encodeURIComponent(number.trim().toUpperCase())}?code=${encodeURIComponent(code.trim())}`);
+  };
+  const result = check.data;
+  return (
+    <AuthLayout>
+      <Heading title="Check a receipt" text="Enter the receipt number and the check code printed on it." />
+      <form onSubmit={submit} className="space-y-3">
+        <Input aria-label="Receipt number" value={number} onChange={(e) => setNumber(e.target.value)} placeholder="RCT-2026-00042" leading={<Search aria-hidden className="size-4" />} />
+        <div className="flex gap-2">
+          <Input aria-label="Check code" value={code} onChange={(e) => setCode(e.target.value)} placeholder="10-character code" className="font-mono" />
+          <Button type="submit" loading={check.isFetching}>Check</Button>
+        </div>
+      </form>
+      {check.isError && <Notice tone="danger">{check.error instanceof Error ? check.error.message : 'Could not check right now.'}</Notice>}
+      {result &&
+        (result.valid ? (
+          <div className={`rounded-card border p-4 text-sm ${result.reversed ? 'border-danger/35 bg-danger-soft' : 'border-success/35 bg-success-soft'}`}>
+            <p className="mb-2 flex items-center gap-2 font-semibold text-fg">
+              {result.reversed ? <CircleX aria-hidden className="size-5 text-danger" /> : <BadgeCheck aria-hidden className="size-5 text-success" />}
+              {result.reversed ? 'Genuine, but this receipt was reversed (cancelled)' : `Genuine ${result.kind === 'refund' ? 'refund voucher' : 'receipt'}`}
+            </p>
+            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+              <dt className="text-fg-muted">Amount</dt>
+              <dd className="font-semibold text-fg tabular-nums">{formatMoney(result.amountMinor ?? 0, { currency: result.currency, locale: result.locale })}</dd>
+              <dt className="text-fg-muted">Date</dt><dd className="text-fg">{date(result.paymentDate ?? null)}</dd>
+              <dt className="text-fg-muted">Paid by</dt><dd className="text-fg">{result.payer}</dd>
+              <dt className="text-fg-muted">Issued by</dt><dd className="text-fg">{result.institute}</dd>
+              <dt className="text-fg-muted">Receipt</dt><dd className="font-mono text-fg">{result.receiptNumber}</dd>
+            </dl>
+          </div>
+        ) : (
+          <Notice tone="danger">No receipt matches that number and code. Check both for typing mistakes.</Notice>
         ))}
       <BackToSignIn />
     </AuthLayout>

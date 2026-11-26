@@ -15,6 +15,7 @@
 
 import { JOB_ROLE_LABELS, type AccountType, type JobRole, type Permission } from '@ims/shared';
 import {
+  Archive,
   Award,
   Banknote,
   Bell,
@@ -101,6 +102,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { label: 'Instalment plans', to: '/instalments', icon: CalendarClock, permission: 'feePlans:read', audience: TEAM, keywords: ['due', 'overdue', 'schedule'] },
       { label: 'Loans & financing', to: '/loans', icon: Landmark, permission: 'loans:read', audience: TEAM, keywords: ['finance', 'emi', 'disbursement'] },
       { label: 'Expenses', to: '/expenses', icon: HandCoins, permission: 'expenses:read', audience: TEAM, keywords: ['spend', 'costs', 'bills'] },
+      { label: 'Earlier receipts', to: '/legacy-receipts', icon: Archive, permission: 'payments:read', audience: TEAM, keywords: ['receipt generator', 'old receipts', 'history'] },
     ],
   },
   {

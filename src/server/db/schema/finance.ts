@@ -22,6 +22,7 @@ import {
   type PaymentDirection,
   type PaymentMethod,
   type PaymentType,
+  type ReceiptIssuer,
   type TransactionStatus,
 } from '@ims/shared';
 import {
@@ -32,7 +33,9 @@ import {
   index,
   inList,
   instant,
+  int,
   isDateOnly,
+  json,
   money,
   ref,
   sql,
@@ -82,6 +85,13 @@ export const payments = table(
     refundOfId: ref('refund_of_id').references((): AnyColumn => payments.id),
 
     recordedById: ref('recorded_by_id').references(() => users.id),
+
+    /** Optional itemisation (registration, tuition, ...) adding up to the amount. */
+    feeHeads: json<{ head: string; amountMinor: number }[]>('fee_heads'),
+    /** The institute's details as printed when the receipt was recorded. */
+    issuer: json<ReceiptIssuer>('issuer'),
+    /** Random code printed on the receipt; with the number, it proves the receipt is genuine. */
+    verifyCode: str('verify_code'),
     ...timestamps(),
   },
   (t) => [
@@ -248,3 +258,39 @@ export type PaymentAllocation = typeof paymentAllocations.$inferSelect;
 export type Loan = typeof loans.$inferSelect;
 export type LoanDisbursement = typeof loanDisbursements.$inferSelect;
 export type Expense = typeof expenses.$inferSelect;
+
+/**
+ * Receipts written with the standalone receipt generator before it became
+ * part of this application. Imported once, read-only, so they can still be
+ * found; every new receipt is a payment above. Amounts are minor units.
+ */
+export const legacyReceipts = table(
+  'legacy_receipts',
+  {
+    id: id(),
+    receiptNumber: int('receipt_number').notNull(),
+    receiptDate: dateOnly('receipt_date').notNull(),
+    studentName: str('student_name').notNull(),
+    courseName: str('course_name'),
+    address: str('address'),
+    feeHeads: json<{ head: string; amountMinor: number }[]>('fee_heads').notNull(),
+    totalMinor: money('total_minor').notNull(),
+    amountInWords: str('amount_in_words'),
+    paymentMethod: str('payment_method'),
+    transactionReference: str('transaction_reference'),
+    issuer: json<Partial<ReceiptIssuer>>('issuer'),
+    /** The generator's own id for the receipt: re-importing never duplicates it. */
+    legacyId: str('legacy_id').notNull(),
+    createdAt: instant('created_at')
+      .notNull()
+      .$defaultFn(() => new Date()),
+  },
+  (t) => [
+    uniqueIndex('legacy_receipts_legacy_unique').on(t.legacyId),
+    index('legacy_receipts_number_idx').on(t.receiptNumber),
+    check('legacy_receipts_date_format', isDateOnly(t.receiptDate)),
+    check('legacy_receipts_total_positive', sql`${t.totalMinor} >= 0`),
+  ],
+);
+
+export type LegacyReceipt = typeof legacyReceipts.$inferSelect;

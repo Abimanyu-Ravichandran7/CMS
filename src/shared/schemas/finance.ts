@@ -8,6 +8,7 @@
 import { z } from 'zod';
 import {
   FEE_ADJUSTMENT_TYPES,
+  FEE_HEADS,
   FEE_PLAN_TYPES,
   FINANCE_TYPES,
   LOAN_STATUSES,
@@ -89,6 +90,11 @@ export const allocationInputSchema = z.object({
   amountMinor: positiveMinor,
 });
 
+export const feeHeadLineSchema = z.object({
+  head: z.enum(FEE_HEADS),
+  amountMinor: positiveMinor,
+});
+
 const paymentBase = z.object({
   admissionId: idSchema,
   paymentDate: dateOnlySchema,
@@ -98,7 +104,21 @@ const paymentBase = z.object({
   notes: optionalString(1000),
   /** Manual allocation; omitted = oldest unpaid instalment first. */
   allocations: z.array(allocationInputSchema).max(60).optional(),
+  /** Optional itemisation printed on the receipt; must add up to the amount. */
+  feeHeads: z.array(feeHeadLineSchema).max(FEE_HEADS.length).optional(),
 });
+
+function feeHeadRule<T extends { amountMinor: number; feeHeads?: { head: string; amountMinor: number }[] }>(value: T, ctx: z.RefinementCtx) {
+  if (!value.feeHeads?.length) return;
+  const heads = value.feeHeads.map((l) => l.head);
+  if (new Set(heads).size !== heads.length) {
+    ctx.addIssue({ code: 'custom', path: ['feeHeads'], message: 'List each fee head once' });
+  }
+  const total = value.feeHeads.reduce((sum, l) => sum + l.amountMinor, 0);
+  if (Number.isFinite(value.amountMinor) && total !== value.amountMinor) {
+    ctx.addIssue({ code: 'custom', path: ['feeHeads'], message: 'The fee breakdown must add up to the amount received' });
+  }
+}
 
 function referenceRule<T extends { method: string; referenceNumber?: string }>(value: T, ctx: z.RefinementCtx) {
   if (['cheque', 'bank_transfer'].includes(value.method) && !value.referenceNumber) {
@@ -106,7 +126,10 @@ function referenceRule<T extends { method: string; referenceNumber?: string }>(v
   }
 }
 
-export const paymentCreateSchema = paymentBase.extend({ amountMinor: positiveMinor }).superRefine(referenceRule);
+export const paymentCreateSchema = paymentBase
+  .extend({ amountMinor: positiveMinor })
+  .superRefine(referenceRule)
+  .superRefine(feeHeadRule);
 export type PaymentCreateInput = z.input<typeof paymentCreateSchema>;
 
 export const paymentCreateFormSchema = paymentBase.extend({ amountMinor: positiveMoneyFieldSchema }).superRefine(referenceRule);

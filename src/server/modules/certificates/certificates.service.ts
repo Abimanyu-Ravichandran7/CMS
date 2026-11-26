@@ -143,7 +143,7 @@ export async function decideCertificate(ctx: RequestContext, id: string, raw: un
         admissionDate: admission.admissionDate,
         completedOn: admission.completedOn,
         issuedOn: issuedOn!,
-        verifyUrl: `${env.APP_URL.replace(/\/+$/, '')}/verify/${referenceNumber}`,
+        verifyUrl: `${env.APP_URL.replace(/\/+$/, '')}/app/verify/${referenceNumber}`,
       },
       toInstituteInfo(getSettings()),
     );

@@ -19,7 +19,7 @@ describe('navigation follows who signed in', () => {
   it('shows staff only what they may open, dropping empty groups', () => {
     const sections = visibleSections(viewer('team', ['leads:read', 'payments:read']));
     const items = sections.flatMap((s) => s.items.map((i) => i.label));
-    expect(items).toEqual(['Enquiries & leads', 'Fees & payments', 'Website messages', 'Notifications', 'Tasks', 'Leave', 'Inventory & assets']);
+    expect(items).toEqual(['Enquiries & leads', 'Fees & payments', 'Earlier receipts', 'Website messages', 'Notifications', 'Tasks', 'Leave', 'Inventory & assets']);
     expect(sections.map((s) => s.label)).not.toContain('Administration');
   });
 
@@ -53,7 +53,7 @@ describe('navigation follows who signed in', () => {
     const office = viewer('team', JOB_ROLE_PERMISSIONS.office_staff, 'office_staff');
     const sections = visibleSections(office);
     expect(sections[0]!.label).toBe('Finance');
-    expect(sections[0]!.items.map((i) => i.label)).toEqual(['Fees & payments', 'Instalment plans', 'Loans & financing', 'Expenses']);
+    expect(sections[0]!.items.map((i) => i.label)).toEqual(['Fees & payments', 'Instalment plans', 'Loans & financing', 'Expenses', 'Earlier receipts']);
     const items = labels(office);
     expect(items).not.toContain('Enquiries & leads');
     expect(items).toEqual(expect.arrayContaining(['Students', 'Batches & trainers', 'Class schedule', 'Certificates', 'Inventory & assets']));

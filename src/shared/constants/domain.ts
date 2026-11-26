@@ -134,6 +134,23 @@ export const PAYMENT_TYPES = [
 export type PaymentType = (typeof PAYMENT_TYPES)[number];
 
 /** Seed values for the configurable payment-method list. */
+/**
+ * What a receipt's amount was for, when the cashier itemises it (the heads the
+ * institute's printed receipts have always shown). Optional: a receipt without
+ * a breakdown is simply "course fee".
+ */
+export const FEE_HEADS = ['registration', 'tuition', 'book', 'assessment', 'certification', 'others'] as const;
+export type FeeHead = (typeof FEE_HEADS)[number];
+
+export const FEE_HEAD_LABELS: Record<FeeHead, string> = {
+  registration: 'Registration fees',
+  tuition: 'Tuition fees',
+  book: 'Book fees',
+  assessment: 'Assessment fees',
+  certification: 'Certification fees',
+  others: 'Others',
+};
+
 export const PAYMENT_METHODS = [
   'cash',
   'upi',
