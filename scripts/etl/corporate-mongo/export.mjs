@@ -32,7 +32,10 @@ import { createHash } from 'node:crypto';
 import dns from 'node:dns';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { EJSON, MongoClient } from 'mongodb';
+import { BSON, MongoClient } from 'mongodb';
+
+// The driver exposes Extended JSON through its BSON namespace (not as a named export).
+const { EJSON } = BSON;
 
 const uri = process.env.LEGACY_MONGODB_URI;
 const dbName = process.env.LEGACY_MONGODB_DB || 'qaroo_cms';
