@@ -1,7 +1,17 @@
-# Institute OS
+# QAROO INDIA
 
-A course-institute management, business intelligence and placement platform. It covers
-the full student lifecycle:
+One application for Qaroo India: the public website, its content admin, and the
+institute's back office, on one database and one sign-in. It replaces four separate
+projects (the CRM, the corporate website, the receipt generator and the Interview
+Portal); see [docs/MIGRATION.md](docs/MIGRATION.md) for how their data comes across.
+
+| Page | Address | What it is |
+|---|---|---|
+| Public website | `/` | www.qaroo.in: programmes, business solutions, careers, MOUs, CSR; contact, brochure and job-application forms |
+| Back office | `/app` | Everything below, for staff, faculty and students (one sign-in at `/app/login`) |
+| Website admin | `/admin` | Page copy, programmes, solutions, vacancies, MOUs, CSR, applications, assessments, website messages, signed in through `/app` |
+
+The back office covers the full student lifecycle:
 
 - enquiries with source tracking;
 - admissions;
@@ -12,7 +22,9 @@ the full student lifecycle:
 - staff leave, tasks and an inventory of assets;
 - expenses;
 - dashboards and reports with PDF/Excel export and scheduled email;
-- notifications, documents, bulk import, staff permissions and a full audit trail.
+- notifications, documents, bulk import, staff permissions and a full audit trail;
+- the website: enquiries and brochure requests arrive as CRM leads, job applications go to HR;
+- recruitment: interview rounds with feedback, and online assessments candidates take through a private link.
 
 **Stack:** React 19 · Vite 8 · Tailwind CSS 4 · TanStack Query · Recharts · Express 5 ·
 SQLite via libSQL (a local file, or Turso in production) · Drizzle ORM · Zod 4 · TypeScript 7 ·
@@ -103,6 +115,9 @@ A demo database loaded before the campus areas existed can be topped up with
 | **Dashboard and reports** | KPIs with comparisons and drill-down, 10+ charts, each with a table view. Daily, weekly, monthly, yearly and custom reports filtered by course, source and counsellor. |
 | **Exports and email** | PDF and Excel (live totals, formula-injection safe), email with retry, daily/weekly/monthly schedules, history |
 | **Operations** | Notifications and reminders, document center with restricted access, staff permissions, audit history, settings |
+| **Website** | Content stored in the same database, edited at `/admin` with separate write and publish permissions; images checked by content; contact/brochure forms become leads (or a note on the open lead for that phone number); job applications with resumes checked by content |
+| **Receipts** | Optional fee breakdown (registration, tuition, book, assessment, certification, others), CIN/GSTIN, terms and signatory on the PDF, each receipt keeps the issuer details it was given with, public check with the code printed on the receipt; the old receipt generator's receipts kept read-only |
+| **Recruitment** | Interview rounds (interviewer notified, result, rating, feedback); multiple-choice assessments graded on the server, sent as an expiring private link, resumable after a refresh |
 
 ---
 
@@ -135,7 +150,11 @@ Production: `npm run start:prod` runs
 
 ```
 ├── api/             Vercel serverless function entry (api/index.ts)
+├── index.html       Public website page        → src/site/main.jsx
+├── app.html         Back-office application     → src/main.tsx (router basename /app)
+├── admin.html       Website admin              → src/site/admin/main.jsx
 ├── src/
+│   ├── site/        Public website (React + Bootstrap) and, in site/admin, the website admin
 │   ├── app/         React router, layout, and shell navigation
 │   ├── auth/        Authentication pages, login, password reset
 │   ├── components/  Reusable UI components, dialogs, forms
@@ -146,14 +165,16 @@ Production: `npm run start:prod` runs
 │       ├── db/          Schema, dialect boundary, migrate / seed / demo / backup
 │       ├── middleware/  Auth, CSRF, security headers, rate limiting, error envelope
 │       ├── modules/     Auth · users · settings · audit · courses · leads · students ·
-│       │                admissions · finance · expenses · batches · placements · reports
+│       │                admissions · finance · expenses · batches · placements · reports ·
+│       │                website (public + cms APIs) · recruitment
 │       ├── services/    Ledger, mailer, storage, clock, audit
 │       ├── pdf/         Receipt and report generation (Inter font embedded)
 │       └── jobs.ts      Scheduled reports and reminder sweep
-├── drizzle/         SQL migrations (34 tables)
+├── drizzle/         SQL migrations
+├── scripts/etl/     One-off imports from the old systems (see docs/MIGRATION.md)
+├── scripts/site/    Website sitemap and prerendering for search engines
 ├── tests/           Integration test suite
-├── index.html       Vite entry HTML
-├── vite.config.ts   Vite configuration (aliases, proxies, chunking)
+├── vite.config.ts   Vite configuration (three pages, routing in dev/preview, chunking)
 ├── vercel.json      Vercel single-project hosting, /api rewrite, cron, security headers
 ├── .env.example     Unified environment template
 └── .github/         GitHub Actions CI and deployment workflows
@@ -209,7 +230,8 @@ Production problems are covered in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#7-tro
 
 ## Documentation
 
-- [Architecture](docs/ARCHITECTURE.md): decisions, data model (34 tables), financial definitions, known limitations
+- [Migration and cut-over](docs/MIGRATION.md): bringing the old systems' data across, and the switch-over checklist
+- [Architecture](docs/ARCHITECTURE.md): decisions, data model, financial definitions, known limitations
 - [API reference](docs/API.md): conventions, error codes, every endpoint with its permission
 - [Deployment](docs/DEPLOYMENT.md): Vercel (services, Turso, Blob, Cron) step by step, limits, backups, restore drill
 - [Security review](docs/SECURITY.md): controls, how each is verified, residual risks
