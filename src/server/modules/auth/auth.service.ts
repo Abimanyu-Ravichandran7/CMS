@@ -2,14 +2,14 @@
  * Sign-in, session refresh, sign-out and password changes.
  */
 
-import { DEFAULT_FACULTY_PERMISSIONS, type ChangePasswordInput, type LoginInput } from '@ims/shared';
+import { type ChangePasswordInput, type LoginInput } from '@ims/shared';
 import { eq, sql } from 'drizzle-orm';
 import { db } from '../../db';
 import { students, trainers, users, type User } from '../../db/schema';
 import { recordAudit } from '../../services/audit';
 import { ApiError } from '../../utils/ApiError';
 import type { RequestContext } from '../../utils/context';
-import { PORTAL_BLOCKED_STUDENT_STATUSES, studentPortalBlocked } from '../users/serialize';
+import { studentPortalBlocked } from '../users/serialize';
 import { hashPassword, verifyAgainstDummy, verifyPassword } from './password';
 import { issueRefreshToken, revokeAllForUser, rotateRefreshToken, signAccessToken } from './tokens';
 
@@ -33,58 +33,7 @@ interface ClientMeta {
 
 export async function login(input: LoginInput, meta: ClientMeta): Promise<IssuedSession> {
   const cleanEmail = input.email.trim().toLowerCase();
-  let user = await db.select().from(users).where(eq(users.email, cleanEmail)).get();
-
-  // If no user record exists, check if email belongs to an existing trainer or student
-  if (!user) {
-    const trainer = await db.select().from(trainers).where(sql`lower(${trainers.email}) = ${cleanEmail}`).get();
-    if (trainer && trainer.isActive) {
-      const passwordHash = await hashPassword(input.password);
-      user = await db.transaction(async (tx) => {
-        const created = await tx
-          .insert(users)
-          .values({
-            name: trainer.name,
-            email: cleanEmail,
-            phone: trainer.phone,
-            passwordHash,
-            role: 'staff',
-            accountType: 'faculty',
-            permissions: [...DEFAULT_FACULTY_PERMISSIONS],
-            mustChangePassword: false,
-            isActive: true,
-          })
-          .returning()
-          .get();
-        await tx.update(trainers).set({ userId: created.id }).where(eq(trainers.id, trainer.id)).run();
-        return created;
-      });
-    } else {
-      const student = await db.select().from(students).where(sql`lower(${students.email}) = ${cleanEmail}`).get();
-      if (student && !PORTAL_BLOCKED_STUDENT_STATUSES.includes(student.status)) {
-        const passwordHash = await hashPassword(input.password);
-        user = await db.transaction(async (tx) => {
-          const created = await tx
-            .insert(users)
-            .values({
-              name: student.fullName,
-              email: cleanEmail,
-              phone: student.phone,
-              passwordHash,
-              role: 'staff',
-              accountType: 'student',
-              permissions: [],
-              mustChangePassword: false,
-              isActive: true,
-            })
-            .returning()
-            .get();
-          await tx.update(students).set({ userId: created.id }).where(eq(students.id, student.id)).run();
-          return created;
-        });
-      }
-    }
-  }
+  const user = await db.select().from(users).where(eq(users.email, cleanEmail)).get();
 
   if (!user) {
     await verifyAgainstDummy(input.password);

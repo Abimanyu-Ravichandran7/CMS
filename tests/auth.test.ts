@@ -362,3 +362,45 @@ describe('settings and lookups', () => {
     expect(audit.body.data.items[0].after).toMatchObject({ name: 'Apex Skills Academy' });
   });
 });
+
+describe('sign-in shortcuts that bypassed the password check', () => {
+  it('does not issue a session from an unverified identity claim (removed /auth/firebase-login)', async () => {
+    const target = await createTestUser({ name: 'Claim Target' });
+    const agent = request.agent(app);
+    const csrf = await csrfFor(agent);
+
+    // Claiming an existing account without a password must not sign in.
+    const claimed = await agent
+      .post('/api/v1/auth/firebase-login')
+      .set('X-CSRF-Token', csrf)
+      .send({ email: target.email, role: 'owner', accountType: 'team' });
+    expect(claimed.status).toBe(401);
+    expect(cookieHeader(claimed, 'ims_at')).toBeUndefined();
+
+    // Nor may it create a new privileged account.
+    const created = await agent
+      .post('/api/v1/auth/firebase-login')
+      .set('X-CSRF-Token', csrf)
+      .send({ email: 'brand.new.owner@example.com', role: 'owner' });
+    expect(created.status).toBe(401);
+    expect(await db.select().from(users).where(eq(users.email, 'brand.new.owner@example.com')).get()).toBeUndefined();
+  });
+
+  it('does not create a login for a trainer or student who was never given one', async () => {
+    const owner = await ownerClient(app);
+    await owner.post('/api/v1/trainers', { name: 'Unclaimed Trainer', email: 'unclaimed.trainer@example.com' }).expect(201);
+    await owner.post('/api/v1/students', { fullName: 'Unclaimed Student', phone: '9500008888', email: 'unclaimed.student@example.com' }).expect(201);
+
+    for (const email of ['unclaimed.trainer@example.com', 'unclaimed.student@example.com']) {
+      const agent = request.agent(app);
+      const csrf = await csrfFor(agent);
+      const res = await agent
+        .post('/api/v1/auth/login')
+        .set('X-CSRF-Token', csrf)
+        .send({ email, password: 'Attacker-Chosen-1' })
+        .expect(401);
+      expect(res.body.error.code).toBe('INVALID_CREDENTIALS');
+      expect(await db.select().from(users).where(eq(users.email, email)).get()).toBeUndefined();
+    }
+  });
+});
