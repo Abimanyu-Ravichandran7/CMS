@@ -40,6 +40,17 @@ describe('content security policy', () => {
     expect(directive(csp, 'connect-src')).toBe("connect-src 'self'");
   });
 
+  it('runs the website admin with no inline script and only this site to talk to', () => {
+    const html = readFileSync(resolve(root, 'admin.html'), 'utf8');
+    for (const [, attrs, body] of html.matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/g)) {
+      expect(/src=/.test(attrs!) || body!.trim() === '').toBe(true);
+    }
+    const csp = cspFor((s) => s.startsWith('/admin'));
+    expect(directive(csp, 'script-src')).toBe("script-src 'self'");
+    expect(directive(csp, 'connect-src')).toBe("connect-src 'self'");
+    expect(directive(csp, 'frame-ancestors')).toBe("frame-ancestors 'none'");
+  });
+
   it('keeps the public website free of inline scripts', () => {
     const html = readFileSync(resolve(root, 'index.html'), 'utf8');
     const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)];

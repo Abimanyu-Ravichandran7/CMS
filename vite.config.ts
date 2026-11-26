@@ -5,11 +5,13 @@ import react from '@vitejs/plugin-react';
 import { defineConfig, loadEnv, type Connect, type Plugin } from 'vite';
 
 /**
- * One project, two pages:
+ * One project, three pages:
  *   /            the public website   (index.html -> src/site/main.jsx, Bootstrap)
  *   /app/...     the application      (app.html   -> src/main.tsx, Tailwind)
+ *   /admin/...   the website admin    (admin.html -> src/site/admin/main.jsx)
  * Production routing lives in vercel.json; this plugin gives the dev and
- * preview servers the same behaviour: /app/* serves app.html, and the old
+ * preview servers the same behaviour: /app/* serves app.html, /admin/* serves
+ * admin.html, and the old
  * application URLs (sign-in, password links, certificate checks, the student
  * portal) redirect to their /app equivalents, so links already sent by email
  * keep working.
@@ -27,8 +29,9 @@ function unifiedRouting(): Plugin {
       return;
     }
     const [path = '/', query = ''] = url.split('?');
-    if ((path === '/app' || path.startsWith('/app/')) && !path.slice(1).includes('.')) {
-      req.url = `/app.html${query ? `?${query}` : ''}`;
+    const page = /^\/(app|admin)(?:\/|$)/.exec(path)?.[1];
+    if (page && !path.slice(1).includes('.')) {
+      req.url = `/${page}.html${query ? `?${query}` : ''}`;
     }
     next();
   };
@@ -91,6 +94,7 @@ export default defineConfig(({ mode }) => {
         input: {
           index: fileURLToPath(new URL('./index.html', import.meta.url)),
           app: fileURLToPath(new URL('./app.html', import.meta.url)),
+          admin: fileURLToPath(new URL('./admin.html', import.meta.url)),
         },
         output: {
           codeSplitting: {

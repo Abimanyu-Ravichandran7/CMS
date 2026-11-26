@@ -1,6 +1,5 @@
 import { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
-import { contactApi } from '../../api/contactApi.js';
-import { applicationApi } from '../../api/applicationApi.js';
+import { sessionApi } from '../api/sessionApi.js';
 import { useAuth } from './AuthContext.jsx';
 
 const NotificationContext = createContext(null);
@@ -18,8 +17,7 @@ const NONE = { newMessages: 0, newApplications: 0, refresh: () => {} };
  */
 export async function countNew(call) {
   try {
-    const res = await call();
-    return res?.count || 0;
+    return (await call()) || 0;
   } catch (err) {
     if (err?.status === 403 || err?.status === 401) return 0;
     return null;
@@ -56,9 +54,15 @@ export function NotificationProvider({ children, pollMs = POLL_MS }) {
       setCounts({ newMessages: 0, newApplications: 0 });
       return;
     }
+    // One request for both badges; the server counts only what this person may see.
+    let summary = null;
+    const read = (key) => async () => {
+      summary ??= sessionApi.summary();
+      return (await summary).data?.[key];
+    };
     const [messages, applications] = await Promise.all([
-      canMessages ? countNew(() => contactApi.list({ status: 'new' })) : 0,
-      canApplications ? countNew(() => applicationApi.list({ status: 'new' })) : 0,
+      canMessages ? countNew(read('newMessages')) : 0,
+      canApplications ? countNew(read('newApplications')) : 0,
     ]);
     setCounts((prev) => mergeCounts(prev, { messages, applications }));
   }, [canMessages, canApplications]);

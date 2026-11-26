@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Routes, Route } from 'react-router';
 import { AuthProvider } from './context/AuthContext.jsx';
 import { AdminThemeProvider } from './context/AdminThemeContext.jsx';
@@ -7,11 +8,6 @@ import ProtectedRoute from './components/ProtectedRoute.jsx';
 import ToastProvider from '../context/ToastContext';
 import ErrorBoundary from '../components/ErrorBoundary';
 import NetworkStatus from '../components/NetworkStatus.jsx';
-import AdminLogin from './pages/AdminLogin.jsx';
-import AdminRegister from './pages/AdminRegister.jsx';
-import VerifyEmail from './pages/VerifyEmail.jsx';
-import ForgotPassword from './pages/ForgotPassword.jsx';
-import ResetPassword from './pages/ResetPassword.jsx';
 import Dashboard from './pages/Dashboard.jsx';
 import MOUList from './pages/MOUList.jsx';
 import CreateMOU from './pages/CreateMOU.jsx';
@@ -27,8 +23,14 @@ import CareerManagement from './pages/CareerManagement.jsx';
 import CareerEdit from './pages/CareerEdit.jsx';
 import Applications from './pages/Applications.jsx';
 import Messages from './pages/Messages.jsx';
-import AdminManagement from './pages/AdminManagement.jsx';
-import ChangePassword from './pages/ChangePassword.jsx';
+
+/** A full page load to another page of the site. */
+function Leave({ to }) {
+  useEffect(() => {
+    window.location.replace(to);
+  }, [to]);
+  return null;
+}
 
 export default function AdminRoutes() {
   return (
@@ -39,11 +41,13 @@ export default function AdminRoutes() {
           <ToastProvider>
             <NetworkStatus />
             <Routes>
-          <Route path="/admin/login" element={<AdminLogin />} />
-          <Route path="/admin/register" element={<AdminRegister />} />
-          <Route path="/admin/verify-email" element={<VerifyEmail />} />
-          <Route path="/admin/forgot-password" element={<ForgotPassword />} />
-          <Route path="/admin/reset-password" element={<ResetPassword />} />
+          {/* Sign-in, passwords and staff accounts live in the application:
+              the website admin uses its session and permissions. Old links
+              to the admin's own sign-in pages go there. */}
+          <Route path="/admin/login" element={<Leave to="/app/login?next=%2Fadmin" />} />
+          <Route path="/admin/forgot-password" element={<Leave to="/app/forgot-password" />} />
+          <Route path="/admin/change-password" element={<Leave to="/app/account" />} />
+          <Route path="/admin/admins" element={<Leave to="/app/staff" />} />
 
           <Route
             path="/admin"
@@ -73,8 +77,7 @@ export default function AdminRoutes() {
             <Route path="careers/:id/edit" element={<CareerEdit />} />
             <Route path="applications" element={<Applications />} />
             <Route path="messages" element={<Messages />} />
-            <Route path="admins" element={<AdminManagement />} />
-            <Route path="change-password" element={<ChangePassword />} />
+            <Route path="*" element={<Leave to="/admin" />} />
           </Route>
         </Routes>
           </ToastProvider>

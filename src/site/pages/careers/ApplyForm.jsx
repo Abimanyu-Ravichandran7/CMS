@@ -3,7 +3,8 @@ import { Row, Col, Form } from 'react-bootstrap';
 import Icon from '../../components/Icon';
 import { applicationApi } from '../../api/applicationApi.js';
 
-const MAX_RESUME_BYTES = 5 * 1024 * 1024;
+// Kept in step with RESUME_MAX_BYTES on the server (one request must stay under 4.5 MB).
+const MAX_RESUME_BYTES = 4 * 1024 * 1024;
 const ACCEPT = '.pdf,.doc,.docx';
 const ALLOWED_TYPES = [
   'application/pdf',
@@ -21,14 +22,6 @@ const EMPTY = {
   experience: '',
   qualification: '',
 };
-
-const fileToBase64 = (file) =>
-  new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result);
-    reader.onerror = () => reject(new Error('Could not read that file'));
-    reader.readAsDataURL(file);
-  });
 
 /**
  * Application form for one specific vacancy.
@@ -66,7 +59,7 @@ export default function ApplyForm({ jobSlug, jobTitle }) {
       return;
     }
     if (next.size > MAX_RESUME_BYTES) {
-      setFileError('That file is over 5MB. Please attach a smaller file.');
+      setFileError('That file is over 4MB. Please attach a smaller file.');
       setFile(null);
       e.target.value = '';
       return;
@@ -89,12 +82,7 @@ export default function ApplyForm({ jobSlug, jobTitle }) {
 
     setSending(true);
     try {
-      const payload = { ...form, jobSlug, declaration: true };
-      if (file) {
-        payload.resumeFile = await fileToBase64(file);
-        payload.resumeName = file.name;
-      }
-      await applicationApi.submit(payload);
+      await applicationApi.submit({ ...form, jobSlug, declaration: true }, file);
       setSent(true);
       setForm(EMPTY);
       setDeclared(false);
@@ -233,7 +221,7 @@ export default function ApplyForm({ jobSlug, jobTitle }) {
                 {fileError}
               </span>
             ) : (
-              <span className="apply-hint">PDF or Word document, up to 5MB.</span>
+              <span className="apply-hint">PDF or Word document, up to 4MB.</span>
             )}
           </Form.Group>
         </Col>

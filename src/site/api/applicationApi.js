@@ -1,10 +1,16 @@
-import { get, post, del } from './api.js';
+import { post } from './api.js';
 
+/**
+ * Careers applications. Sent as multipart form data: the resume is a file
+ * upload, checked again by the server, which also resolves the vacancy.
+ */
 export const applicationApi = {
-  // Public submission - no cookies needed, matching the contact form.
-  submit: (data) => post('/applications', data, undefined, { credentials: 'omit' }),
-  list: (params) => get('/applications', params),
-  get: (id) => get(`/applications/${id}`),
-  setStatus: (id, data) => post(`/applications/${id}/status`, data),
-  remove: (id) => del(`/applications/${id}`),
+  submit: (fields, resume) => {
+    const form = new FormData();
+    Object.entries(fields).forEach(([k, v]) => {
+      if (v !== undefined && v !== null) form.append(k, String(v));
+    });
+    if (resume) form.append('resume', resume, resume.name);
+    return post('/applications', form);
+  },
 };

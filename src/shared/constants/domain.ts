@@ -69,6 +69,7 @@ export const DEFAULT_LEAD_SOURCES = [
   'Instagram Ads',
   'Facebook Ads',
   'Website',
+  'Website brochure download',
   'Organic Search',
   'Walk-in',
   'Student Referral',
@@ -416,6 +417,8 @@ export const NOTIFICATION_TYPES = [
   'drive_open',
   'inventory_request',
   'inventory_decision',
+  'website_enquiry',
+  'job_application',
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 

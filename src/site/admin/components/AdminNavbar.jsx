@@ -1,4 +1,4 @@
-import { Link, useNavigate } from 'react-router';
+import { Link } from 'react-router';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useNotifications } from '../context/NotificationContext.jsx';
 import { useAdminTheme } from '../context/AdminThemeContext.jsx';
@@ -6,13 +6,11 @@ import { useAdminTheme } from '../context/AdminThemeContext.jsx';
 export default function AdminNavbar({ onMenuClick }) {
   const { admin, logout, hasPermission } = useAuth();
   const { theme, toggle } = useAdminTheme();
-  const navigate = useNavigate();
   const { newMessages, newApplications } = useNotifications();
   const inBeta = import.meta.env.VITE_BETA_MODE === 'true';
 
   const handleLogout = async () => {
     await logout();
-    navigate('/admin/login');
   };
 
   return (
@@ -63,12 +61,12 @@ export default function AdminNavbar({ onMenuClick }) {
             ✉ <span className="admin-nav-badge">{newMessages}</span>
           </Link>
         )}
-        <Link to="/" target="_blank" className="admin-outline-btn">View Website</Link>
+        <a href="/" target="_blank" rel="noopener" className="admin-outline-btn">View Website</a>
         <div className="admin-user">
           <span className="admin-avatar">{admin?.name?.charAt(0)?.toUpperCase() || 'A'}</span>
           <div className="admin-user-meta">
             <strong>{admin?.name}</strong>
-            <span>{admin?.role === 'superadmin' ? 'Super Admin' : 'Admin'}</span>
+            <span>{admin?.role === 'superadmin' ? 'Owner' : 'Team'}</span>
           </div>
         </div>
         <button onClick={handleLogout} className="admin-danger-btn">Logout</button>

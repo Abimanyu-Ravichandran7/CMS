@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router';
 import CareerForm from '../components/forms/CareerForm.jsx';
-import { careerApi } from '../../api/careerApi.js';
+import { careerApi } from '../api/careerApi.js';
 import PermissionGuard from '../components/PermissionGuard.jsx';
 import { ShimmerPanel } from '../../components/ui/States';
 

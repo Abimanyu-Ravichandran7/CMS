@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router';
-import { csrApi } from '../../api/csrApi.js';
+import { csrApi } from '../api/csrApi.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import PermissionGuard from '../components/PermissionGuard.jsx';
 import DetailModal from '../components/DetailModal.jsx';

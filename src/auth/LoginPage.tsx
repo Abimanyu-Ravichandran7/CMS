@@ -13,7 +13,20 @@ import { useAuth } from './AuthProvider';
 
 /** Only same-app paths are honoured as a return target (no open redirects). */
 function safeNext(value: string | null): string {
-  return value && value.startsWith('/') && !value.startsWith('//') ? value : '/';
+  // "/\evil.example" is read by browsers as "//evil.example" (another site).
+  return value && value.startsWith('/') && !value.startsWith('//') && !value.startsWith('/\\') ? value : '/';
+}
+
+/**
+ * The website admin (/admin) is another page of this site and signs in here.
+ * Its paths are left with a full page load; everything else is a route of
+ * this app. Only this prefix leaves -- never an arbitrary URL.
+ */
+const OTHER_PAGE = /^\/admin(?:[/?#]|$)/;
+
+function go(navigate: ReturnType<typeof useNavigate>, next: string) {
+  if (OTHER_PAGE.test(next)) window.location.replace(next);
+  else navigate(next, { replace: true });
 }
 
 type Audience = 'office' | 'faculty' | 'student';
@@ -81,7 +94,13 @@ export function LoginPage() {
 
   const form = useZodForm(loginSchema, { defaultValues: { email: params.get('email') ?? '', password: '' } });
 
-  if (auth.status === 'authenticated') return <Navigate to={next} replace />;
+  if (auth.status === 'authenticated') {
+    if (OTHER_PAGE.test(next)) {
+      window.location.replace(next);
+      return null;
+    }
+    return <Navigate to={next} replace />;
+  }
 
   const choose = (value: Audience) => {
     remember(value);
@@ -101,7 +120,7 @@ export function LoginPage() {
     try {
       await auth.signIn(values);
       remember(audience);
-      navigate(next, { replace: true });
+      go(navigate, next);
     } catch (error) {
       setFormError(error instanceof ApiRequestError ? error.message : 'Could not sign in. Please try again.');
     }

@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router';
 import CSRForm from '../components/forms/CSRForm.jsx';
-import { csrApi } from '../../api/csrApi.js';
+import { csrApi } from '../api/csrApi.js';
 import PermissionGuard from '../components/PermissionGuard.jsx';
 import { ShimmerPanel } from '../../components/ui/States';
 

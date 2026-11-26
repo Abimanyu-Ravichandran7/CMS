@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import ImageInput from './ImageInput.jsx';
-import { mouApi } from '../../../api/mouApi.js';
+import { mouApi } from '../../api/mouApi.js';
 import { MOU_CATEGORIES } from '../../../data/mouCategories.js';
 
 const ADD_NEW = '__add_new__';

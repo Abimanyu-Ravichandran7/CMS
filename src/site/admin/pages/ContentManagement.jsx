@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { contentApi } from '../../api/contentApi.js';
+import { contentApi } from '../api/contentApi.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { ShimmerPanel } from '../../components/ui/States';
 import { useToast } from '../../context/ToastContext';
@@ -308,11 +308,8 @@ function PageEditor({ page, onBack }) {
     }).catch((e) => setError(e.message)).finally(() => setLoading(false));
   }, [page]);
 
-  const perm = {
-    home: 'home.update', about: 'about.update', business: 'business.update',
-    learning: 'learning.update', contact: 'contact.update', csr: 'csr.update',
-    mou: 'mou.update', footer: 'footer.update', careers: 'careers.update',
-  }[page];
+  // Page copy is website content, whichever page it belongs to.
+  const perm = 'content.update';
 
   const save = async () => {
     setSaving(true); setError('');

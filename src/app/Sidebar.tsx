@@ -27,7 +27,20 @@ export function NavSections({ sections, collapsed = false, onNavigate }: { secti
           <ul className="space-y-0.5">
             {section.items.map((item) => {
               const Icon = item.icon;
-              const link = (
+              const link = item.external ? (
+                // Another page of the site (the website admin): a plain link, never "active" here.
+                <a
+                  href={item.to}
+                  onClick={onNavigate}
+                  className={cn(
+                    'group relative flex h-9 items-center gap-3 rounded-lg px-3 text-sm text-fg-muted transition-colors duration-200 hover:bg-surface-raised hover:text-fg',
+                    collapsed && 'justify-center px-0',
+                  )}
+                >
+                  <Icon aria-hidden className="relative size-4.5 shrink-0 transition-transform duration-200 ease-out-expo group-hover:translate-x-0.5" />
+                  <span className={cn('relative truncate', collapsed && 'sr-only')}>{item.label}</span>
+                </a>
+              ) : (
                 <NavLink
                   to={item.to}
                   end={item.to === '/'}

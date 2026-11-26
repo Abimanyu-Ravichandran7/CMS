@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import ImageInput from './ImageInput.jsx';
-import { csrApi } from '../../../api/csrApi.js';
+import { csrApi } from '../../api/csrApi.js';
 import { CSR_CATEGORIES } from '../../../data/csrCategories.js';
 
 const ADD_NEW = '__add_new__';

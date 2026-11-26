@@ -1,5 +1,68 @@
 import { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { authApi } from '../../api/authApi.js';
+import { sessionApi } from '../api/sessionApi.js';
+import { signInUrl } from '../api/client.js';
+
+/**
+ * Who is signed in. The website admin has no accounts of its own: it uses the
+ * application's session (one sign-in at /app/login for everything), and the
+ * person's permissions from the application.
+ *
+ * The admin pages were written against the old website's permission names
+ * ("mou.read", "careers.update", ...). Each is mapped here to the
+ * application's permission that grants it. The server checks the real
+ * permission on every request; hiding a button is only convenience.
+ */
+const PERMISSION_MAP = {
+  'mou.read': 'website:read',
+  'csr.read': 'website:read',
+  'learning.read': 'website:read',
+  'business.read': 'website:read',
+  'mou.create': 'website:write',
+  'mou.update': 'website:write',
+  'csr.create': 'website:write',
+  'csr.update': 'website:write',
+  'learning.create': 'website:write',
+  'learning.update': 'website:write',
+  'business.create': 'website:write',
+  'business.update': 'website:write',
+  'home.update': 'website:write',
+  'content.update': 'website:write',
+  'mou.delete': 'website:publish',
+  'csr.delete': 'website:publish',
+  'learning.delete': 'website:publish',
+  'business.delete': 'website:publish',
+  'website.publish': 'website:publish',
+  'careers.read': 'jobPostings:read',
+  'careers.create': 'jobPostings:write',
+  'careers.update': 'jobPostings:write',
+  'careers.delete': 'jobPostings:write',
+  'applications.read': 'applications:read',
+  'applications.update': 'applications:write',
+  'applications.delete': 'applications:write',
+  'contact.read': 'leads:read',
+  'contact.update': 'leads:write',
+  'contact.delete': 'leads:write',
+};
+
+/** Anything at all to do in the website admin. */
+const ANY_ADMIN = ['website:read', 'jobPostings:read', 'applications:read', 'leads:read'];
+
+const holds = (user, permission) => user.permissions.includes('*') || user.permissions.includes(permission);
+
+/** The application's session user, in the shape the admin pages read. */
+function toAdmin(user) {
+  return {
+    _id: user.id,
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    role: user.role === 'owner' ? 'superadmin' : 'admin',
+    accountType: user.accountType,
+    jobRole: user.jobRole,
+    permissions: user.permissions,
+    mustChangePassword: user.mustChangePassword,
+  };
+}
 
 const AuthContext = createContext(null);
 
@@ -9,8 +72,8 @@ export function AuthProvider({ children }) {
 
   const loadMe = useCallback(async () => {
     try {
-      const res = await authApi.me();
-      setAdmin(res.data.admin);
+      const res = await sessionApi.me();
+      setAdmin(toAdmin(res.data.user));
     } catch {
       setAdmin(null);
     } finally {
@@ -22,38 +85,35 @@ export function AuthProvider({ children }) {
     loadMe();
   }, [loadMe]);
 
-  const login = async (email, password) => {
-    const res = await authApi.login({ email, password });
-    setAdmin(res.data.admin);
-    return res;
-  };
-
   const logout = async () => {
     try {
-      await authApi.logout();
+      await sessionApi.logout();
     } catch {
-      // ignore logout errors; clear local state regardless
+      // Signing out locally is what matters; the cookies are cleared server-side when reachable.
     }
     setAdmin(null);
+    window.location.assign('/app/login');
   };
 
   const refreshMe = async () => {
-    const res = await authApi.me();
-    setAdmin(res.data.admin);
-    return res.data.admin;
+    const res = await sessionApi.me();
+    const next = toAdmin(res.data.user);
+    setAdmin(next);
+    return next;
   };
 
   const hasPermission = useCallback(
     (permission) => {
       if (!admin) return false;
-      if (admin.role === 'superadmin') return true;
-      return admin.permissions?.includes(permission) || false;
+      if (permission === 'dashboard.view') return ANY_ADMIN.some((p) => holds(admin, p));
+      const mapped = PERMISSION_MAP[permission];
+      return mapped ? holds(admin, mapped) : false;
     },
-    [admin]
+    [admin],
   );
 
   return (
-    <AuthContext.Provider value={{ admin, loading, login, logout, refreshMe, hasPermission }}>
+    <AuthContext.Provider value={{ admin, loading, logout, refreshMe, hasPermission, signInUrl }}>
       {children}
     </AuthContext.Provider>
   );

@@ -119,6 +119,19 @@ export const PERMISSIONS = [
   // Bulk import of leads and students from CSV/Excel
   'data:import',
 
+  // The public website: page copy, programmes, solutions, MOUs, CSR projects.
+  // Publishing (and removing) is separate from editing, so a writer's draft
+  // goes live only when someone trusted with the website publishes it.
+  'website:read',
+  'website:write',
+  'website:publish',
+
+  // Recruitment: vacancies on the careers page and the applications they bring
+  'jobPostings:read',
+  'jobPostings:write',
+  'applications:read',
+  'applications:write',
+
   // Administration
   'users:read',
   'users:write',
@@ -188,13 +201,15 @@ export const DEFAULT_FACULTY_PERMISSIONS: readonly Permission[] = [
  *   - accountant    -- fees, payments, refunds, loans, expenses and financial
  *     reports;
  *   - counsellor    -- enquiries to admission;
- *   - office staff  -- fees, payments, expenses and day-to-day operations.
+ *   - office staff  -- fees, payments, expenses and day-to-day operations;
+ *   - content manager -- the public website and its vacancies;
+ *   - HR            -- vacancies, job applications and staff leave.
  * The job role picks the starting permissions when the account is created,
  * and shapes that person's side navigation and landing page. Permissions stay
  * authoritative: the owner can still widen or narrow them per person, and the
  * server checks permissions, never the job role.
  */
-export const JOB_ROLES = ['administrator', 'accountant', 'counsellor', 'office_staff'] as const;
+export const JOB_ROLES = ['administrator', 'accountant', 'counsellor', 'office_staff', 'content_manager', 'hr'] as const;
 export type JobRole = (typeof JOB_ROLES)[number];
 
 export const JOB_ROLE_LABELS: Record<JobRole, string> = {
@@ -202,6 +217,8 @@ export const JOB_ROLE_LABELS: Record<JobRole, string> = {
   accountant: 'Accountant',
   counsellor: 'Counsellor',
   office_staff: 'Office staff',
+  content_manager: 'Content manager',
+  hr: 'HR',
 };
 
 export const JOB_ROLE_PERMISSIONS: Record<JobRole, readonly Permission[]> = {
@@ -266,6 +283,8 @@ export const JOB_ROLE_PERMISSIONS: Record<JobRole, readonly Permission[]> = {
     'documents:write',
     'inventory:read',
   ],
+  content_manager: ['website:read', 'website:write', 'website:publish', 'jobPostings:read', 'jobPostings:write'],
+  hr: ['jobPostings:read', 'jobPostings:write', 'applications:read', 'applications:write', 'leave:approve', 'documents:read'],
 };
 
 /** True when `granted` satisfies `required`, honouring the owner wildcard. */

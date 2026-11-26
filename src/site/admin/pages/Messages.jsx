@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { contactApi } from '../../api/contactApi.js';
+import { contactApi } from '../api/contactApi.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import PermissionGuard from '../components/PermissionGuard.jsx';
 import DetailModal from '../components/DetailModal.jsx';

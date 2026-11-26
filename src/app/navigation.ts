@@ -27,16 +27,20 @@ import {
   ClipboardCheck,
   ClipboardList,
   FileStack,
+  FileText,
   FolderOpen,
+  Globe,
   GraduationCap,
   HandCoins,
   History,
   House,
+  Inbox,
   Landmark,
   LayoutDashboard,
   LineChart,
   ListChecks,
   Megaphone,
+  Newspaper,
   Package,
   PlaneTakeoff,
   Receipt,
@@ -58,6 +62,11 @@ export interface NavItem {
   audience?: readonly AccountType[];
   /** Extra words the command palette matches on. */
   keywords?: string[];
+  /**
+   * A page outside this application -- the website admin at /admin, its own
+   * page on the same site and session. Opened with a full page load.
+   */
+  external?: boolean;
 }
 
 export interface NavSection {
@@ -111,6 +120,15 @@ export const NAV_SECTIONS: NavSection[] = [
       { label: 'Technical placement', to: '/placements/technical', icon: BriefcaseBusiness, permission: 'placements:read', audience: TEAM, keywords: ['jobs', 'interviews', 'it'] },
       { label: 'Non-technical placement', to: '/placements/non-technical', icon: Banknote, permission: 'placements:read', audience: TEAM, keywords: ['jobs', 'hr', 'sales'] },
       { label: 'Placement drives', to: '/drives', icon: Sparkles, permission: 'placements:read', audience: TEAM, keywords: ['hiring', 'campus', 'recruitment'] },
+    ],
+  },
+  {
+    label: 'Website & hiring',
+    items: [
+      { label: 'Website content', to: '/admin', icon: Globe, permission: 'website:read', audience: TEAM, external: true, keywords: ['cms', 'pages', 'programmes', 'mou', 'csr', 'public site'] },
+      { label: 'Job vacancies', to: '/admin/careers', icon: Newspaper, permission: 'jobPostings:read', audience: TEAM, external: true, keywords: ['careers', 'jobs', 'openings', 'hiring'] },
+      { label: 'Job applications', to: '/admin/applications', icon: FileText, permission: 'applications:read', audience: TEAM, external: true, keywords: ['candidates', 'resume', 'cv', 'hiring'] },
+      { label: 'Website messages', to: '/admin/messages', icon: Inbox, permission: 'leads:read', audience: TEAM, external: true, keywords: ['contact form', 'brochure', 'enquiries'] },
     ],
   },
   {
@@ -180,6 +198,8 @@ const SECTION_FIRST: Record<JobRole, string> = {
   accountant: 'Finance',
   counsellor: 'Growth',
   office_staff: 'Finance',
+  content_manager: 'Website & hiring',
+  hr: 'Website & hiring',
 };
 
 /** What to call the signed-in person's role (account menu, staff list). */
@@ -215,6 +235,11 @@ export function visibleSections(viewer: Viewer): NavSection[] {
 
 export function visibleItems(viewer: Viewer): NavItem[] {
   return visibleSections(viewer).flatMap((s) => s.items);
+}
+
+/** True for a path served by another page of the site (a full page load, not a route here). */
+export function isExternalPath(path: string): boolean {
+  return ALL_NAV_ITEMS.some((item) => item.external && item.to === path);
 }
 
 /** Where to land after sign-in: the first page of the person's own menu. */

@@ -1,6 +1,6 @@
 import { DEFAULT_FACULTY_PERMISSIONS, hasPermission, JOB_ROLE_PERMISSIONS, type AccountType, type JobRole, type Permission } from '@ims/shared';
 import { describe, expect, it } from 'vitest';
-import { firstAllowedPath, roleLabel, visibleItems, visibleQuickActions, visibleSections } from './navigation';
+import { firstAllowedPath, isExternalPath, roleLabel, visibleItems, visibleQuickActions, visibleSections } from './navigation';
 
 const viewer = (accountType: AccountType, granted: readonly string[], jobRole: JobRole | null = null) => ({ accountType, jobRole, can: (permission: Permission) => hasPermission(granted, permission) });
 const labels = (v: ReturnType<typeof viewer>) => visibleItems(v).map((i) => i.label);
@@ -19,7 +19,7 @@ describe('navigation follows who signed in', () => {
   it('shows staff only what they may open, dropping empty groups', () => {
     const sections = visibleSections(viewer('team', ['leads:read', 'payments:read']));
     const items = sections.flatMap((s) => s.items.map((i) => i.label));
-    expect(items).toEqual(['Enquiries & leads', 'Fees & payments', 'Notifications', 'Tasks', 'Leave', 'Inventory & assets']);
+    expect(items).toEqual(['Enquiries & leads', 'Fees & payments', 'Website messages', 'Notifications', 'Tasks', 'Leave', 'Inventory & assets']);
     expect(sections.map((s) => s.label)).not.toContain('Administration');
   });
 
@@ -91,6 +91,25 @@ describe('navigation follows who signed in', () => {
     // Accountants read financial reports, so they open on the dashboard's collection figures.
     expect(firstAllowedPath(accountant)).toBe('/');
     expect(roleLabel({ role: 'staff', accountType: 'team', jobRole: 'accountant' })).toBe('Accountant');
+  });
+
+  it('starts a content manager and HR in the website admin, a page of its own', () => {
+    const content = viewer('team', JOB_ROLE_PERMISSIONS.content_manager, 'content_manager');
+    expect(visibleSections(content)[0]!.label).toBe('Website & hiring');
+    expect(labels(content)).toEqual(expect.arrayContaining(['Website content', 'Job vacancies']));
+    expect(labels(content)).not.toContain('Job applications');
+    expect(firstAllowedPath(content)).toBe('/admin');
+    expect(isExternalPath('/admin')).toBe(true);
+    expect(roleLabel({ role: 'staff', accountType: 'team', jobRole: 'content_manager' })).toBe('Content manager');
+
+    const hr = viewer('team', JOB_ROLE_PERMISSIONS.hr, 'hr');
+    expect(labels(hr)).toEqual(expect.arrayContaining(['Job vacancies', 'Job applications', 'Document center']));
+    expect(labels(hr)).not.toContain('Website content');
+    expect(firstAllowedPath(hr)).toBe('/admin/careers');
+    expect(roleLabel({ role: 'staff', accountType: 'team', jobRole: 'hr' })).toBe('HR');
+
+    // Pages of the application itself are never treated as leaving it.
+    expect(isExternalPath('/leads')).toBe(false);
   });
 
   it('lands each kind of account on its home', () => {

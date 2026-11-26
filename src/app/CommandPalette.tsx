@@ -127,8 +127,8 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
 
         {pages.length > 0 && (
           <Command.Group heading="Go to" className={groupClass}>
-            {pages.map(({ label, to, icon: Icon }) => (
-              <Command.Item key={to} value={`page-${to}`} onSelect={() => go(to)} className={itemClass}>
+            {pages.map(({ label, to, icon: Icon, external }) => (
+              <Command.Item key={to} value={`page-${to}`} onSelect={() => (external ? window.location.assign(to) : go(to))} className={itemClass}>
                 <Icon aria-hidden className="size-4 text-fg-subtle" />
                 <span className="flex-1">{label}</span>
               </Command.Item>

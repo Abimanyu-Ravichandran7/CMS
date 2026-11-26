@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import MOUForm from '../components/forms/MOUForm.jsx';
-import { mouApi } from '../../api/mouApi.js';
+import { mouApi } from '../api/mouApi.js';
 import PermissionGuard from '../components/PermissionGuard.jsx';
 
 export default function CreateMOU() {

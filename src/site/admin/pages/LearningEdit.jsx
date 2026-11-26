@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router';
 import LearningForm from '../components/forms/LearningForm.jsx';
-import { learningApi } from '../../api/learningApi.js';
+import { learningApi } from '../api/learningApi.js';
 import PermissionGuard from '../components/PermissionGuard.jsx';
 import { ShimmerPanel } from '../../components/ui/States';
 

@@ -409,3 +409,80 @@ export async function markLeadConverted(tx: DbLike, ctx: RequestContext, lead: L
     note: `Admission ${admissionNumber} registered`,
   });
 }
+
+/* ------------------------------------------------------------------ *
+ * Website intake
+ * ------------------------------------------------------------------ */
+
+export interface WebsiteLeadInput {
+  /** The lead source to record it under (created if the institute has none by that name). */
+  sourceName: string;
+  name: string;
+  /** Already validated with the shared phone rule. */
+  phone: string;
+  email: string | null;
+  /** The course or service the visitor picked, matched to a course by name. */
+  interest: string | null;
+  /** What the visitor wrote, kept on the lead. */
+  note: string;
+}
+
+/**
+ * A website enquiry with a phone number becomes a lead. If that number already
+ * has an open lead, the enquiry is added to its timeline instead, so a person
+ * who writes twice is still one lead with one owner. Runs in the caller's
+ * transaction. Nothing the visitor sends can change an existing lead's fields.
+ */
+export async function recordWebsiteLead(tx: DbLike, ctx: RequestContext, input: WebsiteLeadInput): Promise<{ leadId: string; created: boolean }> {
+  const phoneNormalized = normalisePhone(input.phone);
+  const open = await tx
+    .select({ id: leads.id })
+    .from(leads)
+    .where(and(eq(leads.phoneNormalized, phoneNormalized), notInArray(leads.status, [...CLOSED_STATUSES])))
+    .orderBy(desc(leads.createdAt))
+    .limit(1)
+    .get();
+  if (open) {
+    await logActivity(tx, ctx, open.id, { type: 'note', note: input.note });
+    await tx.update(leads).set({ updatedAt: new Date() }).where(eq(leads.id, open.id)).run();
+    return { leadId: open.id, created: false };
+  }
+
+  const sourceId = await leadSourceNamed(tx, input.sourceName);
+  const interest = input.interest?.trim().toLowerCase();
+  const course = interest
+    ? await tx.select({ id: courses.id }).from(courses).where(sql`lower(${courses.name}) = ${interest}`).get()
+    : undefined;
+  const enquiryDate = instituteToday();
+  const lead = await tx
+    .insert(leads)
+    .values({
+      leadCode: await nextCode(tx, getSettings().leadCodePrefix, enquiryDate),
+      name: input.name,
+      phone: input.phone,
+      phoneNormalized,
+      email: input.email,
+      enquiryDate,
+      leadSourceId: sourceId,
+      interestedCourseId: course?.id ?? null,
+      priority: 'medium',
+      notes: input.note,
+      createdById: ctx.actorId || null,
+    })
+    .returning()
+    .get();
+  await recordAudit(tx, ctx, { action: 'create', entityType: 'lead', entityId: lead.id, summary: `Recorded website enquiry ${lead.leadCode} from ${lead.name}`, after: lead });
+  return { leadId: lead.id, created: true };
+}
+
+async function leadSourceNamed(tx: DbLike, name: string): Promise<string> {
+  const existing = await tx.select({ id: leadSources.id }).from(leadSources).where(sql`lower(${leadSources.name}) = ${name.toLowerCase()}`).get();
+  if (existing) return existing.id;
+  const last = await tx.select({ max: sql<number>`coalesce(max(${leadSources.sortOrder}), 0)` }).from(leadSources).get();
+  const created = await tx
+    .insert(leadSources)
+    .values({ name, sortOrder: (last?.max ?? 0) + 1 })
+    .returning({ id: leadSources.id })
+    .get();
+  return created.id;
+}

@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router';
 import MOUForm from '../components/forms/MOUForm.jsx';
-import { mouApi } from '../../api/mouApi.js';
+import { mouApi } from '../api/mouApi.js';
 import PermissionGuard from '../components/PermissionGuard.jsx';
 import { ShimmerPanel } from '../../components/ui/States';
 

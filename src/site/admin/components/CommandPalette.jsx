@@ -19,9 +19,8 @@ const ACTIONS = [
   { id: 'business', label: 'Business Solutions', hint: 'Service pages', to: '/admin/business-solutions', perm: 'business.read', group: 'Go to' },
   { id: 'careers', label: 'Careers', hint: 'Job postings', to: '/admin/careers', perm: 'careers.read', group: 'Go to' },
   { id: 'apps', label: 'Applications', hint: 'Candidate submissions', to: '/admin/applications', perm: 'applications.read', group: 'Go to', badge: 'applications' },
-  { id: 'content', label: 'Website Content', hint: 'Home and page copy', to: '/admin/content', perm: 'home.update', group: 'Go to' },
+  { id: 'content', label: 'Website Content', hint: 'Home and page copy', to: '/admin/content', perm: 'content.update', group: 'Go to' },
   { id: 'messages', label: 'Messages', hint: 'Contact enquiries', to: '/admin/messages', perm: 'contact.read', group: 'Go to', badge: 'messages' },
-  { id: 'admins', label: 'Admins', hint: 'Team and permissions', to: '/admin/admins', perm: 'admin.read', group: 'Go to' },
 
   { id: 'new-mou', label: 'New MOU', hint: 'Add to the directory', to: '/admin/mous/create', perm: 'mou.create', group: 'Create' },
   { id: 'new-csr', label: 'New CSR Project', hint: 'Add a project', to: '/admin/csr/create', perm: 'csr.create', group: 'Create' },
@@ -29,7 +28,8 @@ const ACTIONS = [
   { id: 'new-business', label: 'New Business Solution', hint: 'Add a service page', to: '/admin/business-solutions/create', perm: 'business.create', group: 'Create' },
   { id: 'new-career', label: 'New Job Posting', hint: 'Open a role', to: '/admin/careers/create', perm: 'careers.create', group: 'Create' },
 
-  { id: 'password', label: 'Change Password', hint: 'Update your credentials', to: '/admin/change-password', group: 'Account' },
+  { id: 'password', label: 'My account & password', hint: 'In the back office', href: '/app/account', group: 'Account' },
+  { id: 'backoffice', label: 'Back office', hint: 'Leads, students, fees and more', href: '/app', group: 'Account' },
 ];
 
 /** Subsequence match, so "mou dir" and "mdir" both find the MOU Directory. */
@@ -70,7 +70,7 @@ export default function CommandPalette() {
     base.push(
       { id: 'theme', label: theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme', hint: 'Toggle appearance', group: 'Account', run: toggle },
       { id: 'site', label: 'View Website', hint: 'Open the public site', group: 'Account', run: () => window.open('/', '_blank', 'noopener') },
-      { id: 'logout', label: 'Log out', hint: 'End this session', group: 'Account', danger: true, run: async () => { await logout(); navigate('/admin/login'); } },
+      { id: 'logout', label: 'Log out', hint: 'End this session', group: 'Account', danger: true, run: async () => { await logout(); } },
     );
 
     if (!query.trim()) return base;
@@ -119,6 +119,7 @@ export default function CommandPalette() {
     close();
     if (item.run) { item.run(); return; }
     if (item.to) navigate(item.to);
+    else if (item.href) window.location.assign(item.href);
   }, [close, navigate]);
 
   if (!open) return null;

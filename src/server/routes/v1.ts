@@ -4,6 +4,8 @@
  * Order is the security model:
  *   1. /health           public, read-only
  *      /cron             Vercel Cron only (shared secret, see cron.routes)
+ *      /public           the public website: published content, its forms
+ *                        (rate limited); never reads a session
  *   2. CSRF check        every state-changing request from here on
  *   3. /auth             login/refresh/logout handle their own session logic
  *   4. authenticate      everything below requires a valid session
@@ -45,6 +47,8 @@ import { photoRouter, portalAccessRouter } from '../modules/accounts/accounts.ro
 import { portalRouter } from '../modules/portal/portal.routes';
 import { attendanceRouter, scheduleRouter } from '../modules/schedule/schedule.routes';
 import { certificatesRouter, examsRouter, materialsRouter, verifyRouter } from '../modules/teaching.routes';
+import { cmsRouter } from '../modules/website/cms.routes';
+import { publicRouter } from '../modules/website/public.routes';
 import { drivesRouter, inventoryRouter, leaveRouter, tasksRouter } from '../modules/workplace/workplace.routes';
 
 export const v1Router = Router();
@@ -53,6 +57,8 @@ v1Router.use('/health', healthRouter);
 v1Router.use('/cron', cronRouter);
 // Public: confirm a certificate reference (read-only, rate limited).
 v1Router.use('/verify', verifyRouter);
+// Public: the website's content and forms.
+v1Router.use('/public', publicRouter);
 
 v1Router.use(csrfProtection);
 v1Router.use('/auth', authRouter);
@@ -100,3 +106,5 @@ v1Router.use('/drives', drivesRouter);
 v1Router.use('/leave', leaveRouter);
 v1Router.use('/tasks', tasksRouter);
 v1Router.use('/inventory', inventoryRouter);
+// The website admin (/admin): content, vacancies, applications, messages.
+v1Router.use('/cms', cmsRouter);

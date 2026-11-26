@@ -2,13 +2,12 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useAuth } from '../context/AuthContext.jsx';
 import CountUp from '../../components/CountUp.jsx';
-import { mouApi } from '../../api/mouApi.js';
-import { csrApi } from '../../api/csrApi.js';
-import { learningApi } from '../../api/learningApi.js';
-import { businessSolutionApi } from '../../api/businessSolutionApi.js';
-import { contactApi } from '../../api/contactApi.js';
-import { applicationApi } from '../../api/applicationApi.js';
-import { adminApi } from '../../api/adminApi.js';
+import { mouApi } from '../api/mouApi.js';
+import { csrApi } from '../api/csrApi.js';
+import { learningApi } from '../api/learningApi.js';
+import { businessSolutionApi } from '../api/businessSolutionApi.js';
+import { contactApi } from '../api/contactApi.js';
+import { applicationApi } from '../api/applicationApi.js';
 import { useNotifications } from '../context/NotificationContext.jsx';
 import { useToast } from '../../context/ToastContext';
 import TrendChart from '../components/charts/TrendChart.jsx';
@@ -35,9 +34,6 @@ const IconCap = () => (
 );
 const IconLayers = () => (
   <svg {...svgProps}><path d="M12 2 2 7l10 5 10-5-10-5z" /><path d="M2 12l10 5 10-5" /><path d="M2 17l10 5 10-5" /></svg>
-);
-const IconShield = () => (
-  <svg {...svgProps}><path d="M12 3l7 3v5c0 4.5-3 8-7 9-4-1-7-4.5-7-9V6l7-3z" /><path d="M9.2 12l2 2 3.6-4" /></svg>
 );
 const IconPlus = () => (
   <svg {...svgProps}><path d="M12 5v14" /><path d="M5 12h14" /></svg>
@@ -119,7 +115,6 @@ export default function Dashboard() {
       if (can('business.read')) calls.push(businessSolutionApi.list({}).then((r) => { next.business = r.total ?? r.count ?? 0; rows.business = r.data?.solutions || []; }));
       if (can('contact.read')) calls.push(contactApi.list({}).then((r) => { next.messages = r.total ?? r.count ?? 0; rows.messages = r.data?.messages || []; }));
       if (can('applications.read')) calls.push(applicationApi.list({}).then((r) => { next.applications = r.total ?? r.count ?? 0; rows.applications = r.data?.applications || []; }));
-      if (isSuper) calls.push(adminApi.list().then((r) => { next.admins = r.data?.admins?.length || 0; }).catch(() => { failed = true; }));
       await Promise.all(calls);
       setStats(next);
       setRecords(rows);
@@ -148,7 +143,6 @@ export default function Dashboard() {
     { key: 'csr', label: 'CSR Projects', to: '/admin/csr', count: stats.csr, icon: <IconHeart />, tone: 'tone-green', show: can('csr.read') },
     { key: 'learning', label: 'Learning Programs', to: '/admin/learning', count: stats.learning, icon: <IconCap />, tone: 'tone-cyan', show: can('learning.read') },
     { key: 'business', label: 'Business Solutions', to: '/admin/business-solutions', count: stats.business, icon: <IconLayers />, tone: 'tone-blue', show: can('business.read') },
-    { key: 'admins', label: 'Admins', to: '/admin/admins', count: stats.admins, icon: <IconShield />, tone: 'tone-amber', show: isSuper },
   ].filter((t) => t.show), [stats, can, isSuper, newMessages, newApplications]);
 
   const total = tiles.reduce((sum, t) => sum + t.count, 0);
@@ -219,10 +213,9 @@ export default function Dashboard() {
     { show: can('csr.read'), to: '/admin/csr', label: 'Manage CSR Projects', icon: <IconHeart /> },
     { show: can('learning.read'), to: '/admin/learning', label: 'Manage Learning Programs', icon: <IconCap /> },
     { show: can('business.read'), to: '/admin/business-solutions', label: 'Manage Business Solutions', icon: <IconLayers /> },
-    { show: can('home.update'), to: '/admin/content', label: 'Manage Website Content', icon: <IconGlobe /> },
+    { show: can('content.update'), to: '/admin/content', label: 'Manage Website Content', icon: <IconGlobe /> },
     { show: can('applications.read'), to: '/admin/applications', label: 'Job Applications', icon: <IconUsers />, badge: newApplications },
     { show: can('contact.read'), to: '/admin/messages', label: 'Contact Messages', icon: <IconChat />, badge: newMessages },
-    { show: isSuper, to: '/admin/admins', label: 'Manage Admins', icon: <IconShield /> },
   ].filter((q) => q.show);
 
   return (

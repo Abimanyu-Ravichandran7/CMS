@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { safeHref } from '../../utils/safeHref.js';
 import { Modal } from 'react-bootstrap';
-import { applicationApi } from '../../api/applicationApi.js';
+import { applicationApi } from '../api/applicationApi.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import PermissionGuard from '../components/PermissionGuard.jsx';
 import { useNotifications } from '../context/NotificationContext.jsx';
@@ -30,9 +30,9 @@ const when = (iso) => (iso ? new Date(iso).toLocaleString() : '-');
 // and streams the file. A plain link works because auth rides on the cookie.
 // `inline=1` renders it in the viewer; without it the server sends it as an
 // attachment, which is the only thing that downloads, and only on a click.
-const resumeHref = (id, inline) => `/api/applications/${id}/resume${inline ? '?inline=1' : ''}`;
-const hasResume = (a) => Boolean(a.resumeUrl || a.resumePath || a.resumeFileId);
-const isPdf = (a) => (a.resumeMime || '').includes('pdf') || (a.resumePath || '').endsWith('.pdf');
+const resumeHref = (id, inline) => applicationApi.resumeHref(id, inline);
+const hasResume = (a) => Boolean(a.hasResume);
+const isPdf = (a) => (a.resumeMime || '').includes('pdf');
 
 export default function Applications() {
   const { hasPermission } = useAuth();

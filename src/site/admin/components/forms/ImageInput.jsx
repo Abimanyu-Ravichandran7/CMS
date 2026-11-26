@@ -1,4 +1,10 @@
 import { useId, useRef, useState } from 'react';
+import { mediaApi } from '../../api/mediaApi.js';
+
+// Kept in step with WEBSITE_IMAGE_MAX_BYTES on the server: one image per
+// upload request, which must stay inside a serverless request's size limit.
+const MAX_IMAGE_BYTES = 2.5 * 1024 * 1024;
+const MEDIA_PREFIX = '/api/v1/public/media/';
 
 export default function ImageInput({ value = '', onChange, allowUrl = true, accept = 'image/*', id, label }) {
   // The caller passes an id when it has its own <label htmlFor>; otherwise one
@@ -7,15 +13,35 @@ export default function ImageInput({ value = '', onChange, allowUrl = true, acce
   const fieldId = id || autoId;
   const inputRef = useRef(null);
   const [drag, setDrag] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
 
+  // The image is uploaded as soon as it is chosen; the record then stores only
+  // its address, so saving a record never carries the image itself.
   const readFile = (file) => {
     if (!file) return;
+    setError('');
+    if (file.size > MAX_IMAGE_BYTES) {
+      setError('That image is over 2.5 MB. Please choose a smaller file.');
+      return;
+    }
     const reader = new FileReader();
-    reader.onload = () => onChange(reader.result);
+    reader.onload = async () => {
+      setBusy(true);
+      try {
+        const res = await mediaApi.upload(reader.result);
+        onChange(res.data.url);
+      } catch (e) {
+        setError(e.message || 'The image could not be uploaded.');
+      } finally {
+        setBusy(false);
+      }
+    };
+    reader.onerror = () => setError('That file could not be read.');
     reader.readAsDataURL(file);
   };
 
-  const isFile = typeof value === 'string' && value.startsWith('data:');
+  const isFile = typeof value === 'string' && (value.startsWith('data:') || value.startsWith(MEDIA_PREFIX));
 
   return (
     <div className="image-input">
@@ -36,7 +62,9 @@ export default function ImageInput({ value = '', onChange, allowUrl = true, acce
           }
         }}
       >
-        {value ? (
+        {busy ? (
+          <div className="image-input__placeholder"><span>Uploading...</span></div>
+        ) : value ? (
           <img src={value} alt="preview" className="image-input__preview" />
         ) : (
           <div className="image-input__placeholder">
@@ -64,9 +92,11 @@ export default function ImageInput({ value = '', onChange, allowUrl = true, acce
         ) : null}
       </div>
 
+      {error ? <div className="admin-alert error image-input__note" role="alert">{error}</div> : null}
+
       {isFile ? (
         <div className="admin-alert info image-input__note">
-          Selected from device{allowUrl ? ' - or paste a URL below to use an external image instead.' : ''}
+          Uploaded from device{allowUrl ? ' - or paste a URL below to use an external image instead.' : ''}
         </div>
       ) : null}
 

@@ -1,11 +1,10 @@
-import { Navigate } from 'react-router';
 import { useAuth } from '../context/AuthContext.jsx';
 
 // Renders children only if the current admin has the permission,
 // otherwise shows a 403 message. Backend also enforces permissions.
 export default function PermissionGuard({ permission, children }) {
   const { admin, hasPermission } = useAuth();
-  if (!admin) return <Navigate to="/admin/login" replace />;
+  if (!admin) return null;
   if (!hasPermission(permission)) {
     return (
       <div className="admin-403">

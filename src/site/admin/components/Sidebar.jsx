@@ -10,9 +10,8 @@ const items = [
   { to: '/admin/business-solutions', label: 'Business Solutions', icon: 'B', permission: 'business.read' },
   { to: '/admin/careers', label: 'Careers', icon: '◆', permission: 'careers.read' },
   { to: '/admin/applications', label: 'Applications', icon: '⤓', permission: 'applications.read', badge: 'applications' },
-  { to: '/admin/content', label: 'Website Content', icon: '◎', permission: 'home.update' },
+  { to: '/admin/content', label: 'Website Content', icon: '◎', permission: 'content.update' },
   { to: '/admin/messages', label: 'Messages', icon: '✉', permission: 'contact.read', badge: 'messages' },
-  { to: '/admin/admins', label: 'Admins', icon: '👤', permission: 'admin.read' },
 ];
 
 export default function Sidebar({ onNavigate }) {
@@ -56,14 +55,11 @@ export default function Sidebar({ onNavigate }) {
             </NavLink>
           );
         })}
-        <NavLink
-          to="/admin/change-password"
-          onClick={onNavigate}
-          className={({ isActive }) => 'admin-nav-link' + (isActive ? ' active' : '')}
-        >
+        {/* Accounts, passwords and everything else live in the back office. */}
+        <a href="/app" className="admin-nav-link">
           <span className="admin-nav-icon">⌂</span>
-          <span className="admin-nav-label">Change Password</span>
-        </NavLink>
+          <span className="admin-nav-label">Back office</span>
+        </a>
       </nav>
     </aside>
   );

@@ -1,8 +1,8 @@
 import type { AccountType, Permission } from '@ims/shared';
 import { ShieldOff } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router';
-import { firstAllowedPath } from '@/app/navigation';
+import { firstAllowedPath, isExternalPath } from '@/app/navigation';
 import { EmptyState, LoadingBlock } from '@/components/ui/Feedback';
 import { useAuth } from './AuthProvider';
 import { ChangePasswordPage } from './ChangePasswordPage';
@@ -49,8 +49,20 @@ export function HomeGate({ children, faculty }: { children: ReactNode; faculty: 
   const auth = useAuth();
   if (auth.accountType === 'student') return <Navigate to="/portal" replace />;
   if (auth.accountType === 'faculty') return <>{faculty}</>;
-  if (!auth.can('reports:read')) return <Navigate to={firstAllowedPath(auth.viewer)} replace />;
+  if (!auth.can('reports:read')) {
+    const path = firstAllowedPath(auth.viewer);
+    // Someone whose work is the website (content manager, HR) starts in its admin.
+    return isExternalPath(path) ? <LeaveApp to={path} /> : <Navigate to={path} replace />;
+  }
   return <>{children}</>;
+}
+
+/** A full page load to another page of the site (outside this app's router). */
+function LeaveApp({ to }: { to: string }) {
+  useEffect(() => {
+    window.location.replace(to);
+  }, [to]);
+  return <LoadingBlock label="Opening…" className="min-h-dvh" />;
 }
 
 /** Pages for one kind of account (the student portal, the back office). */

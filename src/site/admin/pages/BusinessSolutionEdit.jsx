@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router';
 import BusinessSolutionForm from '../components/forms/BusinessSolutionForm.jsx';
-import { businessSolutionApi } from '../../api/businessSolutionApi.js';
+import { businessSolutionApi } from '../api/businessSolutionApi.js';
 import PermissionGuard from '../components/PermissionGuard.jsx';
 import { ShimmerPanel } from '../../components/ui/States';
 

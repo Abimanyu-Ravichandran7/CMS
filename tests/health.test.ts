@@ -6,7 +6,7 @@
  * Tests in this file run in order and share one throwaway database.
  */
 
-import { healthResponseSchema, livenessResponseSchema } from '@ims/shared';
+import { DEFAULT_LEAD_SOURCES, healthResponseSchema, livenessResponseSchema } from '@ims/shared';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { createApp } from '../src/server/app';
@@ -61,7 +61,7 @@ describe('health readiness lifecycle', () => {
     const first = await seedDatabase(db);
     expect(first.find((r) => r.name === 'institute_settings')?.inserted).toBe(1);
     expect(first.find((r) => r.name === 'owner_account')?.inserted).toBe(1);
-    expect(first.find((r) => r.name === 'lead_sources')?.inserted).toBe(15);
+    expect(first.find((r) => r.name === 'lead_sources')?.inserted).toBe(DEFAULT_LEAD_SOURCES.length);
 
     const second = await seedDatabase(db);
     expect(second.every((r) => r.inserted === 0)).toBe(true);

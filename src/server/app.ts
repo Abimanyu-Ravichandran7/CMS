@@ -37,7 +37,12 @@ export function createApp(): Express {
   app.use(securityHeaders);
   app.use(corsMiddleware);
 
-  app.use(express.json({ limit: '1mb' }));
+  // 1 MB for JSON, except the website admin's API, whose records carry newly
+  // uploaded images (data URLs, stored on arrival): 4 MB, inside the 4.5 MB a
+  // Vercel function accepts. Resumes arrive as multipart, parsed by their route.
+  const json = express.json({ limit: '1mb' });
+  const cmsJson = express.json({ limit: '4mb' });
+  app.use((req, res, next) => (/^\/(?:api\/)?v1\/cms\//.test(req.path) ? cmsJson : json)(req, res, next));
   app.use(express.urlencoded({ extended: false, limit: '1mb' }));
   app.use(cookieParser());
 
@@ -51,9 +56,11 @@ export function createApp(): Express {
     app.use(express.static(distDir));
     // Express 5 (path-to-regexp 8) needs a named wildcard; a bare '*' throws
     // "Missing parameter name" and stopped standalone production servers at boot.
+    // The application, the website admin and the public website are separate pages.
     app.get('/{*splat}', (req, res, next) => {
       if (req.path.startsWith('/api')) return next();
-      res.sendFile(resolve(distDir, 'index.html'));
+      const page = /^\/app(?:\/|$)/.test(req.path) ? 'app.html' : /^\/admin(?:\/|$)/.test(req.path) ? 'admin.html' : 'index.html';
+      res.sendFile(resolve(distDir, page));
     });
   }
 
