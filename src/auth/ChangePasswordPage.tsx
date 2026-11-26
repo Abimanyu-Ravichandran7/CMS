@@ -29,17 +29,6 @@ export function ChangePasswordForm({ onDone, className }: { onDone?: () => void;
         newPassword: values.newPassword,
       });
 
-      // Keep Firebase Auth password in sync if available
-      try {
-        const { auth: fbAuth } = await import('@/lib/firebase');
-        const { updatePassword } = await import('firebase/auth');
-        if (fbAuth.currentUser) {
-          await updatePassword(fbAuth.currentUser, values.newPassword);
-        }
-      } catch {
-        // Non-blocking
-      }
-
       auth.updateSession(session);
       form.reset();
       toast.success('Password set successfully. Welcome to your workspace!');
