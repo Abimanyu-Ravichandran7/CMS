@@ -44,14 +44,14 @@ server logs.
 |---|---|---|
 | 400 | `BAD_REQUEST` | Malformed JSON, bad multipart upload |
 | 401 | `UNAUTHORIZED` / `TOKEN_EXPIRED` / `SESSION_EXPIRED` / `SESSION_REVOKED` / `INVALID_CREDENTIALS` | No valid session, or wrong email or password. On an expired token the client refreshes once, then signs out. |
-| 403 | `FORBIDDEN` / `CSRF_FAILED` / `PASSWORD_CHANGE_REQUIRED` / `ACCOUNT_DISABLED` | Missing permission, missing or wrong CSRF header, a pending password change, or a deactivated account |
+| 403 | `FORBIDDEN` / `CSRF_FAILED` / `PASSWORD_CHANGE_REQUIRED` / `ACCOUNT_DISABLED` / `NOT_SUPER_ADMIN` | Missing permission, missing or wrong CSRF header, a pending password change, a deactivated account, or a non-owner using the Super Admin sign-in |
 | 404 | `NOT_FOUND` / `ROUTE_NOT_FOUND` | Missing record, or one you may not know exists (restricted documents, others' notifications) |
 | 409 | `CONFLICT` and specific codes | Duplicate student (`DUPLICATE_STUDENT`, with matches in `details`), invalid state transition, idempotency key reused with different data, expired import preview, `SCHEDULE_CLASH`, `EXAM_FROZEN`, `ALREADY_SUBMITTED`, `TIME_UP`, `LEAVE_OVERLAP`, `TAG_IN_USE`, `ALREADY_HAS_LOGIN`, `EMAIL_IN_USE`, etc. |
 | 413 | `PAYLOAD_TOO_LARGE` / `FILE_TOO_LARGE` | JSON body over 1 MB, or an upload over `MAX_UPLOAD_MB` |
 | 422 | `VALIDATION_ERROR` | Field-level validation failed. `fields` lists each one. |
 | 422 | `INVALID_DATE_RANGE` | Report range missing an end, reversed, or not a real date |
 | 422 | `CONSTRAINT_VIOLATION` | A database rule (CHECK / NOT NULL) rejected the data |
-| 422 | Business rules | `EMAIL_REQUIRED`, `NO_ADMISSION`, `STUDENT_NOT_ACTIVE` (portal logins), `NOT_COMPLETED` (certificates), `NOT_ENOUGH_STOCK` (inventory), `INVALID_TOKEN` (expired or used reset link), etc. |
+| 422 | Business rules | `EMAIL_REQUIRED`, `NO_ADMISSION`, `STUDENT_NOT_ACTIVE` (portal logins), `NOT_COMPLETED` (certificates), `NOT_ENOUGH_STOCK` (inventory), `INVALID_TOKEN` (expired or used reset link), `PORTAL_ACCOUNT` (access asked for a student or candidate login), `SUPER_ADMIN_SENDER`, `ALREADY_HELD`, `REQUEST_CLOSED`, `INVALID_STATUS` (requests), `INTERVIEW_CANCELLED` (feedback on a cancelled round), etc. |
 | 429 | `RATE_LIMITED` / `ACCOUNT_LOCKED` | Too many requests (`RateLimit` headers say when to retry), or the account is locked for 15 minutes after 5 wrong passwords |
 | 500 | `INTERNAL_ERROR` | A bug. The message is generic in production; quote the `requestId`. |
 | 503 | `DATABASE_BUSY` | Lock contention lasted 5 s. Safe to retry reads. |
@@ -102,7 +102,7 @@ All of `/api/v1` shares a per-IP flood guard. The default is 600 requests per mi
 Permission names come from `shared/src/constants/roles.ts`. The owner role holds every
 permission. "Signed in" means any active user with a session.
 
-**Account types.** Every login is one of three kinds (`users.account_type`):
+**Account types.** Every login is one of four kinds (`users.account_type`):
 
 - `team`: the office. Everything is gated by permissions, as below.
 - `faculty`: a trainer's login, linked to a trainer record. It gets teaching permissions by
@@ -113,6 +113,15 @@ permission. "Signed in" means any active user with a session.
   routes. Every other route is behind a back-office wall that refuses student sessions
   with 403, whatever their permissions. A student whose record is `inactive` or
   `suspended` cannot sign in, and an open session ends on its next request.
+- `candidate`: a job applicant's login, created from the careers application form. Like a
+  student, it holds **no** permissions and reaches only `/candidate/*`, `/requests/*`
+  (support only), `/notifications/*`, `/auth/*` and the public routes.
+
+**Effective access.** For a `team` or `faculty` login the server computes, on every request:
+(permissions of the person's roles ∪ their individual grants) − their removed permissions,
+keeping only permissions whose module (CRM, Website, Receipts & bills, Interview Portal,
+Super Admin) is not switched off for them. Owners hold everything (`*`). A change made in the
+Super Admin console applies to the person's very next request.
 
 "Back office" below means any `team` or `faculty` session.
 
@@ -134,7 +143,7 @@ permission. "Signed in" means any active user with a session.
 | Method | Path | Access | Notes |
 |---|---|---|---|
 | GET | `/auth/csrf` | public | Returns `{ csrfToken }` and sets the CSRF cookie |
-| POST | `/auth/login` | public | `{ email, password }`. Sets the access and refresh cookies. |
+| POST | `/auth/login` | public | `{ email, password, portal? }`. Sets the access and refresh cookies. `portal` is the sign-in page used: `crm` (default), `interview` or `super-admin`. With `super-admin`, anyone but an owner gets `403 NOT_SUPER_ADMIN` after the password check (no session is created). Every attempt, failure reason and sign-out is recorded in the login history. |
 | POST | `/auth/refresh` | refresh cookie | Rotates the refresh token. Reusing an old one revokes the whole family. |
 | POST | `/auth/logout` | signed in | Revokes the refresh token and clears cookies |
 | GET | `/auth/me` | signed in | Session user, permissions, institute info |
@@ -155,7 +164,7 @@ the link is written to the server log instead of being sent.
 | GET | `/users/:id/photo`; POST `/users/:id/photo` (multipart `file`: PNG, JPG or WEBP, 2 MB) | back office to view; yourself, or `users:write`, to change |
 | POST | `/portal-access/students/:id`, `/portal-access/trainers/:id` | `portal:manage`. `{ temporaryPassword }`: gives (or switches back on) a student portal or faculty login. The record's email is the sign-in name (`422 EMAIL_REQUIRED` without one). Students need an admission (`NO_ADMISSION`) and an active record (`STUDENT_NOT_ACTIVE`). |
 | POST | `/portal-access/:userId/revoke` | `portal:manage`. Switches a student or faculty login off and signs it out everywhere. |
-| GET | `/users` (`?q&role&active&accountType`), `/users/:id` | `users:read`. Student logins are listed only with `accountType=student`. |
+| GET | `/users` (`?q&role&active&accountType`), `/users/:id` | `users:read`. Student and candidate logins are listed only with `accountType=student`, `candidate`, or `all` (every kind, for the Super Admin console). Each user carries `roleIds`, `permissions` (individual grants), `revokedPermissions`, `disabledModules` and `effectivePermissions`. |
 | POST | `/users`; PATCH `/users/:id`; POST `/users/:id/deactivate`, `/users/:id/reactivate`, `/users/:id/reset-password` | `users:write`. Only an owner can grant permissions, and nobody can escalate above their own. Office staff take an optional `jobRole` (`counsellor` \| `office_staff`, or `''` for custom): a new account with no permissions listed starts from that role's set. The job role shapes the menu and landing page only; access is always the permission list. |
 | GET | `/settings` | signed in |
 | PATCH | `/settings` | `settings:write` |
@@ -163,6 +172,64 @@ the link is written to the server log instead of being sent.
 | POST, PATCH `/:id`, POST `/reorder` | `/settings/{lookup}` | `settings:write`. Lookup items are deactivated, never deleted. |
 | GET | `/audit` | `audit:read` (`?entityType&action&actorId&from&to`) |
 | GET | `/search?q=` | signed in. Results are filtered by your permissions. |
+
+### Roles, modules and access (Super Admin)
+
+Roles are named sets of permissions. Nine system roles are seeded (Admin, CRM Manager, CRM
+Staff, Accountant, Counsellor, Office staff, Website Manager, Interview Admin (HR),
+Interviewer); their permissions can be edited but they cannot be renamed or deleted. No role
+may contain `bills:generate` or `roles:manage`: only an owner grants those, person by person.
+
+| Method | Path | Permission | Notes |
+|---|---|---|---|
+| GET | `/access/modules` | `users:read` | The five modules and the permissions in each |
+| GET | `/access/roles` | `users:read` | Roles with their member counts |
+| POST | `/access/roles` | `roles:manage` | `{ name, description?, permissions[] }` |
+| PUT | `/access/roles/:id` | `roles:manage` | System roles keep their name |
+| DELETE | `/access/roles/:id` | `roles:manage` | Custom roles only; members lose that role's permissions at once |
+| GET | `/access/users/:id` | `users:read` | `{ roleIds, permissions, revokedPermissions, disabledModules, effectivePermissions }` |
+| PUT | `/access/users/:id` | `users:write` | Replaces all four lists. The result must be within the actor's own access (`403` otherwise); only an owner changes an owner, nobody but an owner changes their own access, and student/candidate logins answer `422 PORTAL_ACCOUNT`. Audited with before and after. |
+
+### Super Admin console
+
+Owners only (`403` for everyone else, including an Admin holding every other permission).
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/console/overview` | Accounts by kind (active / switched off), role count, sign-ins and failures in the last 24 hours, the 10 latest audit entries, and `requests: { active, unread }` |
+| GET | `/console/login-history?search&outcome&userId&from&to&limit` | Every sign-in (`success`), failure (`reason`: `wrong_password`, `unknown_account`, `locked`, `deactivated`, `not_super_admin`) and sign-out (`logout`), with the page used, IP and browser. Kept for one year. `search` matches the typed email and the account's name and email. |
+| GET | `/console/users/:id/activity` | One person's last 50 sign-ins and last 50 audited actions |
+
+### Requests and messages
+
+Every kind of signed-in account. Office staff and faculty may send `message`, `permission`,
+`support` or `administrative` requests; students and candidates only `support` (`403`
+otherwise). The owners are the Super Admin team: they cannot send requests
+(`422 SUPER_ADMIN_SENDER`), they answer them. A request someone may not see is a `404`.
+
+| Method | Path | Who | Notes |
+|---|---|---|---|
+| GET | `/requests?status&type&module&search&unread&page&limit` | anyone | Your own requests, newest activity first. `status=active` means open or in progress. Each has `unread` and a `lastMessage` preview; the list carries the total `unread`. |
+| POST | `/requests` | anyone but an owner | `{ type, module?, subject, body, requestedPermission? \| requestedModule? }`. A permission request names one permission you do not hold (`422 ALREADY_HELD` otherwise) or one module switched off for you. Students' requests belong to the CRM module and candidates' to the Interview Portal, whatever is sent. Every owner is notified (`request_received`). |
+| GET | `/requests/unread-count` | anyone | `{ count }`: requests with a message you have not read |
+| GET | `/requests/inbox?…` | owners | Every request, same filters (search covers the subject and the requester's name and email) |
+| GET | `/requests/:id` | requester, owners | The request and its conversation. Each message has its sender, recipient (`null` = the Super Admin team), `kind` (`message` or `status`) and time. |
+| POST | `/requests/:id/messages` | requester, owners | `{ body }`. An owner's reply makes an open request "in progress" and assigns it to them; the other side is notified. `422 REQUEST_CLOSED` once closed. |
+| POST / DELETE | `/requests/:id/read` | requester, owners | Mark read / unread (per person) |
+| POST | `/requests/:id/status` | owners; the requester may only close | `{ status, note? }`. `approved` / `rejected` for permission and administrative requests (a rejection needs a reason), `resolved` for messages, support and administrative requests, `closed`, `in_progress`, and `open` to reopen an undecided request. **Approving a permission request grants it** through `PUT /access/users/:id` rules (checked and audited). A decision is final. Every change adds a note to the conversation, is notified to the requester (`request_update`) and, except "in progress", is audited. |
+
+### My interviews (interviewers)
+
+`interviews:feedback` (the Interviewer role, HR, owners). Every route also checks that the
+round is assigned to the person asking; anyone else's round is a `404`. Scheduling and
+reassigning stay with HR (`PATCH /recruitment/interviews/:id`, `applications:write`).
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/my-interviews` | `{ upcoming, past }`: your rounds, with the candidate's name, email, phone, vacancy, qualification, experience, cover note and whether a resume exists. Not HR's notes, family details or address. |
+| GET | `/my-interviews/:id` | One of your rounds |
+| GET | `/my-interviews/:id/resume` (`?inline=1`) | The candidate's resume. Each opening is audited. |
+| PATCH | `/my-interviews/:id/feedback` | `{ result?, rating?, feedback? }`. `result`: `scheduled`, `passed`, `failed` or `no_show` (cancelling is HR's); `rating` 1–5. `422 INTERVIEW_CANCELLED` on a round HR cancelled. Audited. |
 
 ### Courses, leads, students, admissions
 
@@ -311,6 +378,59 @@ filter is applied, rather than being shown against the wrong slice.
 | GET | `/import/{leads\|students}/template` | `data:import` | CSV template |
 | POST | `/import/{leads\|students}/preview` (multipart `file`, .csv or .xlsx, ≤ 2,000 rows) | `data:import` + `leads:write`/`students:write` | Validates every row and flags duplicates. Writes nothing. |
 | POST | `/import/{leads\|students}/commit` | same | `{ token, rows[], allowDuplicates }`. Each preview can be committed once. |
+
+### Website (public)
+
+No session and no CSRF token. Reads return published content only; the three forms are rate
+limited per address.
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/public/{learning\|business-solutions\|careers\|mous\|csr}`, `/public/{…}/categories`, `/public/{…}/by-slug/:slug` | Published programmes, solutions, vacancies, MOUs and CSR projects |
+| GET | `/public/content/:page`, `/public/stats`, `/public/media/:id` | Page copy, headline figures, images |
+| POST | `/public/contact` | Contact and brochure forms. Course and general enquiries with a phone number become CRM leads. |
+| POST | `/public/applications` (multipart, optional `resume`: PDF/DOC/DOCX, 4 MB) | A job application. Creates (or reuses) the applicant's candidate login. |
+| POST | `/public/client-errors` | Browser error reports |
+| POST | `/public/assessment/{open\|start\|answer\|submit}` | An online assessment through its private link token |
+
+### Website admin
+
+| Method | Path | Permission |
+|---|---|---|
+| GET | `/cms/summary` | any website permission: counts of new messages and applications |
+| GET, POST; GET, PUT `/:id` | `/cms/{learning\|business-solutions\|mous\|csr}` | `website:read` / `website:write` |
+| POST `/:id/publish`, DELETE `/:id` | same | `website:publish` |
+| GET, POST, PUT, publish, DELETE | `/cms/careers` | `jobPostings:read` / `jobPostings:write` |
+| GET `/cms/content/pages`, `/cms/content/:page`; PUT `/cms/content/:page` | | `website:read` / `website:write` |
+| POST | `/cms/media` | `website:write` or `jobPostings:write` |
+| GET, POST `…/read`, `…/resolve`, `…/remarks`, DELETE | `/cms/messages`, `/cms/messages/:id` | `leads:read` to read, `leads:write` to change |
+| GET | `/cms/applications`, `/cms/applications/:id`, `/cms/applications/:id/resume` (`?inline=1`) | `applications:read` (resume openings are audited) |
+| POST `/:id/status`, DELETE `/:id` | `/cms/applications` | `applications:write` |
+| GET | `/cms/client-errors` | `settings:read` |
+
+### Recruitment and the Interview Portal
+
+| Method | Path | Permission / who |
+|---|---|---|
+| GET | `/recruitment/interviewers` | `applications:read` (active staff and faculty) |
+| GET | `/recruitment/applications/:id` | `applications:read`: rounds, assessments, results |
+| POST | `/recruitment/applications/:id/interviews`; PATCH `/recruitment/interviews/:id` | `applications:write`. The interviewer is notified, with a link to My interviews when they have `interviews:feedback`. |
+| POST | `/recruitment/applications/:id/assessments` | `applications:write`: invite to an assessment (private, expiring link; optionally emailed) |
+| GET, POST; GET, PUT `/:id`; POST `/:id/status`, `/:id/copy` | `/recruitment/assessments` | `applications:read` / `applications:write`. Answer keys only for `applications:write`. |
+| GET | `/candidate/overview` | candidate login: own applications and assessments (never results) |
+| POST | `/candidate/assessments/:id/{start\|answer\|submit}` | candidate login: own assessments only, graded on the server |
+
+### Bills and earlier receipts
+
+| Method | Path | Permission |
+|---|---|---|
+| GET, POST | `/bills` (list, create and issue), `/bills/drafts` (save a draft) | `bills:generate` (owner-granted only) |
+| GET, PUT | `/bills/:id` | `bills:generate`. Issued bills cannot be edited. |
+| POST | `/bills/:id/issue`, `/bills/:id/cancel` (`{ reason }`) | `bills:generate` |
+| DELETE | `/bills/:id` | `bills:generate`, drafts only |
+| GET | `/bills/:id/pdf` | `bills:generate` |
+| GET | `/legacy-receipts` | `payments:read`: the old receipt generator's receipts, read-only |
+| GET | `/verify/receipts/:number?code=` | public, rate limited: confirms a bill or receipt with the code printed on it |
 
 ---
 

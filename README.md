@@ -8,7 +8,9 @@ Portal); see [docs/MIGRATION.md](docs/MIGRATION.md) for how their data comes acr
 | Page | Address | What it is |
 |---|---|---|
 | Public website | `/` | www.qaroo.in: programmes, business solutions, careers, MOUs, CSR; contact, brochure and job-application forms |
-| Back office | `/app` | Everything below, for staff, faculty, students and job candidates (one sign-in at `/app/login`; the website's **Login** menu lists every kind) |
+| Back office (CRM) | `/app` | Everything below, for staff, faculty and students. Sign in with **CRM Login** (`/app/login`). |
+| Interview Portal | `/app/interviews`, `/app/candidate` | Interviewers' rounds and feedback; candidates' applications and assessments. Sign in with **Interview Portal Login** (`/app/interview/login`). |
+| Super Admin | `/app/console` | Users, roles, modules, login history, activity, and the inbox of requests. Owners sign in at `/app/super-admin/login`, which the website does not link to. |
 | Website admin | `/admin` | Page copy, programmes, solutions, vacancies, MOUs, CSR, applications, assessments, website messages, signed in through `/app` |
 
 The back office covers the full student lifecycle:
@@ -24,7 +26,10 @@ The back office covers the full student lifecycle:
 - dashboards and reports with PDF/Excel export and scheduled email;
 - notifications, documents, bulk import, staff permissions and a full audit trail;
 - the website: enquiries and brochure requests arrive as CRM leads, job applications go to HR;
-- recruitment: interview rounds with feedback, and online assessments candidates take through a private link.
+- recruitment: interview rounds with feedback, and online assessments candidates take through a private link;
+- an interviewer dashboard: each interviewer's own rounds, the candidate's resume, and their feedback;
+- a Super Admin console: every account, roles, per-person modules and permissions, login history and activity;
+- messages and requests to the Super Admin (permission, support, administrative), with approvals, notifications and read/unread.
 
 **Stack:** React 19 · Vite 8 · Tailwind CSS 4 · TanStack Query · Recharts · Express 5 ·
 SQLite via libSQL (a local file, or Turso in production) · Drizzle ORM · Zod 4 · TypeScript 7 ·
@@ -117,7 +122,9 @@ A demo database loaded before the campus areas existed can be topped up with
 | **Operations** | Notifications and reminders, document center with restricted access, staff permissions, audit history, settings |
 | **Website** | Content stored in the same database, edited at `/admin` with separate write and publish permissions; images checked by content; contact/brochure forms become leads (or a note on the open lead for that phone number); job applications with resumes checked by content |
 | **Receipts** | Optional fee breakdown (registration, tuition, book, assessment, certification, others), CIN/GSTIN, terms and signatory on the PDF, each receipt keeps the issuer details it was given with, public check with the code printed on the receipt; the old receipt generator's receipts kept read-only |
-| **Recruitment** | Interview rounds (interviewer notified, result, rating, feedback); multiple-choice assessments graded on the server, sent as an expiring private link, resumable after a refresh |
+| **Recruitment** | Interview rounds (interviewer notified, result, rating, feedback); multiple-choice assessments graded on the server, sent as an expiring private link, resumable after a refresh; **My interviews** for each interviewer's own rounds and feedback |
+| **Super Admin** | Two website logins (CRM, Interview Portal) and a separate Super Admin sign-in; nine system roles plus custom roles; per-person extra and removed permissions and modules switched off, all enforced on the server on every request; login history with failure reasons; per-person activity |
+| **Requests** | Everyone can write to the Super Admin (students and candidates: support only); permission requests are granted on approval, rejections carry a reason; status history, notifications, read/unread |
 
 ---
 
@@ -192,8 +199,19 @@ npm run build                    # build client (dist/) and bundle server
 
 Server tests use a **throwaway SQLite database** per test file (`DATABASE_URL=:memory:`
 becomes a temporary file, deleted on exit). They never touch
-`server/data/`, need no `.env`, and simulate email with an injected transport, so
+`data/`, need no `.env`, and simulate email with an injected transport, so
 nothing is sent.
+
+[docs/TESTING.md](docs/TESTING.md) lists what the tests cover, the last verification
+results, Windows notes, and a manual checklist for a real browser.
+
+### Upgrading an existing database
+
+```bash
+npm run db:backup      # a verified copy in data/backups/ (local file); on Turso, see DEPLOYMENT.md
+npm run db:migrate     # adds the new tables; existing rows are kept
+npm run db:seed        # adds what is missing (e.g. the nine system roles); safe to repeat
+```
 
 ---
 
@@ -234,6 +252,7 @@ Production problems are covered in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#7-tro
 - [Migration and cut-over](docs/MIGRATION.md): bringing the old systems' data across, and the switch-over checklist
 - [Architecture](docs/ARCHITECTURE.md): decisions, data model, financial definitions, known limitations
 - [API reference](docs/API.md): conventions, error codes, every endpoint with its permission
+- [Testing](docs/TESTING.md): what is covered, the latest results, the manual checklist
 - [Deployment](docs/DEPLOYMENT.md): Vercel (services, Turso, Blob, Cron) step by step, limits, backups, restore drill
 - [Security review](docs/SECURITY.md): controls, how each is verified, residual risks
 - [Design system](docs/DESIGN-SYSTEM.md): tokens, verified contrast, charts, components

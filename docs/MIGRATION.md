@@ -109,15 +109,27 @@ Do these in order. Nothing here is automatic.
    `DATABASE_URL`/Turso, Blob store, `CLIENT_URL`/`APP_URL` = `https://www.qaroo.in`, email.
 3. Deploy. Migrations and the reference-data seed run on deploy; a failure stops the deploy.
 4. Back up the production database, then run the three imports (sections 1–3) against it.
-5. Sign in as the owner at `/app/login`. Under Settings › Receipts enter CIN, the receipt note,
+5. Sign in as the owner at `/app/super-admin/login` (the Super Admin page; not linked from the website). Under Settings › Receipts enter CIN, the receipt note,
    terms, signatory, the first bill number (848 continues the old generator) and upload the logo
    and signature images. In Staff & permissions give content managers and HR their job roles,
    and grant **Generate bills** only to the people who should use the bill generator (no job
    role has it; only the owner can grant it).
 6. Check the website end to end: pages render with the imported content; the contact form
    creates a lead; a test job application arrives under Website & hiring › Job applications, and
-   its email address and mobile number sign in to the candidate portal (Login › Candidate).
+   its email address and mobile number sign in to the candidate portal (**Interview Portal Login**).
+   The website menu shows exactly two logins: CRM Login and Interview Portal Login.
 7. Point `www.qaroo.in` at the Vercel project. Old addresses keep working: `/login`, `/verify/…`,
    `/portal/…` and the other old application paths redirect permanently to `/app/…`.
 8. Retire the old systems: switch off the corporate site's API and the Interview Portal,
    archive the receipt generator, and delete the read-only Atlas user.
+
+## 6. Upgrading a database already on this application
+
+For a database created before roles, login history and requests (migrations 0011–0013):
+
+1. Back up first (local: `npm run db:backup`; Turso: point-in-time restore or `.dump`).
+2. `npm run db:migrate`, then `npm run db:seed` (adds the nine system roles; safe to repeat).
+3. Nothing about anyone's access changes: each person's existing permissions stay as their
+   individual grants, with no role attached. Give roles from the Super Admin console when ready.
+4. Login history starts from the upgrade; earlier sign-ins were not recorded.
+

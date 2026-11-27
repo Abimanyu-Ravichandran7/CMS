@@ -10,15 +10,18 @@ here and their data is imported (see [MIGRATION.md](MIGRATION.md)).
 
 ## Signing in
 
+The public website's menu has exactly two logins: **CRM Login** and **Interview Portal Login**.
+Both use the one account system; the page only decides the wording and where you land.
+
 | Who | Where | How |
 |---|---|---|
-| Owner (super admin), administrator, accountant, counsellor, office staff, content manager, HR | `/app/login` (Office tab) | Email and password set by the owner |
-| Faculty | `/app/login` (Faculty tab) | Login given from the trainer record |
-| Students | `/app/login` (Student tab) | Login given from the student record, or self-activation by email |
-| Job candidates | `/app/login` (Candidate tab) | Created from the careers application: **email** + **mobile number** |
+| Office staff (Admin, CRM Manager, CRM Staff, Accountant, Counsellor, Office staff, Website Manager, HR) | **CRM Login** `/app/login` (Office tab) | Email and password set by the Super Admin |
+| Faculty | **CRM Login** (Faculty tab) | Login given from the trainer record |
+| Students | **CRM Login** (Student tab) | Login given from the student record, or self-activation by email |
+| Job candidates | **Interview Portal Login** `/app/interview/login` | Created from the careers application: **email** + **mobile number** |
+| Interviewers | **Interview Portal Login** (or CRM Login) | Their staff or faculty login; they land on **My interviews** |
+| Super Admin (owners) | `/app/super-admin/login`, **not linked** from the website | Owner email and password; anyone else is refused there. Lands on the Super Admin console. |
 | Website admin | `/admin` | The same login as the office (no separate admin accounts) |
-
-The public website's main menu has a **Login** button listing all of these.
 
 ## CRM (CRM-QAROO-INDIA) — the base of this project
 
@@ -78,7 +81,7 @@ import, notifications, staff permissions, audit, settings, student and faculty p
 | Feature | Where now |
 |---|---|
 | Candidate registration | The careers application form (creates the candidate login) |
-| Candidate login | `/app/login` › Candidate (email + mobile number) |
+| Candidate login | **Interview Portal Login** `/app/interview/login` (email + mobile number) |
 | Dashboard of assessments, instructions, timed test, auto-submit | Candidate portal › Assessments (**Start assessment** button on the Careers page) |
 | Assessment topics (HTML, CSS, JavaScript, Python, React, SQL, Java, Excel) | `/admin` › Assessments (HR writes and publishes the questions) |
 | Results | `/admin` › Applications (office logins only); answer keys only for those who may edit assessments |
@@ -92,4 +95,28 @@ import, notifications, staff permissions, audit, settings, student and faculty p
 | Old question banks not copied | 6 of 7 had wrong answer keys and the pass mark was unreachable |
 | Test-code gate removed | Each candidate's test is tied to their own login or private link |
 | Answers saved as you go; a refresh resumes | The old portal lost everything on refresh |
-| Interview rounds, interviewers, feedback | New (the old portal had none) |
+| Interview rounds, interviewers, feedback | New (the old portal had none). Interviewers see only their own rounds on **My interviews** (`/app/interviews`) and record their outcome, rating and feedback there. |
+
+## Super Admin and communication (new across all four)
+
+None of the four projects had these; the unification brief asked for them.
+
+| Feature | Where |
+|---|---|
+| Super Admin console: overview of accounts, sign-ins and recent activity | `/app/console` (owners only, also enforced on the server) |
+| Every account in one list (staff, faculty, students, candidates): switch on or off, recent sign-ins and actions | Console › Users |
+| Roles: nine system roles (permissions editable) and custom roles | Console › Roles |
+| Per person: roles, extra permissions, removed permissions, modules switched off, with a preview of the result | Console › Users › a person |
+| Modules (CRM, Website, Receipts & bills, Interview Portal, Super Admin) switched on or off per person | Console › Module access |
+| Login history: every sign-in, failed attempt (with the reason) and sign-out, the page used, IP and browser; kept one year | Console › Login history |
+| Audit log of every change | Console › Overview links to **Audit history** (`/app/audit`) |
+| Messages and requests to the Super Admin: message, permission (or a module back), technical support, administrative | **Help & requests** (`/app/requests`) for staff and faculty; **Help & support** for students and candidates (support only) |
+| Inbox: filters, unread, reply, approve (a permission is granted at once, audited), reject with a reason, resolve, close, reopen | Console › Inbox |
+| Notifications both ways, read/unread per person, status history in each conversation | The bell, and the request itself |
+
+| Rule | Why |
+|---|---|
+| Effective access = (roles ∪ individual grants) − removed, minus switched-off modules; recomputed on every request | A change applies at once, and switching a module off cannot be undone by a role |
+| Existing staff kept their exact access: their permissions became individual grants, with no role attached | Nothing anyone could do before changed silently |
+| No role may contain "Generate bills" or "Create and edit roles"; only an owner grants them, person by person | The owner's decision on the bill generator, extended to role management |
+| Nobody grants access they do not hold, and nobody but an owner changes an owner or their own access | No privilege escalation |

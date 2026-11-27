@@ -102,12 +102,19 @@ Conventions apply to every table:
 
 | Table | Purpose | Key columns / constraints |
 |---|---|---|
-| `users` ✓ ✅ | Every login: office team, faculty and students | `email` unique, CHECK lowercase · `role` CHECK ∈ roles · `account_type` (team / faculty / student; see §6) · `permissions` JSON · `token_version` (revoke all sessions) · `failed_login_count`, `locked_until` · staff profile (`staff_code` unique, designation, department, employment type, joined on, specialisation, bio, photo key) |
+| `users` ✓ ✅ | Every login: office team, faculty, students and job candidates | `email` unique, CHECK lowercase · `role` CHECK ∈ roles · `account_type` (team / faculty / student / candidate; see §6) · `permissions` JSON · `token_version` (revoke all sessions) · `failed_login_count`, `locked_until` · staff profile (`staff_code` unique, designation, department, employment type, joined on, specialisation, bio, photo key) |
 | `password_tokens` | Forgot-password and portal activation links | SHA-256 `token_hash` only · `purpose` (reset 30 min, activate 24 h) · `used_at`. At most 3 links per user per hour. |
 | `refresh_tokens` | Rotating refresh tokens (M2) | `token_hash` unique · `family_id` (reuse detection revokes the family) · `expires_at`, `revoked_at`, `replaced_by_id` |
 | `institute_settings` ✓ ✅ | Singleton config | CHECK `id = 'default'` · timezone, currency, locale · fiscal-year month · code prefixes |
 | `sequences` | Gap-free business codes | PK (`name`, `year`) · `value`. Incremented inside the same transaction as the insert, so receipt numbers never collide or skip. |
 | `saved_filters` | Per-user saved report filters | `user_id` → users · `scope`, `params` JSON |
+| `roles` | Named permission sets (9 system, any number custom) | `key` unique for system roles · `name` unique (case-insensitive) · `permissions` JSON (never `bills:generate` or `roles:manage`) · `is_system` |
+| `user_roles` | Who holds which role | (`user_id`, `role_id`) unique, both cascade · `assigned_by_id` |
+| `users` access columns | Per-person changes on top of roles | `permissions` (individual grants) · `revoked_permissions` JSON · `disabled_modules` JSON |
+| `login_events` | Login history, kept 365 days | `user_id` (set null) · typed `email` · `outcome` CHECK ∈ success/failure/logout · `reason` · `portal` (crm/interview/super-admin) · `ip`, `user_agent` |
+| `requests` | Requests to the Super Admin | `type` CHECK ∈ message/permission/support/administrative · `module` · `status` CHECK ∈ open/in_progress/approved/rejected/resolved/closed · `requester_id`, `assignee_id` · `requested_permission` / `requested_module` · `decision`, `decision_note`, `decided_by_id`, `decided_at` · `last_message_at` |
+| `request_messages` | Each request's conversation | `request_id` (cascade) · `sender_id` · `recipient_id` (null = the Super Admin team) · `kind` message/status · `body` |
+| `request_reads` | Per-person read markers | (`request_id`, `user_id`) unique · `last_read_at`. Unread = no marker, or a message after it. |
 
 ### 3.2 CRM
 
@@ -257,9 +264,28 @@ Student portal
 /portal/classes  /portal/attendance  /portal/exams  /portal/attempts/:id
 /portal/materials  /portal/certificates  /portal/placements  /notifications  /account
 
+Interview Portal
+/interviews                Interviewer: own rounds, resume, feedback (interviews:feedback)
+/candidate  /candidate/assessments  /candidate/assessments/:id   Job candidates
+
+Everyone signed in
+/requests                  Help & requests (staff, faculty) / Help & support (students, candidates)
+
+Super Admin (owners)
+/console                   Overview, Users, Roles, Module access, Login history, Inbox (?tab=…&request=…)
+
 Public
-/login  /forgot-password  /activate  /reset-password  /verify/:reference  /status
+/login (CRM Login)  /interview/login (Interview Portal Login)  /super-admin/login (not linked)
+/forgot-password  /activate  /reset-password  /verify/:reference  /status
 ```
+
+**Access model.** Effective permissions = (permissions of the person's roles ∪ individual
+grants) − removed permissions, keeping only permissions whose module is not switched off for
+the person. Every permission belongs to one module by its resource (`shared/constants/access.ts`):
+`website` → Website; `bills` → Receipts & bills; `jobPostings`, `applications`, `interviews` →
+Interview Portal; `users`, `settings`, `audit`, `roles` → Super Admin; everything else → CRM.
+Owners hold `*`; student and candidate logins hold nothing. It is computed by
+`computePermissions` on every request (and for notifications), so changes apply at once.
 
 ---
 
@@ -274,11 +300,15 @@ Summary only; [SECURITY.md](SECURITY.md) has the full review, with the test that
   - CSRF double-submit.
   - Every request re-reads the user, so deactivation takes effect at once.
 - **Authorisation:**
-  - Three account types. Student logins hold no permissions and are stopped by a
+  - Four account types. Student and candidate logins hold no permissions and are stopped by a
     back-office wall in front of every staff router; the portal takes the student from
     the session, never from the request. Faculty logins are scoped to their own batches.
     A student record set to inactive or suspended locks the portal at once.
-  - A server-side permission on every route.
+  - A server-side permission on every route, computed from roles, grants, removals and
+    modules on every request. The Super Admin console and inbox are owners only (`requireOwner`);
+    the Super Admin sign-in page refuses non-owners after the password check.
+  - Requests and interview rounds are visible only to their requester/interviewer and the
+    owners; anything else answers 404.
   - Exam answers never leave the server; grading happens there.
   - Money redacted from reports without `reports:financial`.
   - Documents scoped to the owning record plus `documents:restricted`.

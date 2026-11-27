@@ -23,9 +23,23 @@ test (in `server/tests`, `client/src`) or the manual check that covers each cont
 
 - **Every route declares its permission on the server** (`requirePermission` / `requireAnyPermission` / `requireOwner`). The UI hides controls too, but that is convenience, not the control. [API.md](API.md) lists each route with its permission.
 - **No privilege escalation.**
-  - A non-owner can grant only permissions they hold.
-  - Only an owner can create or promote owners.
+  - A non-owner can grant only permissions they hold; the resulting access (roles, grants,
+    removals, modules) must be within the actor's own. (`access.test.ts`)
+  - Only an owner can create or promote owners, change an owner's access, or change their own.
+  - No role may contain `bills:generate` or `roles:manage`; only an owner grants them.
   - The last active owner cannot be removed.
+- **Effective access is computed on the server on every request** from roles, individual
+  grants, removed permissions and switched-off modules; the menu only mirrors it. (`access.test.ts`)
+- **Super Admin.** The console and the inbox are owners only (`requireOwner`, 403 for an Admin
+  holding every other permission). The Super Admin sign-in page refuses non-owners after the
+  password check, creating no session. (`console.test.ts`, `auth.test.ts`)
+- **Login history** records every attempt with its reason, the page, IP and browser, for one
+  year; it never stores the password typed. Owners only can read it. (`console.test.ts`)
+- **Requests** are visible to their requester and the owners only (404 for anyone else);
+  students and candidates can send support requests only; approving a permission request goes
+  through the same checks and audit as editing access by hand. (`requests.test.ts`)
+- **Interviewers** see and answer only their own rounds (404 otherwise), and only the candidate
+  details needed to interview; each resume opening is audited. (`myInterviews.test.ts`)
 - **Field-level money redaction:** without `reports:financial`, every money figure in dashboards, reports, exports and emails is `null` or left out. This is decided on the server. A generated file containing money needs the same permission to download again. (`reports.test.ts`, `exports.test.ts`)
 - **Refunds, reversals, discounts and loan decisions** each need their own permission: `payments:refund`, `payments:reverse`, `discounts:approve`, `loans:approve`. Offers and joining need `placements:offer`.
 - **Documents:**

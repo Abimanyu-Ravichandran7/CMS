@@ -101,7 +101,8 @@ Preview builds also need the same secrets as production, set for Preview. Cron j
 
 ## 3. After the first deploy
 
-- [ ] Sign in as the owner and change the password (required).
+- [ ] Sign in as the owner at `/app/super-admin/login` (the Super Admin page; the website links only CRM Login and Interview Portal Login) and change the password (required). Keep that address with the owners.
+- [ ] **Super Admin console → Roles:** check the nine system roles; give each staff member a role, or keep their individual permissions.
 - [ ] **Settings:** institute name, address, GSTIN, code prefixes, lead sources, expense categories, report recipients.
 - [ ] **Staff & permissions:** create staff accounts. Grant `reports:financial`, `payments:refund`, `documents:restricted` and the other permissions deliberately.
 - [ ] **Reports → Email:** send yourself a report. History shows `sent`, and the email arrives with the attachment.
@@ -149,6 +150,13 @@ The endpoint answers `500` when a job failed, so failures show in the cron logs.
 3. Check `/api/v1/health` and a known receipt.
 
 `npm run db:backup` still makes verified copies of a **local** database file; it refuses a Turso URL and says so.
+
+**Before every upgrade that adds migrations** (this release adds 0011 roles, 0012 login history,
+0013 requests): take a backup first (Turso: note the restore point or `.dump`; local:
+`npm run db:backup`), then migrate and seed. The migrations only add tables and columns, and
+rebuild `notifications` with every row copied, to allow the two new notification types. A
+rehearsal on a copy of the local database kept every existing row (see
+[TESTING.md](TESTING.md#3-verification-record-27-november-2026)).
 
 ## 7. Moving existing local data to Turso
 
