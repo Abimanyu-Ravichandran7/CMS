@@ -50,6 +50,7 @@ import { portalRouter } from '../modules/portal/portal.routes';
 import { attendanceRouter, scheduleRouter } from '../modules/schedule/schedule.routes';
 import { certificatesRouter, examsRouter, materialsRouter, verifyRouter } from '../modules/teaching.routes';
 import { candidateAssessmentRouter, candidatePortalRouter, recruitmentRouter } from '../modules/recruitment/recruitment.routes';
+import { myInterviewsRouter } from '../modules/recruitment/myInterviews.routes';
 import { accessRouter } from '../modules/access/access.routes';
 import { consoleRouter } from '../modules/console/console.routes';
 import { requestsRouter } from '../modules/requests/requests.routes';
@@ -130,3 +131,5 @@ v1Router.use('/inventory', inventoryRouter);
 v1Router.use('/cms', cmsRouter);
 // Recruitment after an application: interviews, assessments, invitations.
 v1Router.use('/recruitment', recruitmentRouter);
+// The interviewer's own rounds and feedback (interviews:feedback; own rounds only).
+v1Router.use('/my-interviews', myInterviewsRouter);

@@ -38,6 +38,7 @@ const InstalmentsPage = lazyPage(() => import('@/features/payments/InstalmentsPa
 const CandidateOverviewPage = lazyPage(() => import('@/features/candidate/CandidatePages'), 'CandidateOverviewPage');
 const CandidateAssessmentsPage = lazyPage(() => import('@/features/candidate/CandidatePages'), 'CandidateAssessmentsPage');
 const CandidateTestPage = lazyPage(() => import('@/features/candidate/CandidatePages'), 'CandidateTestPage');
+const MyInterviewsPage = lazyPage(() => import('@/features/interviews/MyInterviewsPage'), 'MyInterviewsPage');
 const RequestsPage = lazyPage(() => import('@/features/requests/RequestsPage'), 'RequestsPage');
 const ConsolePage = lazyPage(() => import('@/features/console/ConsolePage'), 'ConsolePage');
 const BillGeneratorPage = lazyPage(() => import('@/features/bills/BillGeneratorPage'), 'BillGeneratorPage');
@@ -168,6 +169,8 @@ export const routes: RouteObject[] = [
           { path: 'notifications', element: <NotificationsPage /> },
           // Every kind of account: requests and messages to the Super Admin.
           { path: 'requests', element: <RequestsPage /> },
+          // The Interview Portal's interviewer dashboard (own rounds only).
+          { path: 'interviews', element: gated('interviews:feedback', MyInterviewsPage) },
           { path: 'tasks', element: staffOnly(TasksPage) },
           { path: 'leave', element: staffOnly(LeavePage) },
           { path: 'inventory', element: staffOnly(InventoryPage) },

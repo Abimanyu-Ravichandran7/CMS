@@ -103,15 +103,17 @@ async function notifyInterviewer(i: HiringInterview, candidate: string): Promise
   const settings = getSettings();
   const when = new Intl.DateTimeFormat(settings.locale, { timeZone: settings.timezone, dateStyle: 'medium', timeStyle: 'short' }).format(i.scheduledAt);
   const interviewer = await db.select().from(users).where(eq(users.id, i.interviewerId)).get();
-  // Only someone who can open job applications gets a link there; everyone
-  // else has what they need in the notice itself.
-  const canOpen = interviewer && hasPermission(await permissionsFor(interviewer), 'applications:read');
+  // The notice opens the interviewer's own dashboard when they have it, else
+  // HR's application list if they can read it; otherwise the notice itself
+  // carries what they need.
+  const held = interviewer ? await permissionsFor(interviewer) : [];
+  const link = hasPermission(held, 'interviews:feedback') ? `/interviews?interview=${i.id}` : hasPermission(held, 'applications:read') ? '/admin/applications' : null;
   await safely('interviewer notice', () =>
     notifyUsers([i.interviewerId!], {
       type: 'interview_upcoming',
       title: `Interview: ${candidate} (${i.roundName})`,
       body: [when, MODE_LABEL[i.mode] ?? i.mode, i.location].filter(Boolean).join(' · '),
-      link: canOpen ? '/admin/applications' : null,
+      link,
       entityType: 'hiring_interview',
       entityId: i.id,
       dedupeKey: `hiring-interview:${i.id}:${i.interviewerId}:${i.scheduledAt.getTime()}`,
