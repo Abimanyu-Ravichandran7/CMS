@@ -102,7 +102,7 @@ export const userListQuerySchema = z.object({
   q: z.string().trim().max(100).optional(),
   role: z.enum(ROLES).optional(),
   active: z.enum(['true', 'false']).optional(),
-  accountType: z.enum(ACCOUNT_TYPES).optional(),
+  accountType: z.enum([...ACCOUNT_TYPES, 'all']).optional(),
 });
 
 /* ------------------------------------------------------------------ *

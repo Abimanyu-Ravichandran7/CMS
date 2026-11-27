@@ -129,6 +129,11 @@ describe('navigation follows who signed in', () => {
     expect(labels(viewer('team', ['*']))).toContain('Bill generator');
   });
 
+  it('shows the Super Admin console only to an owner, not to an Admin holding every permission', () => {
+    expect(visibleItems({ accountType: 'team', can: () => true, isOwner: true }).map((i) => i.label)).toContain('Super Admin console');
+    expect(visibleItems({ accountType: 'team', can: () => true, isOwner: false }).map((i) => i.label)).not.toContain('Super Admin console');
+  });
+
   it('lands each kind of account on its home', () => {
     expect(firstAllowedPath(viewer('team', ['payments:read']))).toBe('/payments');
     expect(firstAllowedPath(viewer('team', ['reports:read']))).toBe('/');

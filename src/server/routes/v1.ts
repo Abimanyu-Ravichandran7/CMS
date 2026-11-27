@@ -51,6 +51,7 @@ import { attendanceRouter, scheduleRouter } from '../modules/schedule/schedule.r
 import { certificatesRouter, examsRouter, materialsRouter, verifyRouter } from '../modules/teaching.routes';
 import { candidateAssessmentRouter, candidatePortalRouter, recruitmentRouter } from '../modules/recruitment/recruitment.routes';
 import { accessRouter } from '../modules/access/access.routes';
+import { consoleRouter } from '../modules/console/console.routes';
 import { billsRouter } from '../modules/bills/bills.routes';
 import { cmsRouter } from '../modules/website/cms.routes';
 import { publicRouter } from '../modules/website/public.routes';
@@ -86,6 +87,8 @@ v1Router.use('/users', photoRouter);
 v1Router.use('/users', usersRouter);
 // Roles, modules and each person's access (the Super Admin's control).
 v1Router.use('/access', accessRouter);
+// The Super Admin console's overview, login history and activity (owners only).
+v1Router.use('/console', consoleRouter);
 v1Router.use('/portal-access', portalAccessRouter);
 v1Router.use('/settings', settingsRouter);
 v1Router.use('/audit', auditRouter);

@@ -12,6 +12,7 @@ import type { RequestContext } from '../../utils/context';
 import { studentPortalBlocked } from '../users/serialize';
 import { hashPassword, verifyAgainstDummy, verifyPassword } from './password';
 import { issueRefreshToken, revokeAllForUser, rotateRefreshToken, signAccessToken } from './tokens';
+import { recordLoginEvent } from '../../services/loginHistory';
 
 /** Failed attempts before a temporary lockout, and how long it lasts. */
 export const MAX_FAILED_LOGINS = 5;
@@ -31,7 +32,33 @@ interface ClientMeta {
   userAgent?: string;
 }
 
+/** Why a sign-in failed, for the Super Admin's login history. */
+const FAILURE_REASON: Record<string, string> = {
+  ACCOUNT_LOCKED: 'locked',
+  ACCOUNT_DISABLED: 'deactivated',
+  NOT_SUPER_ADMIN: 'not_super_admin',
+};
+
+/**
+ * Sign in, and record the attempt (success or failure, with the reason) in
+ * the login history. The person signing in learns nothing more than before.
+ */
 export async function login(input: LoginInput, meta: ClientMeta): Promise<IssuedSession> {
+  const portal = input.portal ?? 'crm';
+  try {
+    const session = await attemptLogin(input, meta);
+    await recordLoginEvent({ userId: session.user.id, email: input.email, outcome: 'success', portal, ip: meta.ip, userAgent: meta.userAgent });
+    return session;
+  } catch (error) {
+    const known = await db.select({ id: users.id }).from(users).where(eq(users.email, input.email.trim().toLowerCase())).get();
+    const code = error instanceof ApiError ? error.code : 'ERROR';
+    const reason = code === 'INVALID_CREDENTIALS' ? (known ? 'wrong_password' : 'unknown_account') : (FAILURE_REASON[code] ?? 'error');
+    await recordLoginEvent({ userId: known?.id ?? null, email: input.email, outcome: 'failure', reason, portal, ip: meta.ip, userAgent: meta.userAgent });
+    throw error;
+  }
+}
+
+async function attemptLogin(input: LoginInput, meta: ClientMeta): Promise<IssuedSession> {
   const cleanEmail = input.email.trim().toLowerCase();
   const user = await db.select().from(users).where(eq(users.email, cleanEmail)).get();
 

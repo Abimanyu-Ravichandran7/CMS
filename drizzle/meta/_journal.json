@@ -85,6 +85,13 @@
       "when": 1795753832747,
       "tag": "0011_roles",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1795761121007,
+      "tag": "0012_login_history",
+      "breakpoints": true
     }
   ]
 }

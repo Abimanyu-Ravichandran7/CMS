@@ -29,64 +29,15 @@ import { Input, Select, Textarea } from '@/components/ui/Input';
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '@/components/ui/Menu';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { StatusBadge } from '@/components/ui/StatusBadge';
-import { Checkbox } from '@/components/ui/Toggle';
 import { roleLabel } from '@/app/navigation';
 import { useListParams } from '@/hooks/useListParams';
 import { api, toQuery, upload } from '@/lib/api';
 import { handleFormError, toastError, useZodForm } from '@/lib/forms';
 import { humanize, relative } from '@/utils/format';
-import { generateTemporaryPassword, PERMISSION_GROUPS } from './permissionGroups';
+import { PermissionMatrix } from './PermissionMatrix';
+import { generateTemporaryPassword } from './permissionGroups';
 
 const usersKey = ['users'] as const;
-
-function PermissionMatrix({ value, onChange, disabled }: { value: string[]; onChange: (next: Permission[]) => void; disabled?: boolean }) {
-  const set = new Set(value);
-  const toggle = (permission: Permission) => {
-    const next = new Set(set);
-    if (next.has(permission)) next.delete(permission);
-    else next.add(permission);
-    onChange([...next] as Permission[]);
-  };
-  const toggleGroup = (permissions: Permission[], on: boolean) => {
-    const next = new Set(set);
-    permissions.forEach((p) => (on ? next.add(p) : next.delete(p)));
-    onChange([...next] as Permission[]);
-  };
-
-  return (
-    <div className="grid gap-3 sm:grid-cols-2">
-      {PERMISSION_GROUPS.map((group) => {
-        const values = group.permissions.map((p) => p.value);
-        const count = values.filter((p) => set.has(p)).length;
-        return (
-          <div key={group.key} className="rounded-control border bg-surface-sunken p-3">
-            <div className="mb-2 flex items-center justify-between">
-              <span className="text-sm font-medium text-fg">{group.label}</span>
-              <Checkbox
-                aria-label={`All ${group.label} permissions`}
-                disabled={disabled}
-                checked={count === values.length ? true : count > 0 ? 'indeterminate' : false}
-                onCheckedChange={() => toggleGroup(values, count !== values.length)}
-              />
-            </div>
-            <div className="space-y-1.5">
-              {group.permissions.map((permission) => (
-                <Checkbox
-                  key={permission.value}
-                  id={`perm-${permission.value}`}
-                  disabled={disabled}
-                  checked={set.has(permission.value)}
-                  onCheckedChange={() => toggle(permission.value)}
-                  label={<span className="text-fg-muted">{permission.label}</span>}
-                />
-              ))}
-            </div>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
 
 export function TemporaryPasswordNotice({ password, name }: { password: string; name: string }) {
   return (
@@ -156,6 +107,10 @@ function UserDrawer({ user, open, onOpenChange }: { user: UserSummary | null; op
   const queryClient = useQueryClient();
   const isEdit = !!user;
   const [issued, setIssued] = useState<{ password: string; name: string } | null>(null);
+  // Permissions this person already has through their roles (Super Admin
+  // console): shown ticked and locked here, since they come from the role.
+  const roles = useQuery({ queryKey: ['access', 'roles'], queryFn: () => api.get<{ id: string; permissions: string[] }[]>('/access/roles'), enabled: open && isEdit && (user?.roleIds.length ?? 0) > 0 });
+  const rolePermissions = useMemo(() => [...new Set((roles.data ?? []).filter((r) => user?.roleIds.includes(r.id)).flatMap((r) => r.permissions))], [roles.data, user]);
 
   // Computed once per opening: a fresh random password must not regenerate
   // on every render (that would reset the form while the owner types).
@@ -344,7 +299,7 @@ function UserDrawer({ user, open, onOpenChange }: { user: UserSummary | null; op
                 <Controller
                   control={form.control}
                   name="permissions"
-                  render={({ field }) => <PermissionMatrix value={field.value ?? []} onChange={field.onChange} />}
+                  render={({ field }) => <PermissionMatrix value={field.value ?? []} onChange={field.onChange} locked={rolePermissions} />}
                 />
               )}
             </FormSection>

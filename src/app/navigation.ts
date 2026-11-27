@@ -68,6 +68,8 @@ export interface NavItem {
    * page on the same site and session. Opened with a full page load.
    */
   external?: boolean;
+  /** Only the Super Admin (owner) sees it (the server enforces the same). */
+  ownerOnly?: boolean;
 }
 
 export interface NavSection {
@@ -154,6 +156,7 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     label: 'Administration',
     items: [
+      { label: 'Super Admin console', to: '/console', icon: ShieldCheck, audience: TEAM, ownerOnly: true, keywords: ['roles', 'modules', 'login history', 'activity', 'super admin'] },
       { label: 'Staff & permissions', to: '/staff', icon: ShieldCheck, permission: 'users:read', audience: TEAM, keywords: ['users', 'roles', 'access', 'faculty'] },
       { label: 'Audit history', to: '/audit', icon: History, permission: 'audit:read', audience: TEAM, keywords: ['log', 'changes', 'who'] },
       { label: 'Institute settings', to: '/settings', icon: Settings, permission: 'settings:read', audience: TEAM, keywords: ['configuration', 'lead sources', 'categories'] },
@@ -206,6 +209,7 @@ export interface Viewer {
   /** Office job role; orders the menu and picks the landing page. */
   jobRole?: JobRole | null;
   can: Can;
+  isOwner?: boolean;
 }
 
 /** The section each office job role works in most, moved to the top. */
@@ -233,6 +237,7 @@ export function roleLabel(user: { role: string; accountType: AccountType; jobRol
 const DEFAULT_AUDIENCE: readonly AccountType[] = ['team', 'faculty'];
 
 function allowed(item: NavItem, viewer: Viewer): boolean {
+  if (item.ownerOnly && !viewer.isOwner) return false;
   return (item.audience ?? DEFAULT_AUDIENCE).includes(viewer.accountType) && (!item.permission || viewer.can(item.permission));
 }
 

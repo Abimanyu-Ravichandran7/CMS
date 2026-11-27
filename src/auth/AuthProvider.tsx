@@ -41,7 +41,7 @@ interface AuthContextValue {
   /** team | faculty | student: decides which application the person sees. */
   accountType: AccountType;
   /** Account type + permission check, for navigation and guards. */
-  viewer: { accountType: AccountType; jobRole: JobRole | null; can: (permission: Permission) => boolean };
+  viewer: { accountType: AccountType; jobRole: JobRole | null; can: (permission: Permission) => boolean; isOwner: boolean };
   signIn: (input: LoginInput) => Promise<SessionResponse>;
   signOut: () => Promise<void>;
   /** Replace the cached session (after a password change, settings edit). */
@@ -157,7 +157,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       canAll: (...required) => hasAllPermissions(permissions, required),
       isOwner: data?.user.role === 'owner',
       accountType,
-      viewer: { accountType, jobRole: data?.user.jobRole ?? null, can },
+      viewer: { accountType, jobRole: data?.user.jobRole ?? null, can, isOwner: data?.user.role === 'owner' },
       signIn,
       signOut,
       updateSession,

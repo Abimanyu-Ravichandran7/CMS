@@ -15,7 +15,7 @@ import { createBrowserRouter, Outlet, type RouteObject } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import { AppShell } from '@/app/AppShell';
 import { AuthProvider } from '@/auth/AuthProvider';
-import { HomeGate, RequireAccount, RequireAuth, RequirePermission } from '@/auth/guards';
+import { HomeGate, RequireAccount, RequireAuth, RequireOwner, RequirePermission } from '@/auth/guards';
 import { LoginPage } from '@/auth/LoginPage';
 import { ActivatePage, ForgotPasswordPage, ResetPasswordPage, VerifyCertificatePage, VerifyReceiptPage } from '@/auth/SelfServicePages';
 import { SystemStatusPage } from '@/features/system/SystemStatusPage';
@@ -38,6 +38,7 @@ const InstalmentsPage = lazyPage(() => import('@/features/payments/InstalmentsPa
 const CandidateOverviewPage = lazyPage(() => import('@/features/candidate/CandidatePages'), 'CandidateOverviewPage');
 const CandidateAssessmentsPage = lazyPage(() => import('@/features/candidate/CandidatePages'), 'CandidateAssessmentsPage');
 const CandidateTestPage = lazyPage(() => import('@/features/candidate/CandidatePages'), 'CandidateTestPage');
+const ConsolePage = lazyPage(() => import('@/features/console/ConsolePage'), 'ConsolePage');
 const BillGeneratorPage = lazyPage(() => import('@/features/bills/BillGeneratorPage'), 'BillGeneratorPage');
 const LegacyReceiptsPage = lazyPage(() => import('@/features/payments/LegacyReceiptsPage'), 'LegacyReceiptsPage');
 const LoansPage = lazyPage(() => import('@/features/loans/LoansPage'), 'LoansPage');
@@ -144,6 +145,14 @@ export const routes: RouteObject[] = [
           { path: 'expenses', element: gated('expenses:read', ExpensesPage) },
           { path: 'legacy-receipts', element: gated('payments:read', LegacyReceiptsPage) },
           { path: 'bills', element: gated('bills:generate', BillGeneratorPage) },
+          {
+            path: 'console',
+            element: (
+              <RequireOwner>
+                <ConsolePage />
+              </RequireOwner>
+            ),
+          },
           { path: 'batches', element: gated('batches:read', BatchesPage) },
           { path: 'batches/:id', element: gated('batches:read', BatchDetailPage) },
           { path: 'schedule', element: gated('schedule:read', SchedulePage) },

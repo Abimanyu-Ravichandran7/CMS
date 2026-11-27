@@ -69,6 +69,15 @@ function LeaveApp({ to }: { to: string }) {
   return <LoadingBlock label="Opening…" className="min-h-dvh" />;
 }
 
+/** The Super Admin console: owners only (the server refuses everyone else too). */
+export function RequireOwner({ children }: { children: ReactNode }) {
+  const auth = useAuth();
+  if (!auth.isOwner) {
+    return <EmptyState icon={ShieldOff} title="This page is for the Super Admin" description="Ask the institute owner if you need something changed here." />;
+  }
+  return <>{children}</>;
+}
+
 /** Pages for one kind of account (the student portal, the back office). */
 export function RequireAccount({ types, children }: { types: AccountType[]; children: ReactNode }) {
   const auth = useAuth();

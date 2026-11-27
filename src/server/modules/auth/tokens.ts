@@ -157,13 +157,15 @@ export async function rotateRefreshToken(presented: string, meta: IssueOptions =
 }
 
 /** Revoke the family a presented token belongs to (logout). */
-export async function revokeRefreshFamily(presented: string): Promise<void> {
+/** Ends a session's refresh family; returns whose it was (for the login history). */
+export async function revokeRefreshFamily(presented: string): Promise<string | null> {
   const row = await db.select().from(refreshTokens).where(eq(refreshTokens.tokenHash, hashToken(presented))).get();
-  if (!row) return;
+  if (!row) return null;
   await db.update(refreshTokens)
     .set({ revokedAt: new Date() })
     .where(and(eq(refreshTokens.familyId, row.familyId), isNull(refreshTokens.revokedAt)))
     .run();
+  return row.userId;
 }
 
 /** Revoke every refresh token a user holds (password change, deactivation). */

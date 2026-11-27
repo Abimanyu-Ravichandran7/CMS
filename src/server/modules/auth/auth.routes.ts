@@ -26,6 +26,7 @@ import { toInstituteInfo, toSessionUser } from '../users/serialize';
 import { requestPasswordReset, requestStudentActivation, setPasswordWithToken } from '../accounts/accounts.service';
 import { changePassword, login, refreshSession, withAccessToken, type IssuedSession } from './auth.service';
 import { clearSessionCookies, ensureCsrfToken, REFRESH_COOKIE, revokeRefreshFamily, setSessionCookies } from './tokens';
+import { recordLoginEvent } from '../../services/loginHistory';
 
 export const authRouter = Router();
 
@@ -96,7 +97,10 @@ authRouter.post('/refresh', async (req, res) => {
 
 authRouter.post('/logout', async (req, res) => {
   const presented = req.cookies?.[REFRESH_COOKIE];
-  if (typeof presented === 'string' && presented) await revokeRefreshFamily(presented);
+  if (typeof presented === 'string' && presented) {
+    const userId = await revokeRefreshFamily(presented);
+    if (userId) await recordLoginEvent({ userId, outcome: 'logout', ip: req.ip, userAgent: req.get('user-agent') ?? undefined });
+  }
   clearSessionCookies(res);
   ok(res, { signedOut: true });
 });

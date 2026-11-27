@@ -107,7 +107,7 @@ export function LoginPage({ portal = 'crm' }: { portal?: Portal }) {
   const navigate = useNavigate();
   const location = useLocation();
   const [params, setParams] = useSearchParams();
-  const next = safeNext(params.get('next'));
+  const next = safeNext(params.get('next') ?? (portal === 'super-admin' ? '/console' : null));
   const justReset = params.get('reset') === '1';
   const fromUrl = params.get('as') as Audience | null;
   const audience: Audience = fromUrl && AUDIENCE_KEYS.includes(fromUrl) ? fromUrl : (rememberedAudience() ?? 'office');

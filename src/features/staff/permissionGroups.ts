@@ -19,6 +19,8 @@ const GROUP_LABELS: Record<string, string> = {
   website: 'Website content',
   jobPostings: 'Job vacancies',
   applications: 'Job applications',
+  interviews: 'Interviews',
+  roles: 'Roles',
   users: 'Staff accounts',
   settings: 'Settings',
   audit: 'Audit history',
@@ -41,6 +43,8 @@ const ACTION_LABELS: Record<string, string> = {
   import: 'Bulk import',
   publish: 'Publish & remove',
   generate: 'Generate bills (owner grants only)',
+  feedback: 'Give feedback on own interviews',
+  manage: 'Create and edit roles (owner grants only)',
 };
 
 export interface PermissionGroup {

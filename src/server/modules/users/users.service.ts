@@ -69,7 +69,9 @@ export async function listUsers(query: z.output<typeof userListQuerySchema>): Pr
   if (query.role) conditions.push(eq(users.role, query.role));
   if (query.active) conditions.push(eq(users.isActive, query.active === 'true'));
   // Student logins are managed from the student's profile, not the staff list.
-  conditions.push(query.accountType ? eq(users.accountType, query.accountType) : sql`${users.accountType} not in ('student', 'candidate')`);
+  if (query.accountType !== 'all') {
+    conditions.push(query.accountType ? eq(users.accountType, query.accountType) : sql`${users.accountType} not in ('student', 'candidate')`);
+  }
 
   return (await Promise.all((await db
     .select()
