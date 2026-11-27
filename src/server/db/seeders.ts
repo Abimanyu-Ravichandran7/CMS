@@ -12,6 +12,10 @@ import {
   DEFAULT_NON_TECHNICAL_JOB_CATEGORIES,
   DEFAULT_TECHNICAL_JOB_CATEGORIES,
   ALL_PERMISSIONS,
+  JOB_ROLES,
+  JOB_ROLE_LABELS,
+  JOB_ROLE_PERMISSIONS,
+  OWNER_GRANTED_PERMISSIONS,
 } from '@ims/shared';
 import { count, eq } from 'drizzle-orm';
 import { env } from '../config/env';
@@ -23,6 +27,7 @@ import {
   instituteSettings,
   jobCategories,
   leadSources,
+  roles,
   users,
 } from './schema';
 import type { Tx } from './types';
@@ -122,6 +127,36 @@ async function seedOwner(database: Db | Tx, passwordHash: string): Promise<SeedR
   return { name: 'owner_account', inserted: 1 };
 }
 
+/** What each system role is for (shown in the Super Admin console). */
+const ROLE_DESCRIPTIONS: Record<string, string> = {
+  administrator: 'Runs the whole back office; cannot change owners, manage roles or generate bills.',
+  crm_manager: 'The whole CRM: enquiries to placement, money, teaching and reports.',
+  crm_staff: "The CRM's everyday set: enquiries, students, admissions, fees.",
+  accountant: 'Fees, payments, refunds, loans, expenses and financial reports.',
+  counsellor: 'Enquiries through to admission.',
+  office_staff: 'Fees, payments, expenses and day-to-day operations.',
+  content_manager: 'The public website and its vacancies.',
+  hr: 'Vacancies, job applications, assessments and interviews.',
+  interviewer: 'The interview rounds assigned to them, and their feedback.',
+};
+
+/**
+ * One system role per job role, with the job role's preset permissions.
+ * Only missing roles are inserted: once seeded, the Super Admin may edit a
+ * system role's permissions and a later seed never overwrites them.
+ */
+async function seedRoles(database: Db | Tx): Promise<SeedResult> {
+  const existing = new Set((await database.select({ key: roles.key }).from(roles).all()).map((r) => r.key));
+  let inserted = 0;
+  for (const key of JOB_ROLES) {
+    if (existing.has(key)) continue;
+    const permissions = JOB_ROLE_PERMISSIONS[key].filter((p) => !OWNER_GRANTED_PERMISSIONS.includes(p));
+    await database.insert(roles).values({ key, name: JOB_ROLE_LABELS[key], description: ROLE_DESCRIPTIONS[key] ?? null, permissions: [...permissions], isSystem: true }).run();
+    inserted += 1;
+  }
+  return { name: 'roles', inserted };
+}
+
 /** Run all seeders inside one transaction, so a failure leaves nothing half-seeded. */
 export async function seedDatabase(database: Db): Promise<SeedResult[]> {
   // Hash before opening the transaction: it holds the database's write lock,
@@ -134,5 +169,6 @@ export async function seedDatabase(database: Db): Promise<SeedResult[]> {
     await seedNames(tx, 'lead_sources', leadSources, DEFAULT_LEAD_SOURCES),
     await seedNames(tx, 'expense_categories', expenseCategories, DEFAULT_EXPENSE_CATEGORIES),
     await seedJobCategories(tx),
+    await seedRoles(tx),
   ]);
 }

@@ -54,6 +54,18 @@ export const users = table(
     permissions: json<string[]>('permissions')
       .notNull()
       .$defaultFn(() => []),
+    /**
+     * Access is: the permissions of the person's roles (user_roles) plus
+     * `permissions` above (individual grants), minus `revokedPermissions`,
+     * limited to the modules not in `disabledModules`. Owners always hold
+     * everything. A SQL default so existing rows get an empty list.
+     */
+    revokedPermissions: json<string[]>('revoked_permissions')
+      .notNull()
+      .default(sql`'[]'`),
+    disabledModules: json<string[]>('disabled_modules')
+      .notNull()
+      .default(sql`'[]'`),
 
     isActive: bool('is_active').notNull().default(true),
     /** Set for seeded owners and owner-issued temporary passwords. */

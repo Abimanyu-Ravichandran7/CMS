@@ -138,6 +138,8 @@ export const PERMISSIONS = [
   'jobPostings:write',
   'applications:read',
   'applications:write',
+  // Interviewers: see the rounds assigned to them and record their feedback
+  'interviews:feedback',
 
   // Administration
   'users:read',
@@ -145,6 +147,8 @@ export const PERMISSIONS = [
   'settings:read',
   'settings:write',
   'audit:read',
+  // Create, edit and delete roles (owner-granted only, like the bill generator)
+  'roles:manage',
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
@@ -209,30 +213,61 @@ export const DEFAULT_FACULTY_PERMISSIONS: readonly Permission[] = [
  *     reports;
  *   - counsellor    -- enquiries to admission;
  *   - office staff  -- fees, payments, expenses and day-to-day operations;
- *   - content manager -- the public website and its vacancies;
- *   - HR            -- vacancies, job applications and staff leave.
+ *   - CRM manager   -- the whole CRM module;
+ *   - CRM staff     -- the CRM's everyday set;
+ *   - website manager (content_manager) -- the public website and its vacancies;
+ *   - interview admin (hr) -- vacancies, applications, assessments, interviews;
+ *   - interviewer   -- the interview rounds assigned to them, and their feedback.
  * The job role picks the starting permissions when the account is created,
  * and shapes that person's side navigation and landing page. Permissions stay
  * authoritative: the owner can still widen or narrow them per person, and the
  * server checks permissions, never the job role.
  */
-export const JOB_ROLES = ['administrator', 'accountant', 'counsellor', 'office_staff', 'content_manager', 'hr'] as const;
+export const JOB_ROLES = ['administrator', 'crm_manager', 'crm_staff', 'accountant', 'counsellor', 'office_staff', 'content_manager', 'hr', 'interviewer'] as const;
 export type JobRole = (typeof JOB_ROLES)[number];
 
 export const JOB_ROLE_LABELS: Record<JobRole, string> = {
-  administrator: 'Administrator',
+  administrator: 'Admin',
+  crm_manager: 'CRM Manager',
+  crm_staff: 'CRM Staff',
   accountant: 'Accountant',
   counsellor: 'Counsellor',
   office_staff: 'Office staff',
-  content_manager: 'Content manager',
-  hr: 'HR',
+  content_manager: 'Website Manager',
+  hr: 'Interview Admin (HR)',
+  interviewer: 'Interviewer',
 };
 
 export const JOB_ROLE_PERMISSIONS: Record<JobRole, readonly Permission[]> = {
   // Every permission in the catalogue (permissions added later are included
   // automatically) except the bill generator, which only the owner grants.
   // Still not an owner: see the comment on JOB_ROLES.
-  administrator: PERMISSIONS.filter((p) => p !== 'bills:generate'),
+  administrator: PERMISSIONS.filter((p) => p !== 'bills:generate' && p !== 'roles:manage'),
+  // The whole CRM module: enquiries to placement, money, teaching, reports.
+  crm_manager: [
+    'leads:read', 'leads:write', 'leads:assign', 'leads:export',
+    'students:read', 'students:write', 'courses:read', 'courses:write',
+    'admissions:read', 'admissions:write', 'admissions:cancel',
+    'payments:read', 'payments:write', 'payments:reverse', 'payments:refund',
+    'feePlans:read', 'feePlans:write', 'discounts:approve',
+    'loans:read', 'loans:write', 'loans:approve', 'loans:disburse',
+    'batches:read', 'batches:write', 'batches:assign',
+    'placements:read', 'placements:write', 'placements:offer',
+    'schedule:read', 'schedule:write', 'attendance:read', 'attendance:write',
+    'exams:read', 'exams:write', 'materials:read', 'materials:write',
+    'certificates:read', 'certificates:issue',
+    'leave:approve', 'tasks:assign', 'inventory:read', 'inventory:write', 'inventory:approve',
+    'portal:manage', 'expenses:read', 'expenses:write', 'expenses:approve',
+    'reports:read', 'reports:financial', 'reports:export', 'reports:email',
+    'documents:read', 'documents:write', 'documents:restricted', 'data:import',
+  ],
+  // The CRM's everyday staff set (what a new staff account always started with).
+  crm_staff: [
+    'leads:read', 'leads:write', 'students:read', 'students:write', 'courses:read',
+    'admissions:read', 'admissions:write', 'payments:read', 'payments:write', 'feePlans:read',
+    'loans:read', 'batches:read', 'placements:read', 'placements:write', 'expenses:read',
+    'reports:read', 'documents:read', 'documents:write',
+  ],
   accountant: [
     'students:read',
     'courses:read',
@@ -294,7 +329,8 @@ export const JOB_ROLE_PERMISSIONS: Record<JobRole, readonly Permission[]> = {
     'applications:read',
   ],
   content_manager: ['website:read', 'website:write', 'website:publish', 'jobPostings:read', 'jobPostings:write'],
-  hr: ['jobPostings:read', 'jobPostings:write', 'applications:read', 'applications:write', 'leave:approve', 'documents:read'],
+  hr: ['jobPostings:read', 'jobPostings:write', 'applications:read', 'applications:write', 'interviews:feedback', 'leave:approve', 'documents:read'],
+  interviewer: ['interviews:feedback'],
 };
 
 /** True when `granted` satisfies `required`, honouring the owner wildcard. */

@@ -3,10 +3,10 @@
  * so a password hash or token version can never reach the network.
  */
 
-import { ALL_PERMISSIONS, type InstituteInfo, type JobRole, type SessionUser, type UserSummary } from '@ims/shared';
+import { ALL_PERMISSIONS, PERMISSIONS, moduleOf, type InstituteInfo, type JobRole, type SessionUser, type UserSummary } from '@ims/shared';
 import { eq, sql } from 'drizzle-orm';
 import { db } from '../../db';
-import { students, trainers, type InstituteSettings, type PublicUser, type User } from '../../db/schema';
+import { roles, students, trainers, userRoles, type InstituteSettings, type PublicUser, type User } from '../../db/schema';
 import type { DbLike } from '../../db/types';
 
 /**
@@ -14,9 +14,39 @@ import type { DbLike } from '../../db/types';
  * and candidate logins hold nothing: the portal is reached by account type, never by
  * back-office permissions, so a mis-granted permission cannot open staff data.
  */
-export function effectivePermissions(user: Pick<User, 'role' | 'permissions' | 'accountType'>): string[] {
+type AccessFields = Pick<User, 'id' | 'role' | 'permissions' | 'accountType'> & Partial<Pick<User, 'revokedPermissions' | 'disabledModules'>>;
+
+/** The ids and permissions of a person's roles. */
+export async function rolesOf(userId: string, database: DbLike = db): Promise<{ id: string; permissions: string[] }[]> {
+  return await database
+    .select({ id: roles.id, permissions: roles.permissions })
+    .from(userRoles)
+    .innerJoin(roles, eq(roles.id, userRoles.roleId))
+    .where(eq(userRoles.userId, userId))
+    .all();
+}
+
+/**
+ * What a person may do, computed on the server for every request:
+ * (their roles' permissions + individual grants) - revoked permissions,
+ * keeping only permissions of modules that are switched on for them.
+ * Owners always hold everything; student and candidate logins hold no
+ * back-office permission at all (their portals go by account type).
+ */
+export function computePermissions(user: AccessFields, rolePermissions: readonly string[]): string[] {
   if (user.accountType === 'student' || user.accountType === 'candidate') return [];
-  return user.role === 'owner' ? [ALL_PERMISSIONS] : [...user.permissions];
+  if (user.role === 'owner') return [ALL_PERMISSIONS];
+  const granted = new Set<string>([...user.permissions, ...rolePermissions]);
+  for (const p of user.revokedPermissions ?? []) granted.delete(p);
+  const disabled = new Set<string>(user.disabledModules ?? []);
+  const known = new Set<string>(PERMISSIONS);
+  return [...granted].filter((p) => known.has(p) && !disabled.has(moduleOf(p))).sort();
+}
+
+export async function permissionsFor(user: AccessFields, database: DbLike = db): Promise<string[]> {
+  if (user.accountType === 'student' || user.accountType === 'candidate' || user.role === 'owner') return computePermissions(user, []);
+  const held = await rolesOf(user.id, database);
+  return computePermissions(user, held.flatMap((r) => r.permissions));
 }
 
 export interface AccountLinks {
@@ -94,7 +124,7 @@ export async function toSessionUser(user: User | PublicUser, given?: AccountLink
     studentId: links.studentId,
     trainerId: links.trainerId,
     hasPhoto: Boolean(user.photoKey),
-    permissions: effectivePermissions(user),
+    permissions: await permissionsFor(user),
     mustChangePassword: user.mustChangePassword,
     lastLoginAt: user.lastLoginAt?.toISOString() ?? null,
   };
@@ -110,7 +140,12 @@ export async function toUserSummary(user: User | PublicUser, given?: AccountLink
     role: user.role,
     accountType: user.accountType,
     jobRole: jobRoleOf(user),
-    permissions: effectivePermissions(user),
+    // Individual grants (what the staff form edits); owners show the wildcard.
+    permissions: user.role === 'owner' ? [ALL_PERMISSIONS] : [...user.permissions],
+    roleIds: (await rolesOf(user.id)).map((r) => r.id),
+    revokedPermissions: [...(user.revokedPermissions ?? [])],
+    disabledModules: [...(user.disabledModules ?? [])],
+    effectivePermissions: await permissionsFor(user),
     isActive: user.isActive,
     mustChangePassword: user.mustChangePassword,
     lastLoginAt: user.lastLoginAt?.toISOString() ?? null,

@@ -216,6 +216,9 @@ const SECTION_FIRST: Record<JobRole, string> = {
   office_staff: 'Finance',
   content_manager: 'Website & hiring',
   hr: 'Website & hiring',
+  crm_manager: 'Growth',
+  crm_staff: 'Growth',
+  interviewer: 'Website & hiring',
 };
 
 /** What to call the signed-in person's role (account menu, staff list). */

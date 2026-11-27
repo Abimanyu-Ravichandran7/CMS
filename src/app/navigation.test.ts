@@ -81,7 +81,7 @@ describe('navigation follows who signed in', () => {
     );
     expect(visibleSections(administrator)[0]!.label).toBe('Overview');
     expect(firstAllowedPath(administrator)).toBe('/');
-    expect(roleLabel({ role: 'staff', accountType: 'team', jobRole: 'administrator' })).toBe('Administrator');
+    expect(roleLabel({ role: 'staff', accountType: 'team', jobRole: 'administrator' })).toBe('Admin');
 
     const accountant = viewer('team', JOB_ROLE_PERMISSIONS.accountant, 'accountant');
     expect(visibleSections(accountant).map((s) => s.label).slice(0, 2)).toEqual(['Overview', 'Finance']);
@@ -100,13 +100,13 @@ describe('navigation follows who signed in', () => {
     expect(labels(content)).not.toContain('Job applications');
     expect(firstAllowedPath(content)).toBe('/admin');
     expect(isExternalPath('/admin')).toBe(true);
-    expect(roleLabel({ role: 'staff', accountType: 'team', jobRole: 'content_manager' })).toBe('Content manager');
+    expect(roleLabel({ role: 'staff', accountType: 'team', jobRole: 'content_manager' })).toBe('Website Manager');
 
     const hr = viewer('team', JOB_ROLE_PERMISSIONS.hr, 'hr');
     expect(labels(hr)).toEqual(expect.arrayContaining(['Job vacancies', 'Job applications', 'Document center']));
     expect(labels(hr)).not.toContain('Website content');
     expect(firstAllowedPath(hr)).toBe('/admin/careers');
-    expect(roleLabel({ role: 'staff', accountType: 'team', jobRole: 'hr' })).toBe('HR');
+    expect(roleLabel({ role: 'staff', accountType: 'team', jobRole: 'hr' })).toBe('Interview Admin (HR)');
 
     // Pages of the application itself are never treated as leaving it.
     expect(isExternalPath('/leads')).toBe(false);

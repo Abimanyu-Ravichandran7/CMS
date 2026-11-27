@@ -13,7 +13,7 @@ import type { RequestHandler } from 'express';
 import { db } from '../db';
 import { users } from '../db/schema';
 import { ACCESS_COOKIE, verifyAccessToken } from '../modules/auth/tokens';
-import { accountLinks, effectivePermissions, studentPortalBlocked, toPublicUser } from '../modules/users/serialize';
+import { accountLinks, permissionsFor, studentPortalBlocked, toPublicUser } from '../modules/users/serialize';
 import { ApiError } from '../utils/ApiError';
 
 /** Routes a user with a temporary password may still reach. */
@@ -49,7 +49,9 @@ export const authenticate: RequestHandler = async (req, _res, next) => {
   }
 
   const links = await accountLinks(user);
-  req.auth = { user: toPublicUser(user), permissions: effectivePermissions(user), accountType: user.accountType, ...links };
+  // Re-read from the database on every request: a role change, revocation or
+  // switched-off module takes effect on the person's very next request.
+  req.auth = { user: toPublicUser(user), permissions: await permissionsFor(user), accountType: user.accountType, ...links };
   next();
 };
 

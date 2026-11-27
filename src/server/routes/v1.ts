@@ -50,6 +50,7 @@ import { portalRouter } from '../modules/portal/portal.routes';
 import { attendanceRouter, scheduleRouter } from '../modules/schedule/schedule.routes';
 import { certificatesRouter, examsRouter, materialsRouter, verifyRouter } from '../modules/teaching.routes';
 import { candidateAssessmentRouter, candidatePortalRouter, recruitmentRouter } from '../modules/recruitment/recruitment.routes';
+import { accessRouter } from '../modules/access/access.routes';
 import { billsRouter } from '../modules/bills/bills.routes';
 import { cmsRouter } from '../modules/website/cms.routes';
 import { publicRouter } from '../modules/website/public.routes';
@@ -83,6 +84,8 @@ v1Router.use('/candidate', candidatePortalRouter);
 v1Router.use(backOffice);
 v1Router.use('/users', photoRouter);
 v1Router.use('/users', usersRouter);
+// Roles, modules and each person's access (the Super Admin's control).
+v1Router.use('/access', accessRouter);
 v1Router.use('/portal-access', portalAccessRouter);
 v1Router.use('/settings', settingsRouter);
 v1Router.use('/audit', auditRouter);

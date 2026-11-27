@@ -87,6 +87,14 @@ export interface UserSummary {
   specialisation: string | null;
   bio: string | null;
   hasPhoto: boolean;
+  /** Roles held (ids; see the roles list). */
+  roleIds: string[];
+  /** Permissions taken away even if a role grants them. */
+  revokedPermissions: string[];
+  /** Modules switched off for this person. */
+  disabledModules: string[];
+  /** What the person can actually do (roles + grants - revoked, enabled modules only). */
+  effectivePermissions: string[];
   /** Set for faculty logins. */
   trainerId: string | null;
   /** Set for student logins. */

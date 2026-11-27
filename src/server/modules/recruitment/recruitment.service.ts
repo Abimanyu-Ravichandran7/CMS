@@ -34,6 +34,7 @@ import { getSettings } from '../../services/settings';
 import { ApiError } from '../../utils/ApiError';
 import type { RequestContext } from '../../utils/context';
 import { notifyUsers, safely } from '../notifications/notifications.service';
+import { permissionsFor } from '../users/serialize';
 import { candidateLoginUrl } from './candidateAccount';
 
 async function applicationRow(id: string): Promise<JobApplication> {
@@ -101,10 +102,10 @@ async function notifyInterviewer(i: HiringInterview, candidate: string): Promise
   if (!i.interviewerId) return;
   const settings = getSettings();
   const when = new Intl.DateTimeFormat(settings.locale, { timeZone: settings.timezone, dateStyle: 'medium', timeStyle: 'short' }).format(i.scheduledAt);
-  const interviewer = await db.select({ role: users.role, permissions: users.permissions }).from(users).where(eq(users.id, i.interviewerId)).get();
+  const interviewer = await db.select().from(users).where(eq(users.id, i.interviewerId)).get();
   // Only someone who can open job applications gets a link there; everyone
   // else has what they need in the notice itself.
-  const canOpen = interviewer && (interviewer.role === 'owner' || hasPermission(interviewer.permissions, 'applications:read'));
+  const canOpen = interviewer && hasPermission(await permissionsFor(interviewer), 'applications:read');
   await safely('interviewer notice', () =>
     notifyUsers([i.interviewerId!], {
       type: 'interview_upcoming',

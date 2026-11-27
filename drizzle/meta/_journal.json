@@ -78,6 +78,13 @@
       "when": 1795712250750,
       "tag": "0010_application_selected",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1795753832747,
+      "tag": "0011_roles",
+      "breakpoints": true
     }
   ]
 }

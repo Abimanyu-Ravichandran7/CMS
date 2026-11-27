@@ -19,7 +19,7 @@ import type { z } from 'zod';
 import type { notificationListQuerySchema } from '@ims/shared';
 import { logger } from '../../config/logger';
 import { db } from '../../db';
-import { notifications, users } from '../../db/schema';
+import { notifications, roles, userRoles, users } from '../../db/schema';
 import type { DbLike } from '../../db/types';
 import { instituteToday } from '../../services/clock';
 import { getSettings } from '../../services/settings';
@@ -27,6 +27,7 @@ import { instalmentPaidSql } from '../../services/ledger';
 import { ApiError } from '../../utils/ApiError';
 import { pageWindow, paginated } from '../../utils/pagination';
 import { formatMoney } from '@ims/shared';
+import { computePermissions } from '../users/serialize';
 
 export interface NotifyInput {
   type: NotificationType;
@@ -41,13 +42,13 @@ export interface NotifyInput {
 
 /** Active users holding a permission (the owner wildcard included). */
 export async function usersWithPermission(permission: Permission, database: DbLike = db): Promise<string[]> {
-  return (await database
-    .select({ id: users.id, permissions: users.permissions })
-    .from(users)
-    .where(eq(users.isActive, true))
-    .all())
-    .filter((u) => hasPermission(u.permissions, permission))
-    .map((u) => u.id);
+  const active = await database.select().from(users).where(eq(users.isActive, true)).all();
+  // Every role link in one query; roles, revocations and modules then count
+  // exactly as they do for a request.
+  const links = await database.select({ userId: userRoles.userId, permissions: roles.permissions }).from(userRoles).innerJoin(roles, eq(roles.id, userRoles.roleId)).all();
+  const byUser = new Map<string, string[]>();
+  for (const l of links) byUser.set(l.userId, [...(byUser.get(l.userId) ?? []), ...l.permissions]);
+  return active.filter((u) => hasPermission(computePermissions(u, byUser.get(u.id) ?? []), permission)).map((u) => u.id);
 }
 
 export async function ownerIds(database: DbLike = db): Promise<string[]> {
