@@ -68,3 +68,57 @@ export const MODULE_PERMISSIONS: Record<Module, Permission[]> = Object.fromEntri
  * do not hold.
  */
 export const OWNER_GRANTED_PERMISSIONS: readonly Permission[] = ['bills:generate', 'roles:manage'];
+
+/** Plain-language names for permissions, shown on screens and in request notes. */
+export const PERMISSION_GROUP_LABELS: Record<string, string> = {
+  leads: 'Enquiries & leads',
+  students: 'Students',
+  courses: 'Courses',
+  admissions: 'Admissions',
+  payments: 'Payments',
+  feePlans: 'Instalment plans',
+  discounts: 'Discounts',
+  loans: 'Loans & financing',
+  batches: 'Batches',
+  placements: 'Placement',
+  expenses: 'Expenses',
+  reports: 'Reports',
+  documents: 'Documents',
+  data: 'Data import',
+  bills: 'Bill generator',
+  website: 'Website content',
+  jobPostings: 'Job vacancies',
+  applications: 'Job applications',
+  interviews: 'Interviews',
+  roles: 'Roles',
+  users: 'Staff accounts',
+  settings: 'Settings',
+  audit: 'Audit history',
+};
+
+export const PERMISSION_ACTION_LABELS: Record<string, string> = {
+  read: 'View',
+  write: 'Create & edit',
+  assign: 'Assign',
+  export: 'Export',
+  cancel: 'Cancel',
+  reverse: 'Reverse receipts',
+  refund: 'Issue refunds',
+  approve: 'Approve',
+  disburse: 'Record disbursements',
+  offer: 'Record offers',
+  financial: 'Financial figures',
+  email: 'Email reports',
+  restricted: 'Restricted files',
+  import: 'Bulk import',
+  publish: 'Publish & remove',
+  generate: 'Generate bills (owner grants only)',
+  feedback: 'Give feedback on own interviews',
+  manage: 'Create and edit roles (owner grants only)',
+};
+
+/** "Enquiries & leads: View" for leads:read. */
+export function permissionLabel(permission: string): string {
+  const [resource = '', action = ''] = permission.split(':');
+  return `${PERMISSION_GROUP_LABELS[resource] ?? resource}: ${PERMISSION_ACTION_LABELS[action] ?? action}`;
+}

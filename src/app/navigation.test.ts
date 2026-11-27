@@ -19,13 +19,13 @@ describe('navigation follows who signed in', () => {
   it('shows staff only what they may open, dropping empty groups', () => {
     const sections = visibleSections(viewer('team', ['leads:read', 'payments:read']));
     const items = sections.flatMap((s) => s.items.map((i) => i.label));
-    expect(items).toEqual(['Enquiries & leads', 'Fees & payments', 'Earlier receipts', 'Website messages', 'Notifications', 'Tasks', 'Leave', 'Inventory & assets']);
+    expect(items).toEqual(['Enquiries & leads', 'Fees & payments', 'Earlier receipts', 'Website messages', 'Notifications', 'Tasks', 'Leave', 'Inventory & assets', 'Help & requests']);
     expect(sections.map((s) => s.label)).not.toContain('Administration');
   });
 
   it('gives faculty a teaching workspace without office pages', () => {
     const items = labels(viewer('faculty', DEFAULT_FACULTY_PERMISSIONS));
-    expect(items).toEqual(['My teaching', 'Batches & trainers', 'Class schedule', 'Attendance', 'Exams', 'Study material', 'Notifications', 'Tasks', 'Leave', 'Inventory & assets']);
+    expect(items).toEqual(['My teaching', 'Batches & trainers', 'Class schedule', 'Attendance', 'Exams', 'Study material', 'Notifications', 'Tasks', 'Leave', 'Inventory & assets', 'Help & requests']);
     // Even a wrongly granted office permission does not surface office pages.
     expect(labels(viewer('faculty', ['payments:read', 'reports:read']))).not.toContain('Fees & payments');
     expect(visibleQuickActions(viewer('faculty', DEFAULT_FACULTY_PERMISSIONS)).map((a) => a.label)).toEqual(['Schedule a class', 'Take attendance', 'Create an exam', 'Share material']);
@@ -33,7 +33,7 @@ describe('navigation follows who signed in', () => {
 
   it('gives students only their portal', () => {
     const items = labels(viewer('student', []));
-    expect(items).toEqual(['Overview', 'Classes', 'Attendance', 'Exams & results', 'Study material', 'Fees & receipts', 'Certificates', 'Placement', 'Notifications', 'My profile']);
+    expect(items).toEqual(['Overview', 'Classes', 'Attendance', 'Exams & results', 'Study material', 'Fees & receipts', 'Certificates', 'Placement', 'Notifications', 'Help & support', 'My profile']);
     expect(visibleQuickActions(viewer('student', ['*']))).toEqual([]);
   });
 
@@ -114,7 +114,7 @@ describe('navigation follows who signed in', () => {
 
   it('gives a job candidate only the candidate portal', () => {
     const candidate = viewer('candidate', []);
-    expect(labels(candidate)).toEqual(['Overview', 'Assessments', 'My profile']);
+    expect(labels(candidate)).toEqual(['Overview', 'Assessments', 'Help & support', 'My profile']);
     expect(firstAllowedPath(candidate)).toBe('/candidate');
     expect(visibleQuickActions(candidate)).toEqual([]);
     expect(roleLabel({ role: 'staff', accountType: 'candidate' })).toBe('Job candidate');
@@ -132,6 +132,11 @@ describe('navigation follows who signed in', () => {
   it('shows the Super Admin console only to an owner, not to an Admin holding every permission', () => {
     expect(visibleItems({ accountType: 'team', can: () => true, isOwner: true }).map((i) => i.label)).toContain('Super Admin console');
     expect(visibleItems({ accountType: 'team', can: () => true, isOwner: false }).map((i) => i.label)).not.toContain('Super Admin console');
+  });
+
+  it('gives everyone a line to the Super Admin, who has the inbox instead', () => {
+    expect(visibleItems({ accountType: 'team', can: () => false, isOwner: false }).map((i) => i.label)).toContain('Help & requests');
+    expect(visibleItems({ accountType: 'team', can: () => true, isOwner: true }).map((i) => i.label)).not.toContain('Help & requests');
   });
 
   it('lands each kind of account on its home', () => {

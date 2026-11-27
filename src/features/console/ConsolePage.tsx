@@ -7,6 +7,8 @@
  *   Roles          system roles (permissions editable) and custom roles
  *   Module access  people x modules
  *   Login history  every sign-in attempt and sign-out
+ *   Inbox          requests and messages from everyone: reply, approve,
+ *                  reject, resolve (?tab=inbox&request=<id> opens one)
  *
  * Every change goes through the server, which enforces the same rules (and
  * audits each change); this page only presents them. Owners only.
@@ -14,8 +16,9 @@
 
 import { ACCOUNT_TYPE_LABELS, MODULE_LABELS, MODULES, OWNER_GRANTED_PERMISSIONS, type Module, type Permission, type UserSummary } from '@ims/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Activity, KeyRound, Plus, ShieldCheck, UsersRound } from 'lucide-react';
+import { Activity, Inbox, KeyRound, Plus, ShieldCheck, UsersRound } from 'lucide-react';
 import { useDeferredValue, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import { roleLabel } from '@/app/navigation';
 import { Badge } from '@/components/ui/Badge';
@@ -33,6 +36,7 @@ import { Checkbox, Switch } from '@/components/ui/Toggle';
 import { api } from '@/lib/api';
 import { toastError } from '@/lib/forms';
 import { dateTime, relative } from '@/utils/format';
+import { InboxPanel } from '../requests/InboxPanel';
 import { PermissionMatrix } from '../staff/PermissionMatrix';
 
 interface RoleDto {
@@ -50,6 +54,7 @@ interface Overview {
   roles: number;
   last24h: { successfulSignIns: number; failedSignIns: number };
   recentActivity: { id: string; action: string; summary: string; actorName: string | null; occurredAt: string }[];
+  requests: { active: number; unread: number };
 }
 
 interface LoginEventDto {
@@ -88,11 +93,12 @@ function OverviewTab() {
   const total = (t: string) => (o.accounts[t]?.active ?? 0) + (o.accounts[t]?.inactive ?? 0);
   return (
     <div className="space-y-6">
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         <StatCard label="Office accounts" icon={UsersRound} value={String(total('team'))} hint={`${o.accounts.team?.inactive ?? 0} switched off`} />
         <StatCard label="Faculty and students" icon={UsersRound} value={String(total('faculty') + total('student'))} hint={`${total('faculty')} faculty, ${total('student')} students`} />
         <StatCard label="Job candidates" icon={UsersRound} value={String(total('candidate'))} />
         <StatCard label="Sign-ins, last 24 hours" icon={KeyRound} value={String(o.last24h.successfulSignIns)} hint={`${o.last24h.failedSignIns} failed attempts`} />
+        <StatCard label="Requests needing action" icon={Inbox} value={String(o.requests.active)} hint={`${o.requests.unread} unread`} />
       </div>
       <Card>
         <CardHeader><CardTitle className="flex items-center gap-2"><Activity aria-hidden className="size-5" /> Recent activity</CardTitle></CardHeader>
@@ -565,23 +571,32 @@ function LoginHistoryTab() {
   );
 }
 
+const TABS = ['overview', 'users', 'roles', 'modules', 'logins', 'inbox'] as const;
+
 export function ConsolePage() {
+  const [params, setParams] = useSearchParams();
+  const tab = (TABS as readonly string[]).includes(params.get('tab') ?? '') ? params.get('tab')! : 'overview';
+  const request = params.get('request');
   return (
     <div className="space-y-6">
       <PageHeader title="Super Admin console" description="Central control of every person, role and module across the CRM, website, receipts and Interview Portal." />
-      <Tabs defaultValue="overview">
+      <Tabs value={tab} onValueChange={(t) => setParams(t === 'overview' ? {} : { tab: t })}>
         <TabsList>
           <TabsTrigger value="overview"><ShieldCheck aria-hidden className="size-4" /> Overview</TabsTrigger>
           <TabsTrigger value="users">Users</TabsTrigger>
           <TabsTrigger value="roles">Roles</TabsTrigger>
           <TabsTrigger value="modules">Module access</TabsTrigger>
           <TabsTrigger value="logins">Login history</TabsTrigger>
+          <TabsTrigger value="inbox"><Inbox aria-hidden className="size-4" /> Inbox</TabsTrigger>
         </TabsList>
         <TabsContent value="overview" className="pt-4"><OverviewTab /></TabsContent>
         <TabsContent value="users" className="pt-4"><UsersTab /></TabsContent>
         <TabsContent value="roles" className="pt-4"><RolesTab /></TabsContent>
         <TabsContent value="modules" className="pt-4"><ModulesTab /></TabsContent>
         <TabsContent value="logins" className="pt-4"><LoginHistoryTab /></TabsContent>
+        <TabsContent value="inbox" className="pt-4">
+          <InboxPanel selected={request} onSelect={(id) => setParams(id ? { tab: 'inbox', request: id } : { tab: 'inbox' })} />
+        </TabsContent>
       </Tabs>
     </div>
   );

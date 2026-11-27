@@ -36,6 +36,7 @@ import {
   History,
   House,
   Inbox,
+  LifeBuoy,
   Landmark,
   LayoutDashboard,
   LineChart,
@@ -70,6 +71,8 @@ export interface NavItem {
   external?: boolean;
   /** Only the Super Admin (owner) sees it (the server enforces the same). */
   ownerOnly?: boolean;
+  /** Hidden from the Super Admin (who has the console instead). */
+  notForOwner?: boolean;
 }
 
 export interface NavSection {
@@ -151,6 +154,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { label: 'Tasks', to: '/tasks', icon: ListChecks, keywords: ['to do', 'assignments', 'work'] },
       { label: 'Leave', to: '/leave', icon: PlaneTakeoff, keywords: ['holiday', 'time off', 'absence'] },
       { label: 'Inventory & assets', to: '/inventory', icon: Package, keywords: ['laptop', 'equipment', 'request', 'stock'] },
+      { label: 'Help & requests', to: '/requests', icon: LifeBuoy, notForOwner: true, keywords: ['super admin', 'message', 'permission', 'access', 'support', 'help'] },
     ],
   },
   {
@@ -183,6 +187,7 @@ export const STUDENT_NAV_SECTIONS: NavSection[] = [
       { label: 'Certificates', to: '/portal/certificates', icon: Award, audience: ['student'], keywords: ['completion'] },
       { label: 'Placement', to: '/portal/placements', icon: BriefcaseBusiness, audience: ['student'], keywords: ['jobs', 'drives', 'interviews'] },
       { label: 'Notifications', to: '/notifications', icon: Bell, audience: ['student'], keywords: ['alerts'] },
+      { label: 'Help & support', to: '/requests', icon: LifeBuoy, audience: ['student'], keywords: ['help', 'problem', 'support', 'message'] },
       { label: 'My profile', to: '/account', icon: UserRound, audience: ['student'], keywords: ['password'] },
     ],
   },
@@ -195,6 +200,7 @@ export const CANDIDATE_NAV_SECTIONS: NavSection[] = [
     items: [
       { label: 'Overview', to: '/candidate', icon: House, audience: ['candidate'], keywords: ['home', 'applications', 'interviews'] },
       { label: 'Assessments', to: '/candidate/assessments', icon: ClipboardCheck, audience: ['candidate'], keywords: ['test', 'exam'] },
+      { label: 'Help & support', to: '/requests', icon: LifeBuoy, audience: ['candidate'], keywords: ['help', 'problem', 'support', 'message'] },
       { label: 'My profile', to: '/account', icon: UserRound, audience: ['candidate'], keywords: ['password'] },
     ],
   },
@@ -238,6 +244,7 @@ const DEFAULT_AUDIENCE: readonly AccountType[] = ['team', 'faculty'];
 
 function allowed(item: NavItem, viewer: Viewer): boolean {
   if (item.ownerOnly && !viewer.isOwner) return false;
+  if (item.notForOwner && viewer.isOwner) return false;
   return (item.audience ?? DEFAULT_AUDIENCE).includes(viewer.accountType) && (!item.permission || viewer.can(item.permission));
 }
 

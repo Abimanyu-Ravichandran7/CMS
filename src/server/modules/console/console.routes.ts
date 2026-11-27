@@ -6,8 +6,10 @@
 import { Router } from 'express';
 import { requireOwner } from '../../middleware/auth';
 import { ApiError } from '../../utils/ApiError';
+import { contextFrom } from '../../utils/context';
 import { ok } from '../../utils/respond';
 import { paramId } from '../../utils/validate';
+import { inboxCounts } from '../requests/requests.service';
 import { loginHistory, overview, userActivity } from './console.service';
 
 export const consoleRouter = Router();
@@ -16,8 +18,8 @@ consoleRouter.use(requireOwner);
 
 const text = (v: unknown) => (typeof v === 'string' ? v : undefined);
 
-consoleRouter.get('/overview', async (_req, res) => {
-  ok(res, await overview());
+consoleRouter.get('/overview', async (req, res) => {
+  ok(res, { ...(await overview()), requests: await inboxCounts(contextFrom(req)) });
 });
 
 consoleRouter.get('/login-history', async (req, res) => {

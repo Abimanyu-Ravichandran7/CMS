@@ -52,6 +52,7 @@ import { certificatesRouter, examsRouter, materialsRouter, verifyRouter } from '
 import { candidateAssessmentRouter, candidatePortalRouter, recruitmentRouter } from '../modules/recruitment/recruitment.routes';
 import { accessRouter } from '../modules/access/access.routes';
 import { consoleRouter } from '../modules/console/console.routes';
+import { requestsRouter } from '../modules/requests/requests.routes';
 import { billsRouter } from '../modules/bills/bills.routes';
 import { cmsRouter } from '../modules/website/cms.routes';
 import { publicRouter } from '../modules/website/public.routes';
@@ -79,6 +80,8 @@ v1Router.use('/notifications', notificationsRouter);
 v1Router.use('/portal', portalRouter);
 // Candidate logins (job applicants): their own applications only, never results.
 v1Router.use('/candidate', candidatePortalRouter);
+// Every kind of account: requests and messages to the Super Admin.
+v1Router.use('/requests', requestsRouter);
 
 // Everything below is the back office: team and faculty accounts only. A
 // student login is stopped here, whatever permissions a route checks.

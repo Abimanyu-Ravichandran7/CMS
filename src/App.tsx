@@ -38,6 +38,7 @@ const InstalmentsPage = lazyPage(() => import('@/features/payments/InstalmentsPa
 const CandidateOverviewPage = lazyPage(() => import('@/features/candidate/CandidatePages'), 'CandidateOverviewPage');
 const CandidateAssessmentsPage = lazyPage(() => import('@/features/candidate/CandidatePages'), 'CandidateAssessmentsPage');
 const CandidateTestPage = lazyPage(() => import('@/features/candidate/CandidatePages'), 'CandidateTestPage');
+const RequestsPage = lazyPage(() => import('@/features/requests/RequestsPage'), 'RequestsPage');
 const ConsolePage = lazyPage(() => import('@/features/console/ConsolePage'), 'ConsolePage');
 const BillGeneratorPage = lazyPage(() => import('@/features/bills/BillGeneratorPage'), 'BillGeneratorPage');
 const LegacyReceiptsPage = lazyPage(() => import('@/features/payments/LegacyReceiptsPage'), 'LegacyReceiptsPage');
@@ -165,6 +166,8 @@ export const routes: RouteObject[] = [
           { path: 'drives', element: gated('placements:read', DrivesPage) },
           { path: 'reports', element: gated('reports:read', ReportsPage) },
           { path: 'notifications', element: <NotificationsPage /> },
+          // Every kind of account: requests and messages to the Super Admin.
+          { path: 'requests', element: <RequestsPage /> },
           { path: 'tasks', element: staffOnly(TasksPage) },
           { path: 'leave', element: staffOnly(LeavePage) },
           { path: 'inventory', element: staffOnly(InventoryPage) },

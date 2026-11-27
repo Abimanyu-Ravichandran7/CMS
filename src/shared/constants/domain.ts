@@ -443,6 +443,8 @@ export const NOTIFICATION_TYPES = [
   'inventory_decision',
   'website_enquiry',
   'job_application',
+  'request_received',
+  'request_update',
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 

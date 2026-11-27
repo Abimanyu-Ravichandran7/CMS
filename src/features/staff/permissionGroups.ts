@@ -1,51 +1,6 @@
-import { PERMISSIONS, type Permission } from '@ims/shared';
+import { PERMISSION_ACTION_LABELS, PERMISSION_GROUP_LABELS, PERMISSIONS, type Permission } from '@ims/shared';
 
-const GROUP_LABELS: Record<string, string> = {
-  leads: 'Enquiries & leads',
-  students: 'Students',
-  courses: 'Courses',
-  admissions: 'Admissions',
-  payments: 'Payments',
-  feePlans: 'Instalment plans',
-  discounts: 'Discounts',
-  loans: 'Loans & financing',
-  batches: 'Batches',
-  placements: 'Placement',
-  expenses: 'Expenses',
-  reports: 'Reports',
-  documents: 'Documents',
-  data: 'Data import',
-  bills: 'Bill generator',
-  website: 'Website content',
-  jobPostings: 'Job vacancies',
-  applications: 'Job applications',
-  interviews: 'Interviews',
-  roles: 'Roles',
-  users: 'Staff accounts',
-  settings: 'Settings',
-  audit: 'Audit history',
-};
-
-const ACTION_LABELS: Record<string, string> = {
-  read: 'View',
-  write: 'Create & edit',
-  assign: 'Assign',
-  export: 'Export',
-  cancel: 'Cancel',
-  reverse: 'Reverse receipts',
-  refund: 'Issue refunds',
-  approve: 'Approve',
-  disburse: 'Record disbursements',
-  offer: 'Record offers',
-  financial: 'Financial figures',
-  email: 'Email reports',
-  restricted: 'Restricted files',
-  import: 'Bulk import',
-  publish: 'Publish & remove',
-  generate: 'Generate bills (owner grants only)',
-  feedback: 'Give feedback on own interviews',
-  manage: 'Create and edit roles (owner grants only)',
-};
+export { permissionLabel } from '@ims/shared';
 
 export interface PermissionGroup {
   key: string;
@@ -61,8 +16,8 @@ export const PERMISSION_GROUPS: PermissionGroup[] = Object.entries(
   }, {}),
 ).map(([key, permissions]) => ({
   key,
-  label: GROUP_LABELS[key] ?? key,
-  permissions: permissions.map((value) => ({ value, label: ACTION_LABELS[value.split(':')[1]!] ?? value })),
+  label: PERMISSION_GROUP_LABELS[key] ?? key,
+  permissions: permissions.map((value) => ({ value, label: PERMISSION_ACTION_LABELS[value.split(':')[1]!] ?? value })),
 }));
 
 /** A readable random password that satisfies the policy (letters + digits, 14 chars). */
