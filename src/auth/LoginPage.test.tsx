@@ -83,6 +83,8 @@ function renderLogin(initialPath = '/login') {
         ),
         children: [
           { path: '/login', element: <LoginPage /> },
+          { path: '/interview/login', element: <LoginPage portal="interview" /> },
+          { path: '/super-admin/login', element: <LoginPage portal="super-admin" /> },
           { path: '/', element: <p>Dashboard home</p> },
           { path: '/payments', element: <p>Payments page</p> },
           // Like the real app: a page that needs a session.
@@ -136,7 +138,7 @@ describe('LoginPage', () => {
     const login = calls.find((c) => c.url.endsWith('/auth/login'))!;
     expect(login.method).toBe('POST');
     expect(login.headers['X-CSRF-Token']).toBe('csrf-anon-0123456789abcdefghijklmnop');
-    expect(login.body).toEqual({ email: 'priya@institute.test', password: 'Correct-Horse-42' });
+    expect(login.body).toEqual({ email: 'priya@institute.test', password: 'Correct-Horse-42', portal: 'crm' });
   });
 
   it('lands on a page that needs a session, without bouncing back to sign-in', async () => {
@@ -162,6 +164,42 @@ describe('LoginPage', () => {
     await user.click(screen.getByRole('tab', { name: /Faculty/ }));
     expect(screen.getByRole('heading', { name: 'Faculty sign in' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Activate your portal login' })).not.toBeInTheDocument();
+  });
+
+  it('has no candidate tab on CRM Login: candidates use the Interview Portal', async () => {
+    mockApi('ok');
+    renderLogin();
+    expect(await screen.findByRole('tab', { name: /Office/ })).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: /Candidate/ })).not.toBeInTheDocument();
+    expect(screen.getAllByRole('tab')).toHaveLength(3);
+  });
+
+  it('gives the Interview Portal its own page on the same sign-in', async () => {
+    const calls = mockApi('ok');
+    const { user } = renderLogin('/interview/login');
+
+    expect(await screen.findByRole('heading', { name: 'Interview Portal' })).toBeInTheDocument();
+    expect(screen.queryByRole('tab')).not.toBeInTheDocument();
+    expect(screen.getByText(/mobile number as the password/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Use CRM Login' })).toHaveAttribute('href', '/login');
+
+    await user.type(screen.getByLabelText(/Email/), 'cand@example.com');
+    await user.type(screen.getByLabelText(/Password/), '9876543210');
+    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+    await waitFor(() => expect(calls.some((c) => c.url.endsWith('/auth/login'))).toBe(true));
+    expect(calls.find((c) => c.url.endsWith('/auth/login'))!.body).toMatchObject({ portal: 'interview' });
+  });
+
+  it('asks the server to admit only a super admin on the Super Admin page', async () => {
+    const calls = mockApi('ok');
+    const { user } = renderLogin('/super-admin/login');
+
+    expect(await screen.findByRole('heading', { name: 'Super Admin sign in' })).toBeInTheDocument();
+    await user.type(screen.getByLabelText(/Email/), 'owner@institute.test');
+    await user.type(screen.getByLabelText(/Password/), 'Correct-Horse-42');
+    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+    await waitFor(() => expect(calls.some((c) => c.url.endsWith('/auth/login'))).toBe(true));
+    expect(calls.find((c) => c.url.endsWith('/auth/login'))!.body).toMatchObject({ portal: 'super-admin' });
   });
 
   it('ignores an off-site return address', async () => {

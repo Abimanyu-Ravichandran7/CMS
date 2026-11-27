@@ -388,7 +388,7 @@ async function emailInvitation(application: JobApplication, paper: Assessment, r
   const institute = getSettings().legalName || getSettings().name;
   const until = row.expiresAt.toISOString().slice(0, 10);
   const how = application.candidateUserId
-    ? [`Sign in to the candidate portal and press "Start assessment" (available until ${until}):`, candidateLoginUrl(), '', 'Username: your email address. Password: the mobile number you gave on the application form.']
+    ? [`Sign in to the Interview Portal and press "Start assessment" (available until ${until}):`, candidateLoginUrl(), '', 'Username: your email address. Password: the mobile number you gave on the application form.']
     : [`Open this link to begin; it works until ${until}:`, link];
   try {
     await sendMail({

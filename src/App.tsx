@@ -106,6 +106,9 @@ export const routes: RouteObject[] = [
     errorElement: <RouteErrorPage />,
     children: [
       { path: '/login', element: <LoginPage /> },
+      // The Interview Portal's own sign-in page, and the Super Admin's (not linked from the website).
+      { path: '/interview/login', element: <LoginPage portal="interview" /> },
+      { path: '/super-admin/login', element: <LoginPage portal="super-admin" /> },
       { path: '/status', element: <SystemStatusPage /> },
       { path: '/forgot-password', element: <ForgotPasswordPage /> },
       { path: '/activate', element: <ActivatePage /> },

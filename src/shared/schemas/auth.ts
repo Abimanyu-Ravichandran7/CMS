@@ -18,9 +18,14 @@ export const passwordSchema = z
   .regex(/[A-Za-z]/, 'Password must include a letter')
   .regex(/\d/, 'Password must include a number');
 
+/** Which sign-in page was used. Only 'super-admin' changes what is allowed. */
+export const LOGIN_PORTALS = ['crm', 'interview', 'super-admin'] as const;
+export type LoginPortal = (typeof LOGIN_PORTALS)[number];
+
 export const loginSchema = z.object({
   email: emailSchema,
   password: z.string().min(1, 'Password is required').max(256),
+  portal: z.enum(LOGIN_PORTALS).optional(),
 });
 export type LoginInput = z.infer<typeof loginSchema>;
 

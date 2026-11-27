@@ -18,7 +18,58 @@ const HIGHLIGHTS = [
   { icon: UsersRound, text: 'Own sign-in for office staff, faculty and students' },
 ];
 
-export function AuthLayout({ children }: { children: ReactNode }) {
+/** The Interview Portal keeps its own look (its brand colours), on the same sign-in. */
+const INTERVIEW_HIGHLIGHTS = [
+  { icon: GraduationCap, text: 'Apply once, follow every step of your application' },
+  { icon: BarChart3, text: 'Take your online assessment when you are ready' },
+  { icon: UsersRound, text: 'Interview dates, times and places in one place' },
+];
+
+function InterviewAside() {
+  return (
+    <aside
+      className="relative hidden overflow-hidden border-r lg:flex lg:flex-col lg:justify-between lg:p-12"
+      style={{ background: 'linear-gradient(160deg, #2A254D 0%, #3a1f3d 55%, #931913 100%)', color: '#fff' }}
+    >
+      <div className="relative flex items-center gap-3.5">
+        <div className="rounded-xl border border-white/20 bg-white/95 px-3 py-1.5 shadow-sm">
+          <img src="/logo.png" alt="Qaroo India Private Limited" className="h-10 w-auto object-contain" />
+        </div>
+        <div>
+          <span className="block text-lg font-bold tracking-tight">Qaroo Interview Portal</span>
+          <span className="text-xs" style={{ color: '#e4cc2e' }}>Careers &amp; assessments</span>
+        </div>
+      </div>
+      <div className="relative max-w-md space-y-6">
+        <h2 className="text-3xl leading-tight font-semibold tracking-tight">Your application, interviews and assessments.</h2>
+        <ul className="space-y-3">
+          {INTERVIEW_HIGHLIGHTS.map(({ icon: Icon, text }) => (
+            <li key={text} className="flex items-center gap-3 text-sm" style={{ color: 'rgba(255,255,255,0.85)' }}>
+              <span className="grid size-8 place-items-center rounded-lg border" style={{ borderColor: 'rgba(228,204,46,0.45)', color: '#e4cc2e' }}>
+                <Icon aria-hidden className="size-4" />
+              </span>
+              {text}
+            </li>
+          ))}
+        </ul>
+      </div>
+      <p className="relative flex items-center gap-2 text-xs" style={{ color: 'rgba(255,255,255,0.65)' }}>
+        <ShieldCheck aria-hidden className="size-4" />
+        One secure sign-in for the whole institute.
+      </p>
+    </aside>
+  );
+}
+
+export function AuthLayout({ children, variant = 'default' }: { children: ReactNode; variant?: 'default' | 'interview' }) {
+  if (variant === 'interview') {
+    return (
+      <div className="grid min-h-dvh lg:grid-cols-[1.1fr_1fr]">
+        <InterviewAside />
+        <AuthMain>{children}</AuthMain>
+      </div>
+    );
+  }
   return (
     <div className="grid min-h-dvh lg:grid-cols-[1.1fr_1fr]">
       <aside className="relative hidden overflow-hidden border-r bg-surface-sunken lg:flex lg:flex-col lg:justify-between lg:p-12">
@@ -58,7 +109,13 @@ export function AuthLayout({ children }: { children: ReactNode }) {
           Sessions use HttpOnly cookies and are protected against cross-site requests.
         </p>
       </aside>
+      <AuthMain>{children}</AuthMain>
+    </div>
+  );
+}
 
+function AuthMain({ children }: { children: ReactNode }) {
+  return (
       <main className="flex flex-col px-4 py-6 sm:px-8">
         <div className="flex items-center justify-between lg:justify-end">
           <div className="flex items-center gap-2.5 lg:hidden">
@@ -87,7 +144,6 @@ export function AuthLayout({ children }: { children: ReactNode }) {
           </a>
         </footer>
       </main>
-    </div>
   );
 }
 

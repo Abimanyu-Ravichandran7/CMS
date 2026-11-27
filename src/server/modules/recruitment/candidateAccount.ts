@@ -34,7 +34,7 @@ export interface CandidateLogin {
   conflict: boolean;
 }
 
-export const candidateLoginUrl = () => `${env.APP_URL.replace(/\/+$/, '')}/app/login?as=candidate`;
+export const candidateLoginUrl = () => `${env.APP_URL.replace(/\/+$/, '')}/app/interview/login`;
 
 export async function candidateLoginFor(applicant: { name: string; email: string; phone: string }): Promise<CandidateLogin> {
   const email = applicant.email.trim().toLowerCase();
@@ -70,7 +70,7 @@ export async function sendCandidateWelcome(applicant: { name: string; email: str
       text: [
         `Dear ${applicant.name},`,
         '',
-        `Thank you for applying${applicant.jobTitle ? ` for ${applicant.jobTitle}` : ''}. You can follow your application, see interview details${hasAssessment ? ' and take your online assessment' : ''} in the candidate portal:`,
+        `Thank you for applying${applicant.jobTitle ? ` for ${applicant.jobTitle}` : ''}. You can follow your application, see interview details${hasAssessment ? ' and take your online assessment' : ''} in the Interview Portal:`,
         '',
         candidateLoginUrl(),
         '',

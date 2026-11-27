@@ -104,11 +104,11 @@ export default function ApplyForm({ jobSlug, jobTitle }) {
           application and get back to you.
         </p>
         <p>
-          Follow your application and take any assessment in the <strong>candidate portal</strong>:
+          Follow your application and take any assessment in the <strong>Interview Portal</strong>:
           sign in with your <strong>email address</strong>, and your <strong>mobile number</strong> as the password.
         </p>
-        <a href="/app/login?as=candidate&next=%2Fcandidate" className="btn-eduact" style={{ marginRight: '10px' }}>
-          Open the candidate portal
+        <a href="/app/interview/login?next=%2Fcandidate" className="btn-eduact" style={{ marginRight: '10px' }}>
+          Open the Interview Portal
         </a>
         <button type="button" className="btn-eduact-outline" onClick={() => setSent(false)}>
           Submit another application

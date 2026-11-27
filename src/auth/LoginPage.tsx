@@ -1,5 +1,5 @@
 import { loginSchema } from '@ims/shared';
-import { Briefcase, ClipboardCheck, GraduationCap, LockKeyhole, Mail, Presentation, type LucideIcon } from 'lucide-react';
+import { Briefcase, GraduationCap, LockKeyhole, Mail, Presentation, type LucideIcon } from 'lucide-react';
 import { useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { Button } from '@/components/ui/Button';
@@ -29,7 +29,7 @@ function go(navigate: ReturnType<typeof useNavigate>, next: string) {
   else navigate(next, { replace: true });
 }
 
-type Audience = 'office' | 'faculty' | 'student' | 'candidate';
+type Audience = 'office' | 'faculty' | 'student';
 
 /**
  * Who is signing in. This only changes the wording and the help links: the
@@ -59,12 +59,27 @@ const AUDIENCES: Record<Audience, { label: string; icon: LucideIcon; title: stri
     help: 'Use the email you gave at admission to see your classes, attendance, exams, fees and certificates.',
     placeholder: 'you@example.com',
   },
-  candidate: {
-    label: 'Candidate',
-    icon: ClipboardCheck,
-    title: 'Candidate portal',
-    help: 'For job applicants. Username: the email on your application. Password: the mobile number you gave on the form.',
+};
+
+/**
+ * The three sign-in pages. They share one form and one sign-in service; the
+ * server decides what each account reaches and where it lands.
+ *   crm         -- /login: office staff, faculty, students (tabs change wording only)
+ *   interview   -- /interview/login: candidates, interview admins, interviewers
+ *   super-admin -- /super-admin/login: owners only (refused by the server otherwise)
+ */
+type Portal = 'crm' | 'interview' | 'super-admin';
+
+const PORTAL_COPY: Record<Exclude<Portal, 'crm'>, { title: string; help: string; placeholder: string }> = {
+  interview: {
+    title: 'Interview Portal',
+    help: 'Candidates: sign in with the email on your application, and your mobile number as the password. Interview staff: your email and password.',
     placeholder: 'you@example.com',
+  },
+  'super-admin': {
+    title: 'Super Admin sign in',
+    help: 'For the institute owner only. Everyone else signs in through CRM Login.',
+    placeholder: 'owner@institute.com',
   },
 };
 const AUDIENCE_KEYS = Object.keys(AUDIENCES) as Audience[];
@@ -87,7 +102,7 @@ function remember(audience: Audience): void {
   }
 }
 
-export function LoginPage() {
+export function LoginPage({ portal = 'crm' }: { portal?: Portal }) {
   const auth = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -96,7 +111,7 @@ export function LoginPage() {
   const justReset = params.get('reset') === '1';
   const fromUrl = params.get('as') as Audience | null;
   const audience: Audience = fromUrl && AUDIENCE_KEYS.includes(fromUrl) ? fromUrl : (rememberedAudience() ?? 'office');
-  const copy = AUDIENCES[audience];
+  const copy = portal === 'crm' ? AUDIENCES[audience] : PORTAL_COPY[portal];
   const [formError, setFormError] = useState<string | null>(null);
 
   const form = useZodForm(loginSchema, { defaultValues: { email: params.get('email') ?? '', password: '' } });
@@ -125,8 +140,8 @@ export function LoginPage() {
   const onSubmit = form.handleSubmit(async (values) => {
     setFormError(null);
     try {
-      await auth.signIn(values);
-      remember(audience);
+      await auth.signIn({ ...values, portal });
+      if (portal === 'crm') remember(audience);
       go(navigate, next);
     } catch (error) {
       setFormError(error instanceof ApiRequestError ? error.message : 'Could not sign in. Please try again.');
@@ -134,20 +149,22 @@ export function LoginPage() {
   });
 
   return (
-    <AuthLayout>
-      <SegmentedList label="Who is signing in" className="grid grid-cols-2 gap-1 rounded-control border bg-surface p-1 sm:grid-cols-4">
-        {AUDIENCE_KEYS.map((key) => {
-          const { label, icon: Icon } = AUDIENCES[key];
-          return (
-            <SegmentedItem key={key} selected={key === audience} onClick={() => choose(key)} className="px-2 py-2">
-              <Icon aria-hidden className="size-4" />
-              {label}
-            </SegmentedItem>
-          );
-        })}
-      </SegmentedList>
+    <AuthLayout variant={portal === 'interview' ? 'interview' : 'default'}>
+      {portal === 'crm' && (
+        <SegmentedList label="Who is signing in" className="grid grid-cols-3 gap-1 rounded-control border bg-surface p-1">
+          {AUDIENCE_KEYS.map((key) => {
+            const { label, icon: Icon } = AUDIENCES[key];
+            return (
+              <SegmentedItem key={key} selected={key === audience} onClick={() => choose(key)} className="px-2 py-2">
+                <Icon aria-hidden className="size-4" />
+                {label}
+              </SegmentedItem>
+            );
+          })}
+        </SegmentedList>
+      )}
 
-      <div key={audience} className="animate-fade-in space-y-1.5">
+      <div key={`${portal}-${audience}`} className="animate-fade-in space-y-1.5">
         <h1 className="text-2xl font-semibold tracking-tight text-fg">{copy.title}</h1>
         <p className="text-sm text-fg-muted">{copy.help}</p>
       </div>
@@ -190,13 +207,23 @@ export function LoginPage() {
         <p>
           <Link to="/forgot-password" className="text-primary hover:underline">Forgot your password?</Link>
         </p>
-        {audience === 'student' && (
+        {portal === 'crm' && audience === 'student' && (
           <p className="text-fg-subtle">
             First time here? <Link to="/activate" className="text-primary hover:underline">Activate your portal login</Link>
           </p>
         )}
-        {audience === 'faculty' && <p className="text-fg-subtle">No login yet? Ask the institute office to give you one.</p>}
-        {audience === 'office' && <p className="text-fg-subtle">Staff accounts are created by the owner.</p>}
+        {portal === 'crm' && audience === 'faculty' && <p className="text-fg-subtle">No login yet? Ask the institute office to give you one.</p>}
+        {portal === 'crm' && audience === 'office' && <p className="text-fg-subtle">Staff accounts are created by the owner.</p>}
+        {portal === 'interview' && (
+          <p className="text-fg-subtle">
+            Not applied yet? <a href="/careers" className="text-primary hover:underline">See our open positions</a>
+          </p>
+        )}
+        {portal === 'interview' && (
+          <p className="text-fg-subtle">
+            Office staff? <Link to="/login" className="text-primary hover:underline">Use CRM Login</Link>
+          </p>
+        )}
       </div>
     </AuthLayout>
   );

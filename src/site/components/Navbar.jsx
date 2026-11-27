@@ -35,11 +35,8 @@ const DEFAULT_NAVBAR = {
  * application (/app) and the website admin (/admin) are separate pages.
  */
 export const LOGIN_LINKS = [
-  { label: 'Staff / CRM login', hint: 'Owner, admin, staff, counsellor', href: '/app/login?as=office' },
-  { label: 'Student portal', hint: 'Classes, fees, exams, certificates', href: '/app/login?as=student' },
-  { label: 'Faculty login', hint: 'Batches, attendance, exams', href: '/app/login?as=faculty' },
-  { label: 'Candidate / Interview portal', hint: 'Job applicants: applications and assessments', href: '/app/login?as=candidate' },
-  { label: 'Website admin', hint: 'Website content and job applications', href: '/admin' },
+  { label: 'CRM Login', hint: 'Admin, staff, counsellors, faculty and students', href: '/app/login' },
+  { label: 'Interview Portal Login', hint: 'Candidates, interview admins and interviewers', href: '/app/interview/login' },
 ];
 
 const splitHalf = (arr = []) => {

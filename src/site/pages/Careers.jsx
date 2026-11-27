@@ -17,7 +17,7 @@ import { SITE_URL } from '../data/site.js';
 const SITE = SITE_URL;
 
 /** The candidate portal's assessments, after signing in as a candidate. */
-const ASSESSMENT_START = '/app/login?as=candidate&next=%2Fcandidate%2Fassessments';
+const ASSESSMENT_START = '/app/interview/login?next=%2Fcandidate%2Fassessments';
 
 export default function Careers() {
   const [content, setContent] = useState(CAREERS_PAGE);

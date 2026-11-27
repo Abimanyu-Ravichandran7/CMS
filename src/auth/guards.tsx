@@ -15,7 +15,9 @@ export function RequireAuth({ children }: { children: ReactNode }) {
   if (auth.status === 'loading') return <LoadingBlock label="Loading your workspace…" className="min-h-dvh" />;
   if (auth.status === 'anonymous') {
     const next = `${location.pathname}${location.search}`;
-    return <Navigate to={next === '/' ? '/login' : `/login?next=${encodeURIComponent(next)}`} replace />;
+    // Candidate and interviewer pages sign in through the Interview Portal's page.
+    const page = /^\/(candidate|interviews)(?:\/|$)/.test(location.pathname) ? '/interview/login' : '/login';
+    return <Navigate to={next === '/' ? page : `${page}?next=${encodeURIComponent(next)}`} replace />;
   }
   if (auth.user?.mustChangePassword) return <ChangePasswordPage />;
   return <>{children}</>;

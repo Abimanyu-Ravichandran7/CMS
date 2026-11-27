@@ -407,3 +407,28 @@ describe('sign-in shortcuts that bypassed the password check', () => {
     }
   });
 });
+
+describe('the dedicated Super Admin sign-in', () => {
+  it('admits an owner and refuses everyone else, after checking the password', async () => {
+    const app = await bootstrap();
+    const owner = await createTestUser({ role: 'owner' });
+    const staff = await createTestUser({ permissions: ['leads:read'] });
+    const signIn = async (email: string, password: string, portal?: string) => {
+      const agent = request.agent(app);
+      const csrf = (await agent.get('/api/v1/auth/csrf').expect(200)).body.data.csrfToken as string;
+      return await agent.post('/api/v1/auth/login').set('X-CSRF-Token', csrf).send({ email, password, ...(portal ? { portal } : {}) });
+    };
+
+    expect((await signIn(owner.email, TEST_PASSWORD, 'super-admin')).status).toBe(200);
+    const refused = await signIn(staff.email, TEST_PASSWORD, 'super-admin');
+    expect(refused.status).toBe(403);
+    expect(refused.body.error.code).toBe('NOT_SUPER_ADMIN');
+    expect(String(refused.headers['set-cookie'] ?? '')).not.toContain('ims_at=');
+    // A wrong password says nothing about whether the account is an owner.
+    expect((await signIn(staff.email, 'Wrong-Password-99', 'super-admin')).status).toBe(401);
+    // The same staff member signs in normally on CRM Login and on the Interview Portal page.
+    expect((await signIn(staff.email, TEST_PASSWORD, 'crm')).status).toBe(200);
+    expect((await signIn(staff.email, TEST_PASSWORD, 'interview')).status).toBe(200);
+    expect((await signIn(staff.email, TEST_PASSWORD, 'nowhere')).status).toBe(422);
+  });
+});

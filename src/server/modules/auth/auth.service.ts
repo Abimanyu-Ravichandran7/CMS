@@ -87,6 +87,12 @@ export async function login(input: LoginInput, meta: ClientMeta): Promise<Issued
     }
   }
 
+  // The dedicated Super Admin sign-in admits owners only. Said only after a
+  // correct password, so it reveals nothing about which accounts exist.
+  if (input.portal === 'super-admin' && user.role !== 'owner') {
+    throw new ApiError(403, 'NOT_SUPER_ADMIN', 'This sign-in is for the Super Admin only. Please use CRM Login.');
+  }
+
   // Revealed only after a correct password, so it leaks nothing to a guesser.
   if (!user.isActive) {
     throw new ApiError(403, 'ACCOUNT_DISABLED', 'This account has been deactivated. Contact the institute owner.');
