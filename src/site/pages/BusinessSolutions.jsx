@@ -3,6 +3,8 @@ import { Container, Row, Col } from 'react-bootstrap';
 import { Link, useNavigate } from 'react-router';
 import ScrollExpand from '../components/ScrollExpand';
 import Seo from '../components/Seo.jsx';
+import { PAGE_META } from '../data/seoData.js';
+import { seoPageSchemas, solutionPath } from '../seo/registry.js';
 import ArchitecturalFrames from '../components/ArchitecturalFrames.jsx';
 import BlueprintSectionTitle from '../components/BlueprintSectionTitle.jsx';
 import useMediaQuery from '../hooks/useMediaQuery';
@@ -148,20 +150,14 @@ export default function BusinessSolutions({ isServiceHub }) {
 
   const pageTitle = isServices
     ? 'Software, CRM & Digital Marketing Services | Qaroo India'
-    : 'Business Solutions - Qaroo India Private Limited | CRM, Marketing, Design, Software, Strategy';
+    : PAGE_META['/business-solutions'].title;
   const pageDesc = isServices
     ? 'Custom software, web development, CRM, UI/UX and branding, digital marketing and strategy for businesses in Coimbatore, Chennai and across India.'
-    : 'Business solutions from Qaroo India Private Limited: CRM solutions, digital marketing & SEO, graphic design & branding, web & software development, UI/UX design, UX research and business strategy.';
+    : PAGE_META['/business-solutions'].description;
   const pagePath = isServices ? '/services' : '/business-solutions';
 
-  const servicesHubBreadcrumbs = {
-    '@context': 'https://schema.org',
-    '@type': 'BreadcrumbList',
-    itemListElement: [
-      { '@type': 'ListItem', position: 1, name: 'Home', item: 'https://www.qaroo.in/' },
-      { '@type': 'ListItem', position: 2, name: 'Services', item: 'https://www.qaroo.in/services/' }
-    ]
-  };
+  // The same structured data the prerendered HTML carries.
+  const servicesHubBreadcrumbs = seoPageSchemas('/services');
 
   return (
     <div className="business-template">
@@ -170,7 +166,6 @@ export default function BusinessSolutions({ isServiceHub }) {
         description={pageDesc}
         path={pagePath}
         jsonLd={isServices ? servicesHubBreadcrumbs : null}
-        jsonLdId="services-hub-schema"
       />
       {/* ScrollExpand Hero */}
       <ScrollExpand
@@ -258,7 +253,7 @@ export default function BusinessSolutions({ isServiceHub }) {
             {services.map((s) => (
                 <Link
                   key={s.idx || s.title}
-                  to={s.slug ? `/business-solutions/${s.slug}` : '/business-solutions'}
+                  to={s.slug ? solutionPath(s.slug) : '/business-solutions'}
                   className="services-nav-link"
                   style={{ textDecoration: 'none' }}
                 >
@@ -297,7 +292,7 @@ export default function BusinessSolutions({ isServiceHub }) {
                   return (
                     <li className="rm-gallery__slide" key={item.title}>
                       <Link
-                        to={solution?.slug ? `/business-solutions/${solution.slug}` : '/business-solutions'}
+                        to={solution?.slug ? solutionPath(solution.slug) : '/business-solutions'}
                         aria-label={`Open ${item.title}`}
                       >
                         <img src={item.src} alt={item.alt} width="620" height="826" />
@@ -350,7 +345,7 @@ export default function BusinessSolutions({ isServiceHub }) {
               onChange={(index) => setActiveCard(index)}
               onSelect={(index) => {
                 const chosen = services[index];
-                if (chosen?.slug) navigate(`/business-solutions/${chosen.slug}`);
+                if (chosen?.slug) navigate(solutionPath(chosen.slug));
               }}
             />
             )}
@@ -376,7 +371,7 @@ export default function BusinessSolutions({ isServiceHub }) {
 
         <Row className="g-4 reveal-stagger">
           {services.map((s) => {
-            const detailPath = s.slug ? `/business-solutions/${s.slug}` : '/business-solutions';
+            const detailPath = s.slug ? solutionPath(s.slug) : '/business-solutions';
             return (
             <Col key={s.idx || s.title} md={6} lg={4}>
               <TiltCard>

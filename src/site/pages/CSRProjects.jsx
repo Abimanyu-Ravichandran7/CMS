@@ -3,6 +3,7 @@ import { Container, Row, Col } from 'react-bootstrap';
 import { Link } from 'react-router';
 import ZoomReveal from '../components/ZoomReveal';
 import Seo from '../components/Seo.jsx';
+import { PAGE_META } from '../data/seoData.js';
 import { Shimmer, EmptyState, ErrorState } from '../components/ui/States';
 import { csrApi } from '../api/csrApi.js';
 import { contentApi } from '../api/contentApi.js';
@@ -78,8 +79,8 @@ export default function CSRProjects() {
   return (
     <>
       <Seo
-        title="CSR Projects - Qaroo India Private Limited | Corporate Social Responsibility & Skill Development"
-        description="Corporate Social Responsibility projects by Qaroo India Private Limited - workforce readiness, education access and digital empowerment programs delivered in partnership with CSR & academic institutions across Tamil Nadu."
+        title={PAGE_META['/csr-projects'].title}
+        description={PAGE_META['/csr-projects'].description}
         path="/csr-projects"
       />
       <PageHero padding="80px 0 100px" facts={heroFacts}>

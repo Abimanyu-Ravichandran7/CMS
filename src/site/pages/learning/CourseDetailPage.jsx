@@ -3,8 +3,9 @@ import { useParams, Link } from 'react-router';
 import ProgramTemplate from './ProgramTemplate.jsx';
 import { learningApi } from '../../api/learningApi.js';
 import { Shimmer, ErrorState } from '../../components/ui/States';
-import { PROGRAMS } from '../../data/programs.js';
+import Seo from '../../components/Seo.jsx';
 import { SEO_PAGES } from '../../data/seoData.js';
+import { ALL_PROGRAMS, findProgram, mergeProgram } from '../../seo/registry.js';
 
 // Maps a DB LearningProgram record into the props ProgramTemplate expects.
 function toTemplate(program) {
@@ -30,7 +31,7 @@ function toTemplate(program) {
 }
 
 function getLocalProgramFallback(slug) {
-  const local = PROGRAMS.find((p) => p.slug === slug);
+  const local = findProgram(slug);
   if (!local) return null;
   return toTemplate({
     ...local,
@@ -49,7 +50,7 @@ async function fetchOtherPrograms(currentSlug) {
   } catch {
     // ignore
   }
-  return PROGRAMS.filter((p) => p.slug !== currentSlug).slice(0, 3).map((p) => toTemplate({ ...p, title: p.pageName || p.courseName }));
+  return ALL_PROGRAMS.filter((p) => p.slug !== currentSlug).slice(0, 3).map((p) => toTemplate({ ...p, title: p.pageName || p.courseName }));
 }
 
 export default function CourseDetailPage() {
@@ -74,7 +75,8 @@ export default function CourseDetailPage() {
         if (!active) return;
         const p = res?.data?.program;
         if (p) {
-          setProgram(toTemplate(p));
+          // Fields left empty in the website admin fall back to the code copy.
+          setProgram(mergeProgram(toTemplate(p), getLocalProgramFallback(targetSlug)));
           setState('ready');
         } else {
           // Fallback to local program definition
@@ -113,6 +115,7 @@ export default function CourseDetailPage() {
   if (state === 'notfound') {
     return (
       <div className="page-section" style={{ minHeight: '50vh', display: 'flex', alignItems: 'center' }}>
+        <Seo title="Course not found | Qaroo India" description="This course could not be found. Browse all IT courses in Coimbatore at Qaroo India." noindex />
         <ErrorState
           title="Course not found"
           text="We could not find that course. It may have been renamed or removed."

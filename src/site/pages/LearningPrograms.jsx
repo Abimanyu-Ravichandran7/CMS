@@ -9,6 +9,8 @@ import { learningApi } from '../api/learningApi.js';
 import { contentApi } from '../api/contentApi.js';
 import TiltCard from '../components/TiltCard.jsx';
 import PageHero from '../components/PageHero';
+import { PAGE_META, SEO_PAGES, buildBreadcrumbSchema } from '../data/seoData.js';
+import { COURSE_PAGES, programPath } from '../seo/registry.js';
 
 const DEFAULT_LEARNING_STEPS = [
   { title: 'Connect', desc: 'Browse our career tracks and submit an enquiry. Our team will reach out within 24 hours to discuss your background and goals.' },
@@ -78,25 +80,16 @@ export default function LearningPrograms({ isCourseHub }) {
       ]
     : [];
 
-  const pageTitle = isCourses
-    ? 'IT Courses in Coimbatore with Placement Support | Qaroo'
-    : 'Learning Programs & Career Tracks - Qaroo India Private Limited | Data Science, Full Stack, UI/UX, Cyber Security, AI';
-  const pageDesc = isCourses
-    ? 'Data science, full stack, cyber security, AI & machine learning and UI/UX courses in Coimbatore with live projects, internships and placement support.'
-    : 'Career-ready IT learning programs from Qaroo India Private Limited: Data Science & Business Analytics, Full Stack Development, UI/UX Design, Cyber Security, AI & Machine Learning, Graphic Design and Software Testing.';
+  // The same titles the prerendered HTML carries (data/seoData.js).
+  const meta = isCourses ? SEO_PAGES['/courses'] : PAGE_META['/learning-programs'];
+  const pageTitle = meta.title;
+  const pageDesc = meta.description;
   const pageH1 = isCourses
-    ? 'IT Courses in Coimbatore'
+    ? meta.h1
     : (content.heading || 'Skills that move your career forward.');
   const pagePath = isCourses ? '/courses' : '/learning-programs';
 
-  const courseHubBreadcrumbs = {
-    '@context': 'https://schema.org',
-    '@type': 'BreadcrumbList',
-    itemListElement: [
-      { '@type': 'ListItem', position: 1, name: 'Home', item: 'https://www.qaroo.in/' },
-      { '@type': 'ListItem', position: 2, name: 'Courses', item: 'https://www.qaroo.in/courses/' }
-    ]
-  };
+  const courseHubBreadcrumbs = buildBreadcrumbSchema(SEO_PAGES['/courses'].breadcrumbs);
 
   return (
     <>
@@ -105,7 +98,6 @@ export default function LearningPrograms({ isCourseHub }) {
         description={pageDesc}
         path={pagePath}
         jsonLd={isCourses ? courseHubBreadcrumbs : null}
-        jsonLdId="courses-hub-schema"
       />
       <PageHero padding="80px 0 100px" facts={heroFacts}>
         <span className="eyebrow">{isCourses ? 'Courses in Coimbatore' : 'Learning Programs'}</span>
@@ -194,7 +186,7 @@ export default function LearningPrograms({ isCourseHub }) {
             </div>
           ) : filtered.map((track, i) => {
             const slug = track.slug;
-            const detailPath = slug ? `/learning-programs/${slug}` : '/contact';
+            const detailPath = slug ? programPath(slug) : '/contact';
             return (
             <Col key={track._id || i} md={6} lg={4}>
               <TiltCard>
@@ -232,6 +224,22 @@ export default function LearningPrograms({ isCourseHub }) {
             );
           })}
         </Row>
+
+        {/* Every course landing page, linked from the hub (and prerendered the same way). */}
+        <div className="mt-5 pt-4">
+          <p className="eyebrow">All courses</p>
+          <h2 style={{ fontSize: '24px', marginBottom: '20px' }}>IT courses in Coimbatore</h2>
+          <Row className="g-3">
+            {COURSE_PAGES.map((c) => (
+              <Col key={c.path} md={6} lg={4}>
+                <Link to={c.path} className="eduact-card" style={{ display: 'block', height: '100%', textDecoration: 'none' }}>
+                  <h3 style={{ fontSize: '17px', marginBottom: '6px' }}>{c.name}</h3>
+                  <p style={{ fontSize: '14px', margin: 0 }}>{c.description}</p>
+                </Link>
+              </Col>
+            ))}
+          </Row>
+        </div>
 
         <div className="mt-5 pt-4 reveal text-center">
           <p className="eyebrow">Ready to upskill?</p>

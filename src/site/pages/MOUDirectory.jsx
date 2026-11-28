@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { Container, Row, Col, Modal, Badge } from 'react-bootstrap';
 import { Link } from 'react-router';
 import Seo from '../components/Seo.jsx';
+import { PAGE_META } from '../data/seoData.js';
 import Icon from '../components/Icon';
 import { Shimmer, EmptyState, ErrorState } from '../components/ui/States';
 import { mouApi } from '../api/mouApi.js';
@@ -290,8 +291,8 @@ export default function MOUDirectory() {
   return (
     <>
       <Seo
-        title="MOU Directory - Qaroo India Private Limited | Institutional & CSR Partnerships"
-        description={`Browse ${mous.length || '20+'} Memorandums of Understanding signed by Qaroo India Private Limited with academic institutions and CSR partners across software development, branding and digital marketing.`}
+        title={PAGE_META['/mou-directory'].title}
+        description={PAGE_META['/mou-directory'].description}
         path="/mou-directory"
       />
       {/* Header */}

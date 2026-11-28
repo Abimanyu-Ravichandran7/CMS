@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { Container, Row, Col } from 'react-bootstrap';
 import { Link } from 'react-router';
 import Seo from '../components/Seo.jsx';
+import { PAGE_META } from '../data/seoData.js';
 import Icon from '../components/Icon';
 import GlareHover from '../components/GlareHover';
 import { Shimmer, EmptyState, ErrorState } from '../components/ui/States';
@@ -104,8 +105,8 @@ export default function Careers() {
       <PageBackdrop />
 
       <Seo
-        title={content.seoTitle}
-        description={content.seoDescription}
+        title={content.seoTitle || PAGE_META['/careers'].title}
+        description={content.seoDescription || PAGE_META['/careers'].description}
         path="/careers"
         jsonLd={faqSchema}
         jsonLdId="careers-faq"

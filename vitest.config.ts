@@ -18,7 +18,8 @@ export default defineConfig({
           sequence: { groupOrder: 0 },
           globals: true,
           setupFiles: ['./src/test/setup.ts'],
-          include: ['src/**/*.test.{ts,tsx}'],
+          // The public website (src/site) is plain JavaScript; its tests are too.
+          include: ['src/**/*.test.{ts,tsx}', 'src/site/**/*.test.{js,jsx}'],
           exclude: ['src/shared/**', 'src/server/**'],
         },
         resolve: {

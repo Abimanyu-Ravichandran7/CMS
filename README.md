@@ -253,6 +253,7 @@ Production problems are covered in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#7-tro
 - [Architecture](docs/ARCHITECTURE.md): decisions, data model, financial definitions, known limitations
 - [API reference](docs/API.md): conventions, error codes, every endpoint with its permission
 - [Testing](docs/TESTING.md): what is covered, the latest results, the manual checklist
+- [Search visibility (SEO)](docs/SEO.md): what is set up, the keyword map, and what the institute must do
 - [Deployment](docs/DEPLOYMENT.md): Vercel (services, Turso, Blob, Cron) step by step, limits, backups, restore drill
 - [Security review](docs/SECURITY.md): controls, how each is verified, residual risks
 - [Design system](docs/DESIGN-SYSTEM.md): tokens, verified contrast, charts, components

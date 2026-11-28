@@ -9,6 +9,7 @@ export default function NotFound() {
         title="Page Not Found - Qaroo India Private Limited"
         description="The page you are looking for could not be found. Explore business solutions, learning programs, CSR projects and more at Qaroo India."
         path="/404"
+        noindex
       />
       <PageHero padding="90px 0 110px" style={{ textAlign: 'center' }}>
         <span

@@ -1,11 +1,16 @@
 import { Link } from 'react-router';
 import Seo from '../components/Seo.jsx';
 import LegalLayout from '../components/LegalLayout.jsx';
+import { PAGE_META } from '../data/seoData.js';
+import { COURSE_PAGES } from '../seo/registry.js';
 
 export default function SitemapPage() {
   const links = [
     { to: '/', label: 'Home' },
     { to: '/about', label: 'About Us' },
+    { to: '/courses', label: 'IT Courses in Coimbatore' },
+    ...COURSE_PAGES.map((c) => ({ to: c.path, label: c.name })),
+    { to: '/services', label: 'Services' },
     { to: '/business-solutions', label: 'Business Solutions' },
     { to: '/learning-programs', label: 'Learning Programs' },
     { to: '/careers', label: 'Careers' },
@@ -18,8 +23,8 @@ export default function SitemapPage() {
   return (
     <>
       <Seo
-        title="Sitemap - Qaroo India Private Limited"
-        description="Sitemap of the Qaroo India Private Limited website. Browse all pages including business solutions, learning programs, CSR projects and MOU directory."
+        title={PAGE_META['/sitemap'].title}
+        description={PAGE_META['/sitemap'].description}
         path="/sitemap"
       />
       <LegalLayout title="Sitemap" eyebrow="Navigation">

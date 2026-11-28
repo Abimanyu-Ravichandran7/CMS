@@ -35,6 +35,7 @@ Re-run the named file on its own. A real failure fails again when run alone.
 | Super Admin console | `tests/console.test.ts` | Login history records success, wrong password, unknown account, switched-off account, not-Super-Admin and sign-out, with the page used; owners only; overview and each person's activity; the all-accounts list |
 | Requests and messages | `tests/requests.test.ts`, `src/features/requests/RequestsPage.test.tsx` | Owners notified and replying; unread per person and mark unread; requests private (404) to anyone but the requester and owners; candidates and students limited to support; approving a permission grants it at once with audit entries; rejection needs a reason; module requests; status rules (decisions final, closing, reopening); the forms send what the server expects; approve and reject dialogs |
 | Interviewer dashboard | `tests/myInterviews.test.ts`, `src/features/interviews/MyInterviewsPage.test.tsx` | Own rounds only (others are 404); no HR notes, family details or address; resume opening audited; feedback saved, visible to HR and audited; rating and outcome checked; no rescheduling; cancelled rounds closed; notification link |
+| Website search visibility (SEO) | `src/site/seo/registry.test.js`, `src/site/components/Seo.test.jsx`, `src/site/pages/learning/CourseDetailPage.test.jsx` | Every requested course has a complete page with a unique title and a full-length description; one address per page (no trailing slash, duplicates point at the course or service page); the visible FAQ is exactly the declared FAQ; a price only from a real fee; name, address and phone only from company.js, and index.html matches; no unprovable claims in new course content; the sitemap lists each page once; course pages render in the browser, fall back to the code copy for fields left empty in the admin, and a missing course is noindex |
 | Everything from before | the other 23 files | CRM, finance, website, recruitment, candidates, bills, imports, exports, security |
 
 ## 3. Verification record, 27 November 2026
@@ -42,6 +43,7 @@ Re-run the named file on its own. A real failure fails again when run alone.
 | Check | Result |
 |---|---|
 | Full suite on commit `c550153` (all code in this round; later commits change documentation only) | **394 passed, 0 failed**, 33 of 33 test files reported |
+| Full suite after the SEO work (28 November 2026) | **413 passed, 0 failed**, 36 of 36 test files reported |
 | `npm run typecheck` | passed, no errors |
 | `npm run build` | passed |
 | Earlier full runs in this round | Phase 3: 367 of 368, the one timeout passed when re-run alone (9 of 9). Phase 4: 359 of 360 with one file not reporting (worker crash); both files passed when re-run alone (42 of 42). |

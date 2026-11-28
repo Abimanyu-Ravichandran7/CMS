@@ -7,6 +7,7 @@ import CountUp from '../components/CountUp';
 import GlareHover from '../components/GlareHover';
 import FeatureLine from '../components/FeatureLine';
 import Seo from '../components/Seo.jsx';
+import { SEO_PAGES, buildFAQSchema } from '../data/seoData.js';
 import { contentApi } from '../api/contentApi.js';
 import { statsApi } from '../api/statsApi.js';
 import { learningApi } from '../api/learningApi.js';
@@ -36,32 +37,8 @@ const DEFAULT_HOME = {
 const DEFAULT_SERVICE_COUNT = 8;
 const DEFAULT_TRACK_COUNT = 7;
 
-const FAQ_SCHEMA = {
-  '@context': 'https://schema.org',
-  '@type': 'FAQPage',
-  mainEntity: [
-    {
-      '@type': 'Question',
-      name: 'Do you work with businesses and train individuals at the same time?',
-      acceptedAnswer: { '@type': 'Answer', text: 'Yes - Business Solutions and Learning are two divisions of the same organization, run to the same standard.' },
-    },
-    {
-      '@type': 'Question',
-      name: 'Where are you based?',
-      acceptedAnswer: { '@type': 'Answer', text: 'Head office in Coimbatore, branch office in Chennai (Pallavaram). Both business and learning enquiries can reach either office.' },
-    },
-    {
-      '@type': 'Question',
-      name: 'How do I see your CSR project history?',
-      acceptedAnswer: { '@type': 'Answer', text: 'The CSR Projects section on our website lists our programs by year - 2024-25 and 2025-26 - with full details added as each project is confirmed.' },
-    },
-    {
-      '@type': 'Question',
-      name: 'What is the MOU Directory?',
-      acceptedAnswer: { '@type': 'Answer', text: 'Our MOU Directory documents every memorandum of understanding on record - who the partner is, what it can offer students, and our assessment of how strong the collaboration actually is.' },
-    },
-  ],
-};
+// The questions shown in the FAQ section, and its structured data (data/seoData.js).
+const HOME_FAQS = SEO_PAGES['/'].faqs;
 
 // Keeps the two path cards' buttons on one row: the auto top margin takes
 // whatever space the shorter list leaves, and flex-start stops the button
@@ -158,19 +135,6 @@ export default function Home() {
   });
   const mouCount = statistics[0]?.num ?? DEFAULT_HOME.statistics[0].num;
 
-  // FAQPage structured data - injected into <head> because script elements
-  // created via innerHTML are not executed by browsers.
-  useEffect(() => {
-    const script = document.createElement('script');
-    script.type = 'application/ld+json';
-    script.setAttribute('data-faq-schema', 'qaroo-faq');
-    script.textContent = JSON.stringify(FAQ_SCHEMA);
-    document.head.appendChild(script);
-    return () => {
-      const existing = document.head.querySelector('script[data-faq-schema="qaroo-faq"]');
-      if (existing) existing.remove();
-    };
-  }, []);
 
   return (
     <>
@@ -178,6 +142,7 @@ export default function Home() {
         title="Qaroo India | IT Courses & Digital Solutions in Coimbatore"
         description="Job-ready IT courses with internships and placement support, plus software, CRM and digital marketing for businesses. Offices in Coimbatore and Chennai."
         path="/"
+        jsonLd={buildFAQSchema(HOME_FAQS)}
       />
       {/* ========== HERO - deep-red stage with interactive background atoms ========== */}
       <HomeHero
@@ -564,22 +529,12 @@ export default function Home() {
           </div>
 
           <div className="reveal">
-            <details className="faq-item" open>
-              <summary>Do you work with businesses and train individuals at the same time?</summary>
-              <p>Yes - Business Solutions and Learning are two divisions of the same organization, run to the same standard.</p>
-            </details>
-            <details className="faq-item">
-              <summary>Where are you based?</summary>
-              <p>Head office in Coimbatore, branch office in Chennai (Pallavaram). Both business and learning enquiries can reach either office.</p>
-            </details>
-            <details className="faq-item">
-              <summary>How do I see your CSR project history?</summary>
-              <p>The CSR Projects section above lists our programs by year - 2024-25 and 2025-26 - with full details added as each project is confirmed.</p>
-            </details>
-            <details className="faq-item">
-              <summary>What is the MOU Directory?</summary>
-              <p>Our MOU Directory documents every memorandum of understanding on record - who the partner is, what it can offer students, and our assessment of how strong the collaboration actually is.</p>
-            </details>
+            {HOME_FAQS.map((f, i) => (
+              <details className="faq-item" key={f.q} open={i === 0}>
+                <summary>{f.q}</summary>
+                <p>{f.a}</p>
+              </details>
+            ))}
           </div>
         </Container>
       </section>

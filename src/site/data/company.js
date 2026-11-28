@@ -13,15 +13,29 @@ export const COMPANY = {
   whatsapp: '+91 98944 68201',
   offices: [
     {
+      id: 'coimbatore-office',
       title: 'Head Office - Coimbatore',
       lines: ['No.3A, 3rd Floor, Sri Ram Towers,', 'Lakshmi Mills Junction, P N Palayam,', 'Coimbatore - 641 037'],
       phone: '',
+      // The same address, field by field, for search engines (structured data).
+      // Name, address and phone must match the Google Business Profile exactly.
+      address: { street: 'No.3A, 3rd Floor, Sri Ram Towers, Lakshmi Mills Junction, P N Palayam', locality: 'Coimbatore', region: 'Tamil Nadu', postalCode: '641037', country: 'IN' },
+      landmark: 'Opposite LuLu Hypermarket',
+      geo: { latitude: 11.021564, longitude: 77.017198 },
     },
     {
+      id: 'chennai-office',
       title: 'Branch Office - Chennai',
       lines: ['No.13/4, Chavadi Street,', 'Pallavaram, Chennai - 600 043'],
       phone: '+91 99449 91217',
+      address: { street: 'No.13/4, Chavadi Street, Pallavaram', locality: 'Chennai', region: 'Tamil Nadu', postalCode: '600043', country: 'IN' },
+      landmark: '',
+      geo: null,
     },
   ],
   hours: { days: 'Monday - Saturday', time: '9:00 AM - 6:00 PM IST' },
+  /** Opening hours for structured data (24-hour clock). */
+  openingHours: { days: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'], opens: '09:00', closes: '18:00' },
+  /** Official profiles. Add the Google Business Profile, LinkedIn and YouTube links here when available. */
+  sameAs: ['https://www.facebook.com/qarootech/', 'https://www.instagram.com/qarootech/'],
 };

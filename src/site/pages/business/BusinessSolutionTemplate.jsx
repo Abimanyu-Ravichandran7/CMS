@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { Container, Row, Col, Accordion, Breadcrumb } from 'react-bootstrap';
 import { Link } from 'react-router';
 import Seo from '../../components/Seo.jsx';
+import { buildFAQSchema } from '../../data/seoData.js';
+import { mergeFaqs, seoPageSchemas, solutionPath } from '../../seo/registry.js';
 import LinedSection from '../../components/LinedSection.jsx';
 import PageBackdrop from '../../components/PageBackdrop.jsx';
 import BrochureGate from '../../components/BrochureGate';
@@ -93,9 +95,10 @@ function TwoUp({ left, right }) {
 
 export default function BusinessSolutionTemplate({ solution, otherSolutions, seoData }) {
   const isServicePath = seoData || window.location.pathname.startsWith('/services');
-  const path = seoData
-    ? `/services/${seoData.canonical.split('/services/')[1].replace(/\/$/, '')}`
-    : `/business-solutions/${solution.slug}`;
+  const path = seoData?.canonical ? new URL(seoData.canonical).pathname : `/business-solutions/${solution.slug}`;
+  // The FAQ shown and the FAQ structured data are the same list.
+  const faqs = mergeFaqs(seoData?.faqs ?? [], solution.faq ?? []);
+  const schemas = seoData ? seoPageSchemas(path, faqs) : [buildFAQSchema(faqs)].filter(Boolean);
   // The proposal is handed over only after the visitor has said who they are,
   // so the button opens the form rather than the document.
   const [brochureOpen, setBrochureOpen] = useState(false);
@@ -125,8 +128,7 @@ export default function BusinessSolutionTemplate({ solution, otherSolutions, seo
         title={seoData?.title || solution.metaTitle}
         description={seoData?.description || solution.metaDescription}
         path={path}
-        jsonLd={seoData?.schema}
-        jsonLdId="service-schema"
+        jsonLd={schemas}
       />
 
       {/* Hero - the shared band, with the gold rule, corner glow and foot
@@ -263,7 +265,7 @@ export default function BusinessSolutionTemplate({ solution, otherSolutions, seo
       <SoftSection narrow>
         <SectionTitle eyebrow="FAQ" title="Frequently asked questions" />
         <Accordion defaultActiveKey="0" style={{ borderRadius: '14px', overflow: 'hidden' }}>
-          {solution.faq.map((f, i) => (
+          {faqs.map((f, i) => (
             <Accordion.Item eventKey={String(i)} key={f.q}>
               <Accordion.Header>{f.q}</Accordion.Header>
               <Accordion.Body style={{ fontSize: '14.5px', color: 'var(--eduact-text)' }}>
@@ -284,7 +286,7 @@ export default function BusinessSolutionTemplate({ solution, otherSolutions, seo
                 <div className="eduact-card reveal" style={{ height: '100%' }}>
                   <h3>{s.pageName}</h3>
                   <p>{s.shortDescription}</p>
-                  <Link to={`/business-solutions/${s.slug}`} className="card-link">View solution {'->'}</Link>
+                  <Link to={solutionPath(s.slug)} className="card-link">View solution {'->'}</Link>
                 </div>
               </Col>
             ))}

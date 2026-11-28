@@ -1,0 +1,289 @@
+/**
+ * The public website's search rules, in one place. The pages in the browser
+ * (components/Seo.jsx), the prerendered HTML (scripts/site/prerender.mjs)
+ * and the sitemap (scripts/site/build-sitemap.mjs) all use these, so they can
+ * never disagree about a page's address, title, FAQs or structured data.
+ *
+ *  - One address per page: no trailing slash (except the home page), and a
+ *    page shown under two addresses names one of them as canonical
+ *    (/learning-programs/ui-ux-design -> /courses/ui-ux-design-course-coimbatore).
+ *  - Course FAQs and structured data come from the same list as the visible
+ *    FAQ, as Google requires.
+ *  - Fees, duration, batches, trainers and placements appear only when given
+ *    in data/courseFacts.js.
+ *  - Name, address and phone come only from data/company.js.
+ */
+
+import { COMPANY } from '../data/company.js';
+import { COURSE_FACTS } from '../data/courseFacts.js';
+import { COURSE_PROGRAMS, DIGITAL_MARKETING_FAQ, DIGITAL_MARKETING_MODULES, RELATED_COURSES } from '../data/coursePrograms.js';
+import { PROGRAMS } from '../data/programs.js';
+import { buildBreadcrumbSchema, buildFAQSchema, SEO_PAGES } from '../data/seoData.js';
+import { SITE_URL } from '../data/site.js';
+
+const isEmpty = (v) => v == null || v === '' || (Array.isArray(v) && v.length === 0);
+
+/* Programmes ---------------------------------------------------------------- */
+
+/** The code copy of a programme, with the digital marketing syllabus that was missing everywhere. */
+function completeProgram(p) {
+  if (p.slug !== 'digital-marketing') return p;
+  return {
+    ...p,
+    modules: isEmpty(p.modules) ? DIGITAL_MARKETING_MODULES : p.modules,
+    faq: isEmpty(p.faq) ? DIGITAL_MARKETING_FAQ : p.faq,
+    certification: p.certification || 'Certification can be provided after successful completion of the applicable Digital Marketing training program.',
+  };
+}
+
+export const ALL_PROGRAMS = [...PROGRAMS.map(completeProgram), ...COURSE_PROGRAMS];
+
+export function findProgram(slug) {
+  return ALL_PROGRAMS.find((p) => p.slug === slug) ?? null;
+}
+
+/**
+ * A programme from the website admin (database) with every empty field taken
+ * from the code copy, so a field never filled in the admin still shows.
+ */
+export function mergeProgram(fromDatabase, fromCode) {
+  if (!fromDatabase) return fromCode ?? null;
+  if (!fromCode) return fromDatabase;
+  const out = { ...fromCode };
+  for (const [key, value] of Object.entries(fromDatabase)) if (!isEmpty(value)) out[key] = value;
+  return out;
+}
+
+/* Addresses ----------------------------------------------------------------- */
+
+const COURSE_FOR_PROGRAM = {};
+const SERVICE_FOR_SOLUTION = {};
+for (const [path, seo] of Object.entries(SEO_PAGES)) {
+  if (!seo.internalSlug) continue;
+  if (path.startsWith('/courses/')) COURSE_FOR_PROGRAM[seo.internalSlug] ??= path;
+  else if (path.startsWith('/services/')) SERVICE_FOR_SOLUTION[seo.internalSlug] ??= path;
+}
+
+const ALIASES = { '/about.html': '/about', '/contact.html': '/contact' };
+
+/** '/courses/x/' -> '/courses/x'; query, hash and repeated slashes removed. */
+export function normalizePath(pathname = '/') {
+  let p = String(pathname).split(/[?#]/)[0] || '/';
+  p = p.replace(/\/{2,}/g, '/');
+  if (p.length > 1) p = p.replace(/\/+$/, '');
+  return p || '/';
+}
+
+/** The one address search engines should index for whatever is shown at `pathname`. */
+export function canonicalPath(pathname) {
+  const p = normalizePath(pathname);
+  if (ALIASES[p]) return ALIASES[p];
+  let m = /^\/learning-programs\/([^/]+)$/.exec(p);
+  if (m && COURSE_FOR_PROGRAM[m[1]]) return COURSE_FOR_PROGRAM[m[1]];
+  m = /^\/business-solutions\/([^/]+)$/.exec(p);
+  if (m && SERVICE_FOR_SOLUTION[m[1]]) return SERVICE_FOR_SOLUTION[m[1]];
+  return p;
+}
+
+export const absoluteUrl = (path) => `${SITE_URL}${path === '/' ? '/' : path}`;
+export const canonicalUrl = (pathname) => absoluteUrl(canonicalPath(pathname));
+
+/** Where to link a programme: its course landing page when it has one. */
+export const programPath = (slug) => COURSE_FOR_PROGRAM[slug] ?? `/learning-programs/${slug}`;
+/** Where to link a business solution: its service page when it has one. */
+export const solutionPath = (slug) => SERVICE_FOR_SOLUTION[slug] ?? `/business-solutions/${slug}`;
+
+/* Course pages ---------------------------------------------------------------- */
+
+/** Every course landing page, in the order they are listed (menus, hub, footer, sitemap). */
+export const COURSE_PAGES = Object.entries(SEO_PAGES)
+  .filter(([path]) => path.startsWith('/courses/'))
+  .map(([path, seo]) => ({ path, seo, name: seo.h1, shortName: seo.breadcrumb || seo.courseName, description: seo.description }));
+
+export function courseSeo(pathname) {
+  const p = normalizePath(pathname);
+  return p.startsWith('/courses/') ? (SEO_PAGES[p] ?? null) : null;
+}
+
+export function factsFor(pathname) {
+  return COURSE_FACTS[normalizePath(pathname)] ?? null;
+}
+
+export const formatInr = (amount) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(amount);
+
+const MODE_WORDS = { classroom: 'Classroom training at our Coimbatore centre', online: 'Live online classes' };
+const modeText = (modes) => modes.map((m) => MODE_WORDS[String(m).toLowerCase()] ?? m).join('; ');
+
+/** The facts that were filled in, as label/value rows for the page. */
+export function factRows(facts) {
+  if (!facts) return [];
+  const rows = [];
+  if (facts.fee) rows.push({ label: 'Course fee', value: `${formatInr(facts.fee)}${facts.feeNote ? ` (${facts.feeNote})` : ''}` });
+  if (facts.duration) rows.push({ label: 'Duration', value: facts.duration });
+  if (facts.hours) rows.push({ label: 'Training hours', value: `${facts.hours} hours` });
+  if (!isEmpty(facts.modes)) rows.push({ label: 'Learning modes', value: modeText(facts.modes) });
+  if (facts.batches) rows.push({ label: 'Batches', value: facts.batches });
+  if (facts.nextBatch) rows.push({ label: 'Next batch', value: facts.nextBatch });
+  if (facts.placements) rows.push({ label: 'Placements', value: facts.placements });
+  if (!isEmpty(facts.hiringPartners)) rows.push({ label: 'Hiring partners', value: facts.hiringPartners.join(', ') });
+  return rows;
+}
+
+/** FAQs answered from the facts (fee, duration, batches, trainers, placements) once given. */
+export function factFaqs(courseName, facts) {
+  if (!facts) return [];
+  const name = courseName || 'course';
+  const out = [];
+  if (facts.fee) {
+    out.push({ q: `What is the fee for the ${name} in Coimbatore?`, a: `The ${name} fee is ${formatInr(facts.fee)}.${facts.feeNote ? ` ${facts.feeNote}` : ''}` });
+  }
+  if (facts.duration || facts.hours) {
+    const parts = [facts.duration && `The ${name} runs for ${facts.duration}`, facts.hours && `${facts.duration ? 'with' : `The ${name} has`} ${facts.hours} hours of training`].filter(Boolean);
+    out.push({ q: `How long is the ${name}?`, a: `${parts.join(', ')}.` });
+  }
+  if (!isEmpty(facts.modes) || facts.batches || facts.nextBatch) {
+    const parts = [!isEmpty(facts.modes) && `${modeText(facts.modes)}.`, facts.batches && `${facts.batches}.`, facts.nextBatch && `Next batch: ${facts.nextBatch}.`].filter(Boolean);
+    out.push({ q: `Is the ${name} available in the classroom and online?`, a: parts.join(' ') });
+  }
+  if (!isEmpty(facts.trainers)) {
+    const list = facts.trainers.map((t) => [t.name, t.role, t.experience && `${t.experience}`].filter(Boolean).join(', ')).join('; ');
+    out.push({ q: `Who are the trainers for the ${name}?`, a: `${list}.` });
+  }
+  if (facts.placements || !isEmpty(facts.hiringPartners)) {
+    const parts = [facts.placements, !isEmpty(facts.hiringPartners) && `Learners have been hired by ${facts.hiringPartners.join(', ')}.`].filter(Boolean);
+    out.push({ q: `What is the placement record of the ${name}?`, a: parts.join(' ') });
+  }
+  return out;
+}
+
+const questionKey = (q) => q.trim().toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
+/** Several FAQ lists as one, without repeated questions or empty entries. */
+export function mergeFaqs(...lists) {
+  const seen = new Set();
+  return lists.flat().filter((f) => {
+    if (!f?.q || !f?.a) return false;
+    const key = questionKey(f.q);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+/**
+ * The one FAQ list for a course page: the fact answers, then the page's own
+ * questions, then the programme's, without repeats. The page shows exactly
+ * this list and the FAQ structured data is built from it.
+ */
+export function courseFaqs(seo, program, facts) {
+  const name = seo?.courseName || program?.courseName || program?.pageName;
+  return mergeFaqs(factFaqs(name, facts), seo?.faqs ?? [], program?.faq ?? []);
+}
+
+/** Courses to link from a course page. */
+export function relatedCourses(pathname) {
+  return (RELATED_COURSES[normalizePath(pathname)] ?? [])
+    .map((path) => (SEO_PAGES[path] ? { path, name: SEO_PAGES[path].h1, description: SEO_PAGES[path].description } : null))
+    .filter(Boolean);
+}
+
+/* Structured data ------------------------------------------------------------- */
+
+const ORG_ID = `${SITE_URL}/#organization`;
+const phoneE164 = (p) => (p ? p.replace(/[^\d+]/g, '').replace(/^\+91(\d{5})(\d{5})$/, '+91-$1-$2') : '');
+
+/** The organisation and both offices, from data/company.js only. */
+export function organizationSchema() {
+  const offices = COMPANY.offices.map((o) => ({
+    '@type': ['EducationalOrganization', 'ProfessionalService'],
+    '@id': `${SITE_URL}/#${o.id}`,
+    name: `${COMPANY.name} - ${o.title.replace(/^(Head Office|Branch Office) - /, '')} ${/^Head/.test(o.title) ? 'Head Office' : 'Branch Office'}`,
+    parentOrganization: { '@id': ORG_ID },
+    url: `${SITE_URL}/contact`,
+    image: `${SITE_URL}/logos/qaroo-logo.jpg`,
+    logo: `${SITE_URL}/logos/qaroo-logo.jpg`,
+    email: COMPANY.email,
+    telephone: phoneE164(o.phone || COMPANY.primaryPhone),
+    address: {
+      '@type': 'PostalAddress',
+      streetAddress: o.address.street,
+      addressLocality: o.address.locality,
+      addressRegion: o.address.region,
+      postalCode: o.address.postalCode,
+      addressCountry: o.address.country,
+    },
+    ...(o.geo ? { geo: { '@type': 'GeoCoordinates', latitude: o.geo.latitude, longitude: o.geo.longitude } } : {}),
+    openingHoursSpecification: { '@type': 'OpeningHoursSpecification', dayOfWeek: COMPANY.openingHours.days, opens: COMPANY.openingHours.opens, closes: COMPANY.openingHours.closes },
+  }));
+  return {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'Organization',
+        '@id': ORG_ID,
+        name: COMPANY.name,
+        alternateName: ['Qaroo', 'Qaroo Tech & Learnings'],
+        url: `${SITE_URL}/`,
+        logo: `${SITE_URL}/logos/qaroo-logo.jpg`,
+        email: COMPANY.email,
+        telephone: phoneE164(COMPANY.primaryPhone),
+        sameAs: COMPANY.sameAs,
+        contactPoint: COMPANY.phones.map((p, i) => ({ '@type': 'ContactPoint', telephone: phoneE164(p), contactType: i === 0 ? 'customer service' : 'sales', areaServed: 'IN', availableLanguage: ['English', 'Tamil'] })),
+        department: offices.map((o) => ({ '@id': o['@id'] })),
+      },
+      { '@type': 'WebSite', '@id': `${SITE_URL}/#website`, url: `${SITE_URL}/`, name: 'Qaroo India', publisher: { '@id': ORG_ID }, inLanguage: 'en-IN' },
+      ...offices,
+    ],
+  };
+}
+
+/** The Course structured data for a course page. A price is included only when the fee is known. */
+export function courseSchema(pathname, seo, program, facts) {
+  const url = canonicalUrl(pathname);
+  const base = seo?.schema ? JSON.parse(JSON.stringify(seo.schema)) : {};
+  const schema = {
+    '@context': 'https://schema.org',
+    '@type': 'Course',
+    name: seo?.h1 || program?.pageName,
+    description: seo?.description || program?.shortDescription,
+    inLanguage: 'en',
+    ...base,
+    url,
+    provider: { '@type': 'EducationalOrganization', '@id': ORG_ID, name: COMPANY.name, sameAs: `${SITE_URL}/` },
+  };
+  if (!isEmpty(program?.learn)) schema.teaches = program.learn;
+  if (!isEmpty(program?.modules)) {
+    schema.syllabusSections = program.modules.map((m) => ({ '@type': 'Syllabus', name: m.title, description: (m.items || []).join(', ') }));
+  }
+  // An offer without a price is incomplete; one is added only with a real fee.
+  delete schema.offers;
+  if (facts?.fee) schema.offers = { '@type': 'Offer', category: 'Paid', price: facts.fee, priceCurrency: 'INR', url, availability: 'https://schema.org/InStock' };
+  const modes = (facts?.modes ?? []).map((m) => (/online/i.test(m) ? 'Online' : 'Onsite'));
+  if (modes.length || facts?.hours) {
+    schema.hasCourseInstance = {
+      '@type': 'CourseInstance',
+      ...(modes.length ? { courseMode: [...new Set(modes)] } : {}),
+      ...(facts?.hours ? { courseWorkload: `PT${facts.hours}H` } : {}),
+      location: { '@id': `${SITE_URL}/#coimbatore-office` },
+    };
+  }
+  return schema;
+}
+
+/**
+ * Structured data of a hand-written page in SEO_PAGES (home, hubs, services):
+ * breadcrumbs, its own schema (with the context it lacked) and its FAQ.
+ * A service page passes the FAQ list it shows.
+ */
+export function seoPageSchemas(pathname, faqs) {
+  const p = normalizePath(pathname);
+  const seo = SEO_PAGES[p];
+  if (!seo) return [];
+  const own = seo.schema ? { '@context': 'https://schema.org', ...JSON.parse(JSON.stringify(seo.schema)), url: canonicalUrl(p) } : null;
+  return [buildBreadcrumbSchema(seo.breadcrumbs), own, buildFAQSchema(faqs ?? seo.faqs)].filter(Boolean);
+}
+
+/** Breadcrumb, Course and FAQ structured data for a course page, in that order. */
+export function coursePageSchemas(pathname, seo, program, facts) {
+  return [buildBreadcrumbSchema(seo?.breadcrumbs), courseSchema(pathname, seo, program, facts), buildFAQSchema(courseFaqs(seo, program, facts))].filter(Boolean);
+}

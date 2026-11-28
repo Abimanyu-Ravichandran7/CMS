@@ -1,0 +1,133 @@
+# Search visibility (SEO)
+
+How Qaroo India's website is set up to be found for searches like **"UI/UX course in
+Coimbatore"**, what was fixed, and what only the institute can do. The code work is done;
+most of what remains is outside the code, and it matters as much.
+
+## 1. Where things stand (28 November 2026)
+
+- A web search for "UI UX design course in Coimbatore", "data analyst course in Coimbatore
+  fees placement" and even "Qaroo India Coimbatore courses" did not show qaroo.in at all.
+  Competitors that do show: FITA, ACTE, Xplore IT Corp, IntelliMindz, Intellipaat,
+  DataMites, Skyappz (through articles on dev.to). In Google, search `site:qaroo.in` to see
+  how many pages are indexed; Search Console (section 3) gives the exact picture.
+- The live site is still the old project. **Nothing below helps until the new site is
+  deployed** to www.qaroo.in.
+
+## 2. What was fixed in the website
+
+| Problem | Fix |
+|---|---|
+| Over 30 pages reached Google looking like copies of the home page (same title, heading, and a canonical tag pointing at the home page) | Every public page is now built as real HTML with its own title, description, canonical address, headings, content and structured data (52 pages) |
+| Mistyped or removed addresses showed the home page | Unknown addresses get a neutral page shell with no canonical; a missing page or course tells search engines not to index it |
+| Each course page had two competing official addresses (with and without a trailing slash) | One address per page, no trailing slash; `/courses/x/` redirects to `/courses/x` |
+| The same course at two addresses (`/learning-programs/ui-ux-design` and `/courses/ui-ux-design-course-coimbatore`), the same for services; menus linked to both | The second address names the course or service page as canonical; menus, hub, footer and sitemap link to the canonical page only |
+| Course pages were thin (about 300 words; the UI/UX page showed 6 of 12 modules) | Full syllabus, tools, careers, who can join, certification, FAQs and related courses: 700–930 words per course page |
+| 12 of the requested courses had no page | New pages: data analyst, Python, Java, web designing (HTML, CSS), Figma, graphic design, 3D animation, ethical hacking, Tally with GST, AWS, Azure, cloud computing. Full stack now says MERN stack. Digital marketing got the syllabus it never had |
+| The visible FAQ and the FAQ structured data were different lists | One list for both, on every course, service and the home page |
+| Course structured data had a "price" with no price, and no `@context` | Generated, valid Course data; a price only from a real fee |
+| Address "No 3" in one place and "No.3A" in another; the Chennai office listed with the Coimbatore phone | Name, address and phone come only from `src/site/data/company.js`, everywhere |
+| Sitemap listed duplicates and mixed addresses | Generated from the same page list: 40 pages, each once |
+| Course pages were not linked from the courses hub or the rest of the site | The hub, the footer of every page and the HTML sitemap link every course page; each course links three related courses |
+| No way to verify the site with Google or Bing | `GOOGLE_SITE_VERIFICATION` and `BING_SITE_VERIFICATION` build settings (see DEPLOYMENT.md) |
+
+Pages with fees, duration, batch timings, trainers or placement figures: **none yet**. These
+are facts only the institute can give (section 4), and the site shows nothing in their place.
+
+## 3. What only the institute can do, in order of impact
+
+1. **Deploy the new site** (push the code, then follow MIGRATION.md's cut-over list).
+2. **Google Search Console** (free): verify www.qaroo.in (a DNS TXT record, or the HTML tag
+   through `GOOGLE_SITE_VERIFICATION`), submit `https://www.qaroo.in/sitemap.xml`, then use
+   "URL inspection → Request indexing" on the course pages. Do the same in Bing Webmaster
+   Tools (it can import from Search Console).
+3. **Google Business Profile** for the Coimbatore office (and Chennai). For "course in
+   Coimbatore" searches, the map results at the top usually decide who gets the call.
+   - Name exactly as on the website, no added keywords; the same address and phone as the
+     website (`company.js`: confirm "No.3A" and the Chennai number +91 99449 91217).
+   - Primary category for the training business (for example "Computer training school").
+   - Add each course as a product or service, with its description and a link to its page.
+   - Photos of the building, signage, classrooms and students in class; opening hours.
+   - A short post every week (new batch, a student's project, a placement).
+4. **Reviews**: ask every student at the end of their course for a Google review, and reply
+   to every review. Never buy or write reviews: Google removes them and can suspend the
+   profile.
+5. **Course facts** (section 4): fee, duration, batches, trainers, placements.
+6. **Confirm each new course page**: the syllabus of the 12 new pages is a draft of the
+   standard industry syllabus. Correct it to what is taught, and remove any course that is
+   not offered (delete its entry; the menus, hub, sitemap and footer follow automatically).
+7. **Listings with the same name, address and phone**: Justdial, Sulekha, UrbanPro,
+   IndiaMART, Coursetakers.
+8. **Links from other sites**: ask the 14 MOU colleges and CSR partners to link to
+   qaroo.in from their partner or news pages; share student success stories on LinkedIn with
+   a link to the course page. One link from a college website is worth more than many
+   directory listings.
+9. **Articles** answering the questions people search for, for each course: "fees in
+   Coimbatore 2026", "syllabus", "salary for freshers", "career roadmap", "X vs Y". The site
+   has no articles section yet; that is the next thing to build (section 6).
+
+Realistic timing: movement in Search Console within 2–3 months of going live; top
+positions for competitive searches typically take 4–9 months of steady reviews, links and
+content. No one can honestly guarantee the first position.
+
+## 4. Course facts: where to fill them in
+
+`src/site/data/courseFacts.js` has one entry per course page. Fill in only what is
+confirmed; empty fields are not shown.
+
+| Field | Example | Appears as |
+|---|---|---|
+| `fee` | `45000` | "Course fee" on the page, a fee FAQ, and the price in the Course structured data |
+| `feeNote` | `'Including GST. EMI available.'` | next to the fee |
+| `duration`, `hours` | `'4 months'`, `120` | "How long is the course?" FAQ |
+| `modes`, `batches`, `nextBatch` | `['Classroom', 'Online']`, `'Weekend batches'` | "classroom and online?" FAQ |
+| `trainers` | `[{ name, role, experience }]` | "Your trainers" (only with each trainer's consent) |
+| `placements`, `hiringPartners` | a verifiable sentence; company names | "Placement record" FAQ |
+
+Existing pages say "95% placement rate" and "100% placement support" (carried over from the
+old site). Keep such figures only if you can prove them; Google and consumer law both treat
+unprovable claims as misleading.
+
+## 5. Keyword map: one page per course
+
+| Course | Page | Main search | Also targets |
+|---|---|---|---|
+| UI/UX design | /courses/ui-ux-design-course-coimbatore | ui ux course in coimbatore | ui ux design training, fees, syllabus, with placement |
+| Figma | /courses/figma-course-coimbatore | figma course in coimbatore | figma training, prototyping |
+| Full stack (MERN) | /courses/full-stack-developer-course-coimbatore | full stack developer course in coimbatore | mern stack course, fees, placement |
+| Web designing | /courses/web-designing-course-coimbatore | web designing course in coimbatore | html css course, javascript basics |
+| Java | /courses/java-course-coimbatore | java course in coimbatore | java training, spring boot |
+| Python | /courses/python-course-coimbatore | python course in coimbatore | python training for beginners, django |
+| Data analyst | /courses/data-analyst-course-coimbatore | data analyst course in coimbatore | power bi course, sql, fees |
+| Data science | /courses/data-science-course-coimbatore | data science course in coimbatore | with placement, fees |
+| AI & ML | /courses/ai-machine-learning-course-coimbatore | ai and machine learning course in coimbatore | artificial intelligence training |
+| Cyber security | /courses/cyber-security-course-coimbatore | cyber security course in coimbatore | network security training |
+| Ethical hacking | /courses/ethical-hacking-course-coimbatore | ethical hacking course in coimbatore | penetration testing, ceh topics |
+| Cloud computing | /courses/cloud-computing-course-coimbatore | cloud computing course in coimbatore | devops, docker, kubernetes |
+| AWS | /courses/aws-course-coimbatore | aws course in coimbatore | aws training, certification |
+| Azure | /courses/azure-course-coimbatore | azure course in coimbatore | az-900, az-104 |
+| Digital marketing | /courses/digital-marketing-course-coimbatore | digital marketing course in coimbatore | seo course, google ads |
+| Graphic design | /courses/graphic-design-course-coimbatore | graphic design course in coimbatore | photoshop, illustrator |
+| 3D animation | /courses/3d-animation-course-coimbatore | 3d animation course in coimbatore | blender, maya, animation course |
+| Tally | /courses/tally-course-coimbatore | tally course in coimbatore | tally prime with gst |
+
+Rules that keep this working: one page per course (no near-copies for other cities unless
+the course is really taught there, with its own content); keep facts current (an old batch
+date hurts); link new articles to their course page.
+
+## 6. For developers
+
+- One source of rules: `src/site/seo/registry.js` (canonical addresses, course FAQs,
+  structured data, facts). The browser (`components/Seo.jsx`), the prerender
+  (`scripts/site/prerender.mjs`) and the sitemap (`scripts/site/build-sitemap.mjs`) all use
+  it; `scripts/site/pages.mjs` lists the prerendered pages.
+- Course content: `src/site/data/coursePrograms.js` (new courses) and `programs.js`; page
+  titles: `src/site/data/seoData.js`. In the browser, content edited in the website admin
+  wins, and any field left empty there falls back to the code copy.
+- Vercel: `cleanUrls` and `trailingSlash: false`; pages are `dist/<route>.html`; any other
+  address is served `dist/spa.html` (no canonical). The standalone server does the same.
+- Prerendered HTML is built at deploy time from the code copy; after editing a course in
+  the website admin, redeploy so the prerendered HTML matches.
+- Tests: `src/site/seo/registry.test.js`, `src/site/components/Seo.test.jsx`.
+- Next: an articles (blog) section in the website admin, with its own prerendered pages
+  and sitemap entries.

@@ -58,6 +58,7 @@ The browser calls `/api/v1` on the same domain, so `HttpOnly; Secure; SameSite=S
 | `INSTITUTE_NAME` | shown on receipts and reports (editable later in Settings) |
 | `EMAIL_TRANSPORT` | `smtp` or `disabled`; production refuses `log` |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `EMAIL_FROM` | your mail provider, when `EMAIL_TRANSPORT=smtp` |
+| `GOOGLE_SITE_VERIFICATION`, `BING_SITE_VERIFICATION` | optional: the token from Google Search Console / Bing Webmaster Tools ("HTML tag" method). Added to every website page at build time. A DNS TXT record is an alternative that needs no setting. See [SEO.md](SEO.md) |
 
 These need nothing on Vercel; the server picks the right value itself:
 

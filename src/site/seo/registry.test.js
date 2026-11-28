@@ -1,0 +1,159 @@
+/**
+ * The website's search rules: one address per page, every course page
+ * complete, FAQ structured data equal to the visible FAQ, prices only from
+ * real fees, the business details only from company.js, and a sitemap with
+ * each page once.
+ */
+
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { sitePages } from '../../../scripts/site/pages.mjs';
+import { COMPANY } from '../data/company.js';
+import { COURSE_FACTS } from '../data/courseFacts.js';
+import { COURSE_PROGRAMS, RELATED_COURSES } from '../data/coursePrograms.js';
+import { SEO_PAGES } from '../data/seoData.js';
+import * as R from './registry.js';
+
+const SITE = 'https://www.qaroo.in';
+
+describe('course pages', () => {
+  it('cover every course the institute asked to rank for', () => {
+    const wanted = {
+      'ui/ux': '/courses/ui-ux-design-course-coimbatore',
+      'full stack (MERN)': '/courses/full-stack-developer-course-coimbatore',
+      'ai and ml': '/courses/ai-machine-learning-course-coimbatore',
+      'data analyst': '/courses/data-analyst-course-coimbatore',
+      'data science': '/courses/data-science-course-coimbatore',
+      'graphic design': '/courses/graphic-design-course-coimbatore',
+      '3d and animation': '/courses/3d-animation-course-coimbatore',
+      'ethical hacking': '/courses/ethical-hacking-course-coimbatore',
+      'cyber security': '/courses/cyber-security-course-coimbatore',
+      tally: '/courses/tally-course-coimbatore',
+      java: '/courses/java-course-coimbatore',
+      python: '/courses/python-course-coimbatore',
+      'html and css': '/courses/web-designing-course-coimbatore',
+      figma: '/courses/figma-course-coimbatore',
+      'digital marketing': '/courses/digital-marketing-course-coimbatore',
+      aws: '/courses/aws-course-coimbatore',
+      azure: '/courses/azure-course-coimbatore',
+      'cloud computing': '/courses/cloud-computing-course-coimbatore',
+    };
+    const paths = R.COURSE_PAGES.map((c) => c.path);
+    for (const [topic, path] of Object.entries(wanted)) expect(paths, topic).toContain(path);
+    expect(SEO_PAGES['/courses/full-stack-developer-course-coimbatore'].title).toMatch(/MERN/);
+  });
+
+  it('each have content, a unique title, a full-length description and their own address', () => {
+    const titles = new Set();
+    for (const c of R.COURSE_PAGES) {
+      const program = R.findProgram(c.seo.internalSlug);
+      expect(program, c.path).toBeTruthy();
+      expect(program.modules.length, `${c.path} syllabus`).toBeGreaterThanOrEqual(7);
+      expect(program.faq.length + (c.seo.faqs?.length ?? 0), `${c.path} faqs`).toBeGreaterThanOrEqual(5);
+      expect(c.seo.h1, c.path).toMatch(/Coimbatore/);
+      expect(c.seo.title.length, `${c.path} title`).toBeLessThanOrEqual(65);
+      expect(c.seo.description.length, `${c.path} description`).toBeGreaterThanOrEqual(120);
+      expect(c.seo.description.length, `${c.path} description`).toBeLessThanOrEqual(165);
+      expect(titles.has(c.seo.title), `duplicate title ${c.seo.title}`).toBe(false);
+      titles.add(c.seo.title);
+      expect(c.seo.canonical).toBe(`${SITE}${c.path}`);
+      expect(c.seo.breadcrumbs.at(-1).item).toBe(`${SITE}${c.path}`);
+      expect(COURSE_FACTS[c.path], `${c.path} has a facts entry`).toBeTruthy();
+    }
+  });
+
+  it('link only to course pages that exist', () => {
+    for (const [from, list] of Object.entries(RELATED_COURSES)) {
+      expect(SEO_PAGES[from], from).toBeTruthy();
+      for (const to of list) expect(SEO_PAGES[to], `${from} -> ${to}`).toBeTruthy();
+    }
+  });
+
+  it('make no claims in the new content that only the institute can back up', () => {
+    // Fees, placement rates and guarantees belong in courseFacts.js, from the institute.
+    const text = JSON.stringify(COURSE_PROGRAMS);
+    expect(text).not.toMatch(/%|₹|\bRs\.?\s?\d|guarantee|100 ?percent|No\.? ?1|best institute/i);
+  });
+
+  it('show every fact only once it is given (nothing is a placeholder)', () => {
+    for (const facts of Object.values(COURSE_FACTS)) expect(R.factRows(facts)).toEqual([]);
+    const facts = { fee: 45000, feeNote: 'Including GST.', duration: '4 months', hours: 120, modes: ['Classroom', 'Online'], batches: 'Weekend batches', nextBatch: '', trainers: [{ name: 'A Trainer', role: 'UX Lead', experience: '8 years' }], placements: '', hiringPartners: [] };
+    expect(R.factRows(facts).map((r) => r.label)).toEqual(['Course fee', 'Duration', 'Training hours', 'Learning modes', 'Batches']);
+    const questions = R.factFaqs('UI/UX Design Course', facts).map((f) => f.q);
+    expect(questions).toEqual([
+      'What is the fee for the UI/UX Design Course in Coimbatore?',
+      'How long is the UI/UX Design Course?',
+      'Is the UI/UX Design Course available in the classroom and online?',
+      'Who are the trainers for the UI/UX Design Course?',
+    ]);
+  });
+});
+
+describe('one address per page', () => {
+  it('drops trailing slashes and points duplicates at their course or service page', () => {
+    expect(R.canonicalPath('/courses/ui-ux-design-course-coimbatore/')).toBe('/courses/ui-ux-design-course-coimbatore');
+    expect(R.canonicalPath('/learning-programs/ui-ux-design')).toBe('/courses/ui-ux-design-course-coimbatore');
+    expect(R.canonicalPath('/learning-programs/graphic-design-animation')).toBe('/courses/graphic-design-course-coimbatore');
+    expect(R.canonicalPath('/learning-programs/software-testing')).toBe('/learning-programs/software-testing');
+    expect(R.canonicalPath('/business-solutions/web-development')).toBe('/services/software-web-development');
+    expect(R.canonicalPath('/about.html')).toBe('/about');
+    expect(R.canonicalUrl('/')).toBe(`${SITE}/`);
+    expect(R.programPath('ui-ux-design')).toBe('/courses/ui-ux-design-course-coimbatore');
+  });
+
+  it('never ends an address in SEO_PAGES with a slash (except the home page)', () => {
+    const text = JSON.stringify(SEO_PAGES);
+    expect(text).not.toMatch(/qaroo\.in\/[^"]+\/"/);
+  });
+});
+
+describe('FAQs and structured data', () => {
+  it('declare exactly the FAQ the page shows', () => {
+    for (const c of R.COURSE_PAGES) {
+      const program = R.findProgram(c.seo.internalSlug);
+      const facts = R.factsFor(c.path);
+      const shown = R.courseFaqs(c.seo, program, facts).map((f) => f.q);
+      const schemas = R.coursePageSchemas(c.path, c.seo, program, facts);
+      const faq = schemas.find((s) => s['@type'] === 'FAQPage');
+      expect(faq.mainEntity.map((q) => q.name), c.path).toEqual(shown);
+      expect(new Set(shown).size, `${c.path} repeats a question`).toBe(shown.length);
+    }
+  });
+
+  it('give a course a price only from a real fee', () => {
+    const c = R.COURSE_PAGES.find((p) => p.path === '/courses/data-science-course-coimbatore');
+    const program = R.findProgram(c.seo.internalSlug);
+    const without = R.courseSchema(c.path, c.seo, program, null);
+    expect(without['@context']).toBe('https://schema.org');
+    expect(without.offers).toBeUndefined();
+    expect(without.provider['@id']).toBe(`${SITE}/#organization`);
+    const withFee = R.courseSchema(c.path, c.seo, program, { fee: 40000, modes: ['Online'], hours: 100 });
+    expect(withFee.offers).toMatchObject({ price: 40000, priceCurrency: 'INR', category: 'Paid' });
+    expect(withFee.hasCourseInstance).toMatchObject({ courseMode: ['Online'], courseWorkload: 'PT100H' });
+  });
+
+  it('take the name, address and phone only from company.js, and index.html carries the same', () => {
+    const org = R.organizationSchema();
+    const offices = org['@graph'].slice(2);
+    expect(offices.map((o) => o.address.streetAddress)).toEqual(COMPANY.offices.map((o) => o.address.street));
+    expect(offices[1].telephone).toBe('+91-99449-91217');
+    const html = readFileSync(resolve(__dirname, '../../../index.html'), 'utf8');
+    const block = html.match(/<script type="application\/ld\+json" id="org-schema">([\s\S]*?)<\/script>/);
+    expect(block, 'index.html org-schema block').toBeTruthy();
+    expect(JSON.parse(block[1])).toEqual(org);
+  });
+});
+
+describe('the sitemap and prerendered pages', () => {
+  it('list each page once, at its own address only', () => {
+    const pages = sitePages();
+    const listed = pages.filter((p) => p.index && p.ownCanonical).map((p) => p.route);
+    expect(new Set(listed).size).toBe(listed.length);
+    for (const c of R.COURSE_PAGES) expect(listed).toContain(c.path);
+    expect(listed).not.toContain('/learning-programs/ui-ux-design');
+    expect(listed.every((r) => r === '/' || !r.endsWith('/'))).toBe(true);
+    const titles = pages.filter((p) => p.ownCanonical).map((p) => p.title);
+    expect(new Set(titles).size, 'unique titles').toBe(titles.length);
+  });
+});

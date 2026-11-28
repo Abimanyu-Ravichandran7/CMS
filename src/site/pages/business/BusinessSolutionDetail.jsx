@@ -5,6 +5,7 @@ import { businessSolutionApi } from '../../api/businessSolutionApi.js';
 import { Shimmer, ErrorState } from '../../components/ui/States';
 import { BUSINESS_SOLUTIONS } from '../../data/businessSolutions.js';
 import { SEO_PAGES } from '../../data/seoData.js';
+import Seo from '../../components/Seo.jsx';
 
 function toTemplate(s) {
   return {
@@ -111,6 +112,7 @@ export default function BusinessSolutionDetail() {
   if (state === 'notfound') {
     return (
       <div className="page-section" style={{ minHeight: '50vh', display: 'flex', alignItems: 'center' }}>
+        <Seo title="Solution not found | Qaroo India" description="This business solution could not be found. See all services from Qaroo India." noindex />
         <ErrorState
           title="Solution not found"
           text="We could not find that business solution. It may have been renamed or removed."

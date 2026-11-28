@@ -3,6 +3,8 @@
   "framework": "vite",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
+  "cleanUrls": true,
+  "trailingSlash": false,
   "redirects": [
     { "source": "/(.*)", "has": [{ "type": "host", "value": "qaroo.in" }], "destination": "https://www.qaroo.in/$1", "permanent": true },
     { "source": "/about.html", "destination": "/about", "permanent": true },
@@ -20,7 +22,7 @@
     { "source": "/app/(.*)", "destination": "/app.html" },
     { "source": "/admin", "destination": "/admin.html" },
     { "source": "/admin/(.*)", "destination": "/admin.html" },
-    { "source": "/((?!assets/|favicon|.*\\..*).*)", "destination": "/index.html" }
+    { "source": "/((?!assets/|favicon|.*\\..*).*)", "destination": "/spa.html" }
   ],
   "crons": [
     { "path": "/api/v1/cron/tick", "schedule": "30 1 * * *" }

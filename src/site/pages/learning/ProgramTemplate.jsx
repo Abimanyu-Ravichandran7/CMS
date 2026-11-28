@@ -6,6 +6,8 @@ import InkLines from '../../components/InkLines.jsx';
 import GradientBlobBackground from '../../components/GradientBlobBackground.jsx';
 import { COMPANY } from '../../data/company.js';
 import BrochureGate from '../../components/BrochureGate';
+import { buildFAQSchema } from '../../data/seoData.js';
+import { courseFaqs, coursePageSchemas, factRows, factsFor, programPath, relatedCourses } from '../../seo/registry.js';
 import './ProgramTemplate.css';
 
 const BLOB_COLORS = ['#172A46', '#B3262D', '#F4C430'];
@@ -51,9 +53,17 @@ function CheckList({ items, cols = 2 }) {
 
 export default function ProgramTemplate({ program, otherPrograms, seoData }) {
   const isCoursePath = seoData || window.location.pathname.startsWith('/courses');
-  const path = seoData
-    ? `/courses/${seoData.canonical.split('/courses/')[1].replace(/\/$/, '')}`
-    : `/learning-programs/${program.slug}`;
+  // A course landing page's own address; a /learning-programs page names its
+  // course page as canonical (see seo/registry.js).
+  const coursePath = seoData?.canonical ? new URL(seoData.canonical).pathname : null;
+  const path = coursePath || `/learning-programs/${program.slug}`;
+  const facts = coursePath ? factsFor(coursePath) : null;
+  const facts_ = factRows(facts);
+  const trainers = facts?.trainers ?? [];
+  // The FAQ shown on the page and the FAQ structured data are the same list.
+  const faqs = courseFaqs(seoData, program, facts);
+  const related = coursePath ? relatedCourses(coursePath) : [];
+  const schemas = coursePath ? coursePageSchemas(coursePath, seoData, program, facts) : [buildFAQSchema(faqs)];
   // The brochure is handed over only after the visitor has told us who they
   // are, so the button opens the form rather than the document.
   const [brochureOpen, setBrochureOpen] = useState(false);
@@ -81,8 +91,7 @@ export default function ProgramTemplate({ program, otherPrograms, seoData }) {
         title={seoData?.title || program.metaTitle}
         description={seoData?.description || program.metaDescription}
         path={path}
-        jsonLd={seoData?.schema}
-        jsonLdId="course-schema"
+        jsonLd={schemas}
       />
 
       {/* Hero */}
@@ -252,37 +261,76 @@ export default function ProgramTemplate({ program, otherPrograms, seoData }) {
       <section className="page-section">
         <Container>
           <Row className="g-4">
-            <Col md={6} lg={4}>
-              <div className="eduact-card reveal" style={{ height: '100%' }}>
-                <span className="idx">Certification</span>
-                <h3>Get certified</h3>
-                <p>{program.certification}</p>
-              </div>
-            </Col>
-            <Col md={6} lg={4}>
-              <div className="eduact-card reveal" style={{ height: '100%' }}>
-                <span className="idx">Career Support</span>
-                <h3>Placement support</h3>
-                <p>{program.placement}</p>
-              </div>
-            </Col>
-            <Col md={12} lg={4}>
-              <div className="eduact-card reveal" style={{ height: '100%' }}>
-                <span className="idx">Flexibility</span>
-                <h3>Learning modes</h3>
-                <ChipList items={program.modes} />
-              </div>
-            </Col>
+            {program.certification && (
+              <Col md={6} lg={4}>
+                <div className="eduact-card reveal" style={{ height: '100%' }}>
+                  <span className="idx">Certification</span>
+                  <h3>Get certified</h3>
+                  <p>{program.certification}</p>
+                </div>
+              </Col>
+            )}
+            {program.placement && (
+              <Col md={6} lg={4}>
+                <div className="eduact-card reveal" style={{ height: '100%' }}>
+                  <span className="idx">Career Support</span>
+                  <h3>Placement support</h3>
+                  <p>{program.placement}</p>
+                </div>
+              </Col>
+            )}
+            {program.modes.length > 0 && (
+              <Col md={12} lg={4}>
+                <div className="eduact-card reveal" style={{ height: '100%' }}>
+                  <span className="idx">Flexibility</span>
+                  <h3>Learning modes</h3>
+                  <ChipList items={program.modes} />
+                </div>
+              </Col>
+            )}
           </Row>
         </Container>
       </section>
+
+      {(facts_.length > 0 || trainers.length > 0) && (
+        <section className="page-section">
+          <Container style={{ maxWidth: '960px' }}>
+            <SectionTitle eyebrow="Course details" title={`${seoData?.courseName || program.pageName}: fees, duration and batches`} />
+            {facts_.length > 0 && (
+              <dl className="lt-facts" style={{ display: 'grid', gridTemplateColumns: 'minmax(140px, max-content) 1fr', gap: '10px 24px', fontSize: '15px' }}>
+                {facts_.map((row) => (
+                  <div key={row.label} style={{ display: 'contents' }}>
+                    <dt style={{ fontWeight: 700, color: 'var(--eduact-black)' }}>{row.label}</dt>
+                    <dd style={{ margin: 0, color: 'var(--eduact-text)' }}>{row.value}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+            {trainers.length > 0 && (
+              <>
+                <h3 className="lt-title" style={{ fontSize: '22px', marginTop: '28px' }}>Your trainers</h3>
+                <Row className="g-3">
+                  {trainers.map((t) => (
+                    <Col md={6} key={t.name}>
+                      <div className="eduact-card" style={{ height: '100%' }}>
+                        <h4 style={{ fontSize: '17px', marginBottom: '4px' }}>{t.name}</h4>
+                        <p style={{ margin: 0 }}>{[t.role, t.experience].filter(Boolean).join(' · ')}</p>
+                      </div>
+                    </Col>
+                  ))}
+                </Row>
+              </>
+            )}
+          </Container>
+        </section>
+      )}
 
       {/* FAQ */}
       <section className="page-section" style={{ background: 'var(--eduact-soft2)' }}>
         <Container style={{ maxWidth: '860px' }}>
           <SectionTitle eyebrow="FAQ" title="Frequently asked questions" />
           <Accordion defaultActiveKey="0" style={{ borderRadius: '14px', overflow: 'hidden' }}>
-            {program.faq.map((f, i) => (
+            {faqs.map((f, i) => (
               <Accordion.Item eventKey={String(i)} key={f.q}>
                 <Accordion.Header>{f.q}</Accordion.Header>
                 <Accordion.Body style={{ fontSize: '14.5px', color: 'var(--eduact-text)' }}>
@@ -294,8 +342,27 @@ export default function ProgramTemplate({ program, otherPrograms, seoData }) {
         </Container>
       </section>
 
+      {related.length > 0 && (
+        <section className="page-section">
+          <Container>
+            <SectionTitle eyebrow="Related courses" title="You may also like" />
+            <Row className="g-4">
+              {related.map((c) => (
+                <Col md={6} lg={4} key={c.path}>
+                  <div className="eduact-card" style={{ height: '100%' }}>
+                    <h3><Link to={c.path}>{c.name}</Link></h3>
+                    <p>{c.description}</p>
+                    <Link to={c.path} className="card-link">View course {'->'}</Link>
+                  </div>
+                </Col>
+              ))}
+            </Row>
+          </Container>
+        </section>
+      )}
+
       {/* Other programs */}
-      {otherPrograms && otherPrograms.length > 0 && (
+      {!related.length && otherPrograms && otherPrograms.length > 0 && (
         <section className="page-section lt-lines" style={{ position: 'relative', overflow: 'hidden' }}>
           <InkLines mode="light" />
           <Container style={{ position: 'relative', zIndex: 1 }}>
@@ -306,7 +373,7 @@ export default function ProgramTemplate({ program, otherPrograms, seoData }) {
                   <div className="eduact-card reveal" style={{ height: '100%' }}>
                     <h3>{p.pageName}</h3>
                     <p>{p.shortDescription}</p>
-                    <Link to={`/learning-programs/${p.slug}`} className="card-link">View program {'->'}</Link>
+                    <Link to={programPath(p.slug)} className="card-link">View program {'->'}</Link>
                   </div>
                 </Col>
               ))}

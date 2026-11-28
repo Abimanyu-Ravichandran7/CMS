@@ -4,6 +4,7 @@ import { Container } from 'react-bootstrap';
 import JobTemplate from './JobTemplate.jsx';
 import { careerApi } from '../../api/careerApi.js';
 import { Shimmer, ErrorState, EmptyState } from '../../components/ui/States';
+import Seo from '../../components/Seo.jsx';
 
 /**
  * Loads one vacancy by slug and hands it to the template. Drafts are filtered
@@ -57,6 +58,7 @@ export default function JobDetail() {
   if (!job) {
     return (
       <Container className="page-section">
+        <Seo title="This role is no longer open | Qaroo India" description="This vacancy has been filled or taken down. See the open positions at Qaroo India." noindex />
         <EmptyState
           title="This role is no longer open"
           text="It may have been filled or taken down. Our other open positions are listed on the careers page."

@@ -1,4 +1,5 @@
 import Seo from '../components/Seo.jsx';
+import { PAGE_META } from '../data/seoData.js';
 import LegalLayout from '../components/LegalLayout.jsx';
 import { COMPANY } from '../data/company.js';
 import { mailtoHref } from '../utils/mailto.js';
@@ -7,8 +8,8 @@ export default function Terms() {
   return (
     <>
       <Seo
-        title="Terms of Use - Qaroo India Private Limited"
-        description="Terms of Use for the Qaroo India Private Limited website. Please read these terms before using our services."
+        title={PAGE_META['/terms'].title}
+        description={PAGE_META['/terms'].description}
         path="/terms"
       />
       <LegalLayout title="Terms of Use" eyebrow="Legal" updated="1 January 2026">

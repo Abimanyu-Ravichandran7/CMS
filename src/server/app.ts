@@ -53,13 +53,26 @@ export function createApp(): Express {
   // Standalone production: if dist/ exists and not on Vercel, serve client static files
   const distDir = resolve(process.cwd(), 'dist');
   if (env.NODE_ENV === 'production' && !onVercel && existsSync(resolve(distDir, 'index.html'))) {
-    app.use(express.static(distDir));
+    // The same address rules as vercel.json: one address per page, without a
+    // trailing slash, and /courses/x served from the prerendered courses/x.html.
+    app.use((req, res, next) => {
+      if ((req.method === 'GET' || req.method === 'HEAD') && req.path.length > 1 && req.path.endsWith('/') && !req.path.startsWith('/api')) {
+        const query = req.originalUrl.slice(req.path.length);
+        // Leading slashes collapsed too: '//evil.example/' must never become a
+        // protocol-relative redirect to another site.
+        const clean = `/${req.path.replace(/^\/+/, '').replace(/\/+$/, '')}`;
+        return res.redirect(308, clean + query);
+      }
+      next();
+    });
+    app.use(express.static(distDir, { extensions: ['html'] }));
     // Express 5 (path-to-regexp 8) needs a named wildcard; a bare '*' throws
     // "Missing parameter name" and stopped standalone production servers at boot.
-    // The application, the website admin and the public website are separate pages.
+    // The application, the website admin and the public website are separate pages;
+    // any other website address gets the app shell (no canonical of its own).
     app.get('/{*splat}', (req, res, next) => {
       if (req.path.startsWith('/api')) return next();
-      const page = /^\/app(?:\/|$)/.test(req.path) ? 'app.html' : /^\/admin(?:\/|$)/.test(req.path) ? 'admin.html' : 'index.html';
+      const page = /^\/app(?:\/|$)/.test(req.path) ? 'app.html' : /^\/admin(?:\/|$)/.test(req.path) ? 'admin.html' : existsSync(resolve(distDir, 'spa.html')) ? 'spa.html' : 'index.html';
       res.sendFile(resolve(distDir, page));
     });
   }

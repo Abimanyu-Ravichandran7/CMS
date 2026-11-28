@@ -5,6 +5,7 @@ import { Container, Row, Col } from 'react-bootstrap';
 import { COMPANY } from '../data/company.js';
 import { contentApi } from '../api/contentApi.js';
 import { mailtoHref } from '../utils/mailto.js';
+import { COURSE_PAGES } from '../seo/registry.js';
 
 const DEFAULT_FOOTER = {
   brandName: COMPANY.name,
@@ -29,13 +30,13 @@ const DEFAULT_FOOTER = {
     { label: 'Business Strategy', path: '/business-solutions' },
   ],
   learningLinks: [
-    { label: 'Data Science & Analytics', path: '/learning-programs' },
-    { label: 'Full Stack Development', path: '/learning-programs' },
-    { label: 'UI/UX Design', path: '/learning-programs' },
-    { label: 'Cyber Security', path: '/learning-programs' },
-    { label: 'AI & Machine Learning', path: '/learning-programs' },
-    { label: 'Graphic Design & Animation', path: '/learning-programs' },
-    { label: 'Software Testing', path: '/learning-programs' },
+    { label: 'Data Science & Analytics', path: '/courses/data-science-course-coimbatore' },
+    { label: 'Full Stack Development', path: '/courses/full-stack-developer-course-coimbatore' },
+    { label: 'UI/UX Design', path: '/courses/ui-ux-design-course-coimbatore' },
+    { label: 'Cyber Security', path: '/courses/cyber-security-course-coimbatore' },
+    { label: 'AI & Machine Learning', path: '/courses/ai-machine-learning-course-coimbatore' },
+    { label: 'Graphic Design & Animation', path: '/courses/graphic-design-course-coimbatore' },
+    { label: 'Software Testing', path: '/learning-programs/software-testing' },
   ],
   offices: COMPANY.offices.map((o) => ({ ...o })),
 };
@@ -261,6 +262,17 @@ export default function Footer() {
             </Col>
           ))}
         </Row>
+
+        {/* Every course page, linked from every page of the site. */}
+        <nav aria-label="Courses in Coimbatore" style={{ borderTop: '1px solid rgba(255,255,255,0.08)', padding: '20px 0', fontSize: '12.5px', lineHeight: 1.9, color: 'rgba(255,255,255,0.5)' }}>
+          <span style={{ color: '#fff', fontWeight: 600, marginRight: '8px' }}>Courses in Coimbatore:</span>
+          {COURSE_PAGES.map((c, i) => (
+            <span key={c.path}>
+              {i > 0 && ' · '}
+              <Link to={c.path} style={{ color: 'inherit', textDecoration: 'none' }}>{c.shortName}</Link>
+            </span>
+          ))}
+        </nav>
 
         <div style={{
           borderTop: '1px solid rgba(255,255,255,0.08)',

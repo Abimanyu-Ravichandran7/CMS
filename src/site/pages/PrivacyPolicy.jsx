@@ -1,4 +1,5 @@
 import Seo from '../components/Seo.jsx';
+import { PAGE_META } from '../data/seoData.js';
 import LegalLayout from '../components/LegalLayout.jsx';
 import { COMPANY } from '../data/company.js';
 import { mailtoHref } from '../utils/mailto.js';
@@ -7,8 +8,8 @@ export default function PrivacyPolicy() {
   return (
     <>
       <Seo
-        title="Privacy Policy - Qaroo India Private Limited"
-        description="Privacy Policy for Qaroo India Private Limited. Learn how we collect, use and protect your personal information."
+        title={PAGE_META['/privacy-policy'].title}
+        description={PAGE_META['/privacy-policy'].description}
         path="/privacy-policy"
       />
       <LegalLayout title="Privacy Policy" eyebrow="Legal" updated="1 January 2026">

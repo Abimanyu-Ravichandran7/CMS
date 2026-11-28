@@ -7,6 +7,9 @@ import { learningApi } from '../api/learningApi.js';
 import { businessSolutionApi } from '../api/businessSolutionApi.js';
 
 import { BUSINESS_LINKS, LEARNING_LINKS } from '../data/catalog.js';
+import { programPath, solutionPath } from '../seo/registry.js';
+
+const ALL_COURSES_LINK = { label: 'All courses in Coimbatore', path: '/courses' };
 
 const DEFAULT_NAVBAR = {
   businessTitle: 'Business Solutions',
@@ -90,15 +93,16 @@ export default function NavigationBar() {
       if (!active) return;
       const programs = (lres?.data?.programs || [])
         .filter((p) => p.status === 'published')
-        .map((p) => ({ label: p.title || p.pageName, path: `/learning-programs/${p.slug}` }));
+        .map((p) => ({ label: p.title || p.pageName, path: programPath(p.slug) }));
       const solutions = (bres?.data?.solutions || [])
         .filter((s) => s.status === 'published')
-        .map((s) => ({ label: s.pageName || s.title, path: `/business-solutions/${s.slug}` }));
+        .map((s) => ({ label: s.pageName || s.title, path: solutionPath(s.slug) }));
       // Only override when we have real data; otherwise keep defaults.
       if (programs.length === 0 && solutions.length === 0) return;
       setNavLinks({
         ...DEFAULT_NAVBAR,
-        learningLinks: programs.length ? programs : DEFAULT_NAVBAR.learningLinks,
+        // Programmes link to their course page; the last entry lists every course.
+        learningLinks: programs.length ? [...programs, ALL_COURSES_LINK] : DEFAULT_NAVBAR.learningLinks,
         businessLinks: solutions.length ? solutions : DEFAULT_NAVBAR.businessLinks,
       });
     });
