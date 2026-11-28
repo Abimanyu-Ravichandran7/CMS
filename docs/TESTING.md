@@ -44,6 +44,7 @@ Re-run the named file on its own. A real failure fails again when run alone.
 |---|---|
 | Full suite on commit `c550153` (all code in this round; later commits change documentation only) | **394 passed, 0 failed**, 33 of 33 test files reported |
 | Full suite after the SEO work (28 November 2026) | **413 passed, 0 failed**, 36 of 36 test files reported |
+| Full suite after the course facts (28 November 2026) | **411 passed, 0 failed**; 3 tests in `campus.test.ts` left pending by a worker crash passed when the file was re-run alone (12 of 12) |
 | `npm run typecheck` | passed, no errors |
 | `npm run build` | passed |
 | Earlier full runs in this round | Phase 3: 367 of 368, the one timeout passed when re-run alone (9 of 9). Phase 4: 359 of 360 with one file not reporting (worker crash); both files passed when re-run alone (42 of 42). |

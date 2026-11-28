@@ -6,13 +6,11 @@
  * is keyed by the page address; seoData.js turns each entry into a full
  * SEO_PAGES record (canonical, breadcrumbs, schema).
  *
- * Deliberately NOT here: fees, duration, batch timings, trainer names and
- * placement figures. Those are facts only the institute can give; they live
- * in courseFacts.js and are shown (and added to the FAQs and structured data)
- * only once filled in. Nothing on a page is a placeholder.
+ * Deliberately NOT here: fees, duration, batch timings, trainers and
+ * placement figures. They live in courseFacts.js, which adds them to each
+ * page, its FAQs and its structured data.
  *
- * The syllabus of each new course is a draft of the standard industry
- * syllabus: confirm it matches what is taught before going live.
+ * The syllabus of each course was confirmed by the institute (28 November 2026).
  */
 
 const placement =
@@ -339,7 +337,7 @@ export const COURSE_PROGRAMS = [
     placement,
     modes: [],
     faq: [
-      { q: 'Is Figma part of the UI/UX course?', a: 'Yes. Figma is a core module of our UI/UX Design course, which also covers user research, information architecture and usability testing. If you only need Figma skills, ask us about a Figma-focused batch.' },
+      { q: 'Is Figma part of the UI/UX course?', a: 'Yes. Figma is a core module of our UI/UX Design course, which also covers user research, information architecture and usability testing. If you only need Figma skills, you can take this Figma course on its own.' },
       { q: 'Do I need design experience to learn Figma?', a: 'No. The course starts with the Figma interface and basic design principles, then builds up to auto layout, components and prototyping.' },
       { q: 'Is Figma free to use?', a: 'Figma offers a free plan that is enough to learn and practise. Teams usually work on paid plans; everything in the course can be done on the free plan.' },
       { q: 'Will I learn to prototype in Figma?', a: 'Yes. You prototype a complete user flow with interactions, overlays and smart animate, and test it on a phone.' },

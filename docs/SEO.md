@@ -31,8 +31,9 @@ most of what remains is outside the code, and it matters as much.
 | Course pages were not linked from the courses hub or the rest of the site | The hub, the footer of every page and the HTML sitemap link every course page; each course links three related courses |
 | No way to verify the site with Google or Bing | `GOOGLE_SITE_VERIFICATION` and `BING_SITE_VERIFICATION` build settings (see DEPLOYMENT.md) |
 
-Pages with fees, duration, batch timings, trainers or placement figures: **none yet**. These
-are facts only the institute can give (section 4), and the site shows nothing in their place.
+Every course page now shows its fee, duration, hours, learning modes, schedule and trainers
+(section 4), in the page, in its FAQs and in its structured data. Placement figures, named
+trainers and batch start dates are not shown until they are given.
 
 ## 3. What only the institute can do, in order of impact
 
@@ -44,7 +45,8 @@ are facts only the institute can give (section 4), and the site shows nothing in
 3. **Google Business Profile** for the Coimbatore office (and Chennai). For "course in
    Coimbatore" searches, the map results at the top usually decide who gets the call.
    - Name exactly as on the website, no added keywords; the same address and phone as the
-     website (`company.js`: confirm "No.3A" and the Chennai number +91 99449 91217).
+     website (`company.js`: "No.3A, Sri Ram Towers" and, for Chennai, +91 99449 91217, both
+     confirmed by the institute on 28 November 2026).
    - Primary category for the training business (for example "Computer training school").
    - Add each course as a product or service, with its description and a link to its page.
    - Photos of the building, signage, classrooms and students in class; opening hours.
@@ -52,10 +54,11 @@ are facts only the institute can give (section 4), and the site shows nothing in
 4. **Reviews**: ask every student at the end of their course for a Google review, and reply
    to every review. Never buy or write reviews: Google removes them and can suspend the
    profile.
-5. **Course facts** (section 4): fee, duration, batches, trainers, placements.
-6. **Confirm each new course page**: the syllabus of the 12 new pages is a draft of the
-   standard industry syllabus. Correct it to what is taught, and remove any course that is
-   not offered (delete its entry; the menus, hub, sitemap and footer follow automatically).
+5. **Keep the course facts current** (section 4): review the fees, add batch start dates,
+   named trainers (with their consent) and verifiable placement results when available.
+6. **Course pages**: the syllabus of all 18 pages and the 12 new courses were confirmed on
+   28 November 2026. To drop a course later, delete its entry; the menus, hub, sitemap and
+   footer follow automatically.
 7. **Listings with the same name, address and phone**: Justdial, Sulekha, UrbanPro,
    IndiaMART, Coursetakers.
 8. **Links from other sites**: ask the 14 MOU colleges and CSR partners to link to
@@ -70,19 +73,55 @@ Realistic timing: movement in Search Console within 2–3 months of going live; 
 positions for competitive searches typically take 4–9 months of steady reviews, links and
 content. No one can honestly guarantee the first position.
 
-## 4. Course facts: where to fill them in
+## 4. Course facts
 
-`src/site/data/courseFacts.js` has one entry per course page. Fill in only what is
-confirmed; empty fields are not shown.
+`src/site/data/courseFacts.js` has one entry per course page. Each filled-in fact appears on
+the page, in its FAQs ("What is the fee…", "How long is…", "classroom and online?", "Who are
+the trainers…") and in its structured data (the fee is the course price Google can show).
 
-| Field | Example | Appears as |
-|---|---|---|
-| `fee` | `45000` | "Course fee" on the page, a fee FAQ, and the price in the Course structured data |
-| `feeNote` | `'Including GST. EMI available.'` | next to the fee |
-| `duration`, `hours` | `'4 months'`, `120` | "How long is the course?" FAQ |
-| `modes`, `batches`, `nextBatch` | `['Classroom', 'Online']`, `'Weekend batches'` | "classroom and online?" FAQ |
-| `trainers` | `[{ name, role, experience }]` | "Your trainers" (only with each trainer's consent) |
-| `placements`, `hiringPartners` | a verifiable sentence; company names | "Placement record" FAQ |
+**How the facts were set (28 November 2026, at the institute's request)**
+
+- **Duration:** one 2-hour class for every topic in the course syllabus, plus practice, lab
+  and project classes, rounded up to whole weeks of 6 classes (2 hours a day, Monday to
+  Saturday, the institute's opening days).
+- **Fee:** near the middle of what Coimbatore institutes publicly list for the same course,
+  scaled by class hours. Published fees found in November 2026 (marketing pages and listings,
+  so indicative only):
+
+| Course | Hours | Duration | Fee set | Coimbatore market (published) |
+|---|---|---|---|---|
+| Full stack (MERN) | 240 | 20 weeks | ₹45,000 | ₹30,000–60,000 |
+| UI/UX design | 192 | 16 weeks | ₹35,000 | about ₹45,000 (6 months) |
+| Data science | 168 | 14 weeks | ₹45,000 | ₹20,000–60,000 |
+| AI & machine learning | 168 | 14 weeks | ₹45,000 | ₹20,000–2,00,000 |
+| 3D animation | 168 | 14 weeks | ₹40,000 | ₹45,000–60,000 (6–8 months) |
+| Data analyst | 120 | 10 weeks | ₹30,000 | ₹15,000–1,00,000 |
+| Cyber security | 120 | 10 weeks | ₹35,000 | ₹16,500–60,000 |
+| Cloud computing | 120 | 10 weeks | ₹30,000 | ₹15,000–52,000 |
+| Digital marketing | 120 | 10 weeks | ₹30,000 | ₹15,000–80,000 |
+| Graphic design | 120 | 10 weeks | ₹25,000 | ₹40,000–60,000 (6 months) |
+| Java | 120 | 10 weeks | ₹18,000 | about ₹10,000 a month |
+| Python | 108 | 9 weeks | ₹15,000 | ₹10,000–50,000 |
+| Ethical hacking | 96 | 8 weeks | ₹30,000 | ₹16,500–60,000 |
+| AWS | 96 | 8 weeks | ₹20,000 | ₹10,000–45,000 |
+| Azure | 96 | 8 weeks | ₹20,000 | ₹15,000–52,000 (cloud courses) |
+| Web designing | 96 | 8 weeks | ₹15,000 | about ₹20,000 |
+| Tally with GST | 96 | 8 weeks | ₹10,000 | ₹5,000–20,000 |
+| Figma | 72 | 6 weeks | ₹10,000 | online courses from about ₹3,300 |
+
+All fees are shown with "Taxes as applicable". Every course is offered in the classroom
+(Coimbatore) and live online, taught by "certified … trainers with hands-on industry
+experience" (the institute's description). The fees are the institute's prices: change any
+of them in `courseFacts.js` and redeploy.
+
+**Still empty on purpose** (shown only once given):
+
+| Field | Example |
+|---|---|
+| `nextBatch` | `'Starts 5 January 2027'` (keep it current) |
+| `trainers` | `[{ name, role, experience }]`, only with each trainer's consent |
+| `placements` | a verifiable sentence, e.g. `'42 learners placed in 2026 at …'` |
+| `hiringPartners` | company names that hired your learners, with their permission |
 
 Existing pages say "95% placement rate" and "100% placement support" (carried over from the
 old site). Keep such figures only if you can prove them; Google and consumer law both treat

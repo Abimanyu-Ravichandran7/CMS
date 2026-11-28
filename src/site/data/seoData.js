@@ -88,7 +88,6 @@ export const SEO_PAGES = {
     faqs: [
       { q: 'Who is eligible to join the Data Science course in Coimbatore?', a: 'Graduates, students, and working professionals from any stream (Engineering, B.Sc, BCA, B.Com, MBA) with analytical interest can join. No prior programming background is required.' },
       { q: 'Does this course include placement assistance?', a: 'Yes, Qaroo India provides 100% placement support, including resume workshops, mock technical interviews, and referrals to hiring companies in Coimbatore, Chennai, and Bangalore.' },
-      { q: 'What is the duration and schedule of the course?', a: 'The course workload is 120+ hours (typically 3 to 6 months) with flexible weekday and weekend batches available in both classroom and live online modes.' },
       { q: 'Will I work on real-world projects and get an internship certificate?', a: 'Yes, learners build practical capstone projects with real datasets and receive an official internship completion certificate.' }
     ],
     schema: {
@@ -138,7 +137,6 @@ export const SEO_PAGES = {
       { q: 'What technologies are covered in the Full Stack Developer course?', a: 'The curriculum covers HTML5, CSS3, JavaScript (ES6+), React.js, Node.js, Express, MongoDB, REST APIs, Git, and cloud deployment.' },
       { q: 'Is there internship and job placement assistance?', a: 'Yes, students receive dedicated placement support with interview scheduling across leading IT firms in Coimbatore, Chennai, and Bangalore.' },
       { q: 'Can non-computer science students enroll?', a: 'Yes, our training starts from fundamentals and guides learners step-by-step through practical software development practices.' },
-      { q: 'Are classes held online or in the classroom?', a: 'Both options are available: classroom batches at our Coimbatore head office (P.N. Palayam) and interactive live online sessions.' }
     ],
     schema: {
       '@type': 'Course',

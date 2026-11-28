@@ -76,8 +76,30 @@ describe('course pages', () => {
     expect(text).not.toMatch(/%|₹|\bRs\.?\s?\d|guarantee|100 ?percent|No\.? ?1|best institute/i);
   });
 
-  it('show every fact only once it is given (nothing is a placeholder)', () => {
-    for (const facts of Object.values(COURSE_FACTS)) expect(R.factRows(facts)).toEqual([]);
+  it('give every course a fee, and a duration that follows its syllabus at 2 hours a day', () => {
+    for (const c of R.COURSE_PAGES) {
+      const facts = COURSE_FACTS[c.path];
+      const topics = R.findProgram(c.seo.internalSlug).modules.reduce((n, m) => n + m.items.length, 0);
+      expect(facts.fee, `${c.path} fee`).toBeGreaterThan(0);
+      expect(facts.hours % 12, `${c.path} whole weeks of 6 x 2-hour classes`).toBe(0);
+      expect(facts.hours, `${c.path} at least one 2-hour class per topic`).toBeGreaterThanOrEqual(topics * 2);
+      expect(facts.duration.startsWith(`${facts.hours / 12} weeks`), `${c.path} duration`).toBe(true);
+      expect(facts.batches).toBe('2 hours a day, Monday to Saturday');
+      expect(facts.trainerNote).toMatch(/^Certified .+ trainers/);
+      // No invented people, dates or results.
+      expect(facts.trainers).toEqual([]);
+      expect(facts.placements).toBe('');
+      expect(facts.hiringPartners).toEqual([]);
+      expect(facts.nextBatch).toBe('');
+      const schema = R.courseSchema(c.path, c.seo, R.findProgram(c.seo.internalSlug), facts);
+      expect(schema.offers.price).toBe(facts.fee);
+      expect(schema.hasCourseInstance.courseWorkload).toBe(`PT${facts.hours}H`);
+    }
+  });
+
+  it('show a fact only when it is given (nothing is a placeholder)', () => {
+    expect(R.factRows({})).toEqual([]);
+    expect(R.factFaqs('UI/UX Design Course', {})).toEqual([]);
     const facts = { fee: 45000, feeNote: 'Including GST.', duration: '4 months', hours: 120, modes: ['Classroom', 'Online'], batches: 'Weekend batches', nextBatch: '', trainers: [{ name: 'A Trainer', role: 'UX Lead', experience: '8 years' }], placements: '', hiringPartners: [] };
     expect(R.factRows(facts).map((r) => r.label)).toEqual(['Course fee', 'Duration', 'Training hours', 'Learning modes', 'Batches']);
     const questions = R.factFaqs('UI/UX Design Course', facts).map((f) => f.q);

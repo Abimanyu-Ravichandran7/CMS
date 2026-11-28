@@ -52,8 +52,10 @@ describe('course pages in the browser', () => {
     await waitFor(() => expect(faqSchema()).toBeTruthy());
     for (const q of faqSchema().mainEntity) expect(screen.getByText(q.name)).toBeInTheDocument();
     expect(document.head.querySelector('link[rel="canonical"]').getAttribute('href')).toBe('https://www.qaroo.in/courses/python-course-coimbatore');
-    // No fee given yet: no fee section.
-    expect(screen.queryByText(/fees, duration and batches/i)).toBeNull();
+    // The facts: fee, duration and schedule, also answered in the FAQ.
+    expect(screen.getByText(/fees, duration and batches/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/₹15,000/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/9 weeks \(about 2 months\)/).length).toBeGreaterThan(0);
   });
 
   it('fill fields left empty in the website admin from the code copy', async () => {

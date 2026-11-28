@@ -111,19 +111,21 @@ export function factsFor(pathname) {
 
 export const formatInr = (amount) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(amount);
 
-const MODE_WORDS = { classroom: 'Classroom training at our Coimbatore centre', online: 'Live online classes' };
-const modeText = (modes) => modes.map((m) => MODE_WORDS[String(m).toLowerCase()] ?? m).join('; ');
+const MODE_WORDS = { classroom: 'classroom training at our Coimbatore centre', online: 'live online classes' };
+const capitalise = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+const modeText = (modes) => capitalise(modes.map((m) => MODE_WORDS[String(m).toLowerCase()] ?? m).join(' and '));
 
 /** The facts that were filled in, as label/value rows for the page. */
 export function factRows(facts) {
   if (!facts) return [];
   const rows = [];
-  if (facts.fee) rows.push({ label: 'Course fee', value: `${formatInr(facts.fee)}${facts.feeNote ? ` (${facts.feeNote})` : ''}` });
+  if (facts.fee) rows.push({ label: 'Course fee', value: `${formatInr(facts.fee)}${facts.feeNote ? ` · ${facts.feeNote}` : ''}` });
   if (facts.duration) rows.push({ label: 'Duration', value: facts.duration });
   if (facts.hours) rows.push({ label: 'Training hours', value: `${facts.hours} hours` });
   if (!isEmpty(facts.modes)) rows.push({ label: 'Learning modes', value: modeText(facts.modes) });
   if (facts.batches) rows.push({ label: 'Batches', value: facts.batches });
   if (facts.nextBatch) rows.push({ label: 'Next batch', value: facts.nextBatch });
+  if (facts.trainerNote) rows.push({ label: 'Trainers', value: facts.trainerNote });
   if (facts.placements) rows.push({ label: 'Placements', value: facts.placements });
   if (!isEmpty(facts.hiringPartners)) rows.push({ label: 'Hiring partners', value: facts.hiringPartners.join(', ') });
   return rows;
@@ -142,12 +144,13 @@ export function factFaqs(courseName, facts) {
     out.push({ q: `How long is the ${name}?`, a: `${parts.join(', ')}.` });
   }
   if (!isEmpty(facts.modes) || facts.batches || facts.nextBatch) {
-    const parts = [!isEmpty(facts.modes) && `${modeText(facts.modes)}.`, facts.batches && `${facts.batches}.`, facts.nextBatch && `Next batch: ${facts.nextBatch}.`].filter(Boolean);
+    const how = [!isEmpty(facts.modes) && modeText(facts.modes), facts.batches].filter(Boolean).join(', ');
+    const parts = [how && `${capitalise(how)}.`, facts.nextBatch && `Next batch: ${facts.nextBatch}.`].filter(Boolean);
     out.push({ q: `Is the ${name} available in the classroom and online?`, a: parts.join(' ') });
   }
-  if (!isEmpty(facts.trainers)) {
-    const list = facts.trainers.map((t) => [t.name, t.role, t.experience && `${t.experience}`].filter(Boolean).join(', ')).join('; ');
-    out.push({ q: `Who are the trainers for the ${name}?`, a: `${list}.` });
+  if (!isEmpty(facts.trainers) || facts.trainerNote) {
+    const list = (facts.trainers ?? []).map((t) => [t.name, t.role, t.experience && `${t.experience}`].filter(Boolean).join(', ')).join('; ');
+    out.push({ q: `Who are the trainers for the ${name}?`, a: [facts.trainerNote, list && `${list}.`].filter(Boolean).join(' ') });
   }
   if (facts.placements || !isEmpty(facts.hiringPartners)) {
     const parts = [facts.placements, !isEmpty(facts.hiringPartners) && `Learners have been hired by ${facts.hiringPartners.join(', ')}.`].filter(Boolean);
