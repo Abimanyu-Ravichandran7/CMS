@@ -77,11 +77,15 @@ describe('course pages', () => {
     expect(text).not.toMatch(/%|₹|\bRs\.?\s?\d|guarantee|100 ?percent|No\.? ?1|best institute/i);
   });
 
-  it('give every course a fee, and a duration that follows its syllabus at 2 hours a day', () => {
+  it('publish no fee amount, and give a duration that follows the syllabus at 2 hours a day', () => {
     for (const c of R.COURSE_PAGES) {
       const facts = COURSE_FACTS[c.path];
       const topics = R.findProgram(c.seo.internalSlug).modules.reduce((n, m) => n + m.items.length, 0);
-      expect(facts.fee, `${c.path} fee`).toBeGreaterThan(0);
+      // The institute does not publish fees: no amount on the page, in the FAQ or in the data.
+      expect(facts.fee, `${c.path} fee`).toBeNull();
+      expect(facts.feeOnRequest).toBe(true);
+      expect(R.factRows(facts).find((r) => r.label === 'Course fee').value).toMatch(/^Call .+ or WhatsApp .+ for the current fee\.$/);
+      expect(JSON.stringify(R.factFaqs(c.seo.courseName, facts))).not.toMatch(/₹|Rs\.? ?\d/);
       expect(facts.hours % 12, `${c.path} whole weeks of 6 x 2-hour classes`).toBe(0);
       expect(facts.hours, `${c.path} at least one 2-hour class per topic`).toBeGreaterThanOrEqual(topics * 2);
       expect(facts.duration.startsWith(`${facts.hours / 12} weeks`), `${c.path} duration`).toBe(true);
@@ -93,7 +97,7 @@ describe('course pages', () => {
       expect(facts.hiringPartners).toEqual([]);
       expect(facts.nextBatch).toBe('');
       const schema = R.courseSchema(c.path, c.seo, R.findProgram(c.seo.internalSlug), facts);
-      expect(schema.offers.price).toBe(facts.fee);
+      expect(schema.offers, `${c.path} must not carry a price that the page does not show`).toBeUndefined();
       expect(schema.hasCourseInstance.courseWorkload).toBe(`PT${facts.hours}H`);
     }
   });

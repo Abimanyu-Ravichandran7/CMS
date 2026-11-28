@@ -135,11 +135,15 @@ const MODE_WORDS = { classroom: 'classroom training at our Coimbatore centre', o
 const capitalise = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 const modeText = (modes) => capitalise(modes.map((m) => MODE_WORDS[String(m).toLowerCase()] ?? m).join(' and '));
 
+/** The fee line when the fee is not published: who to call or WhatsApp. */
+export const feeEnquiry = () => `Call ${COMPANY.primaryPhone} or WhatsApp ${COMPANY.whatsapp} for the current fee.`;
+
 /** The facts that were filled in, as label/value rows for the page. */
 export function factRows(facts) {
   if (!facts) return [];
   const rows = [];
   if (facts.fee) rows.push({ label: 'Course fee', value: `${formatInr(facts.fee)}${facts.feeNote ? ` · ${facts.feeNote}` : ''}` });
+  else if (facts.feeOnRequest) rows.push({ label: 'Course fee', value: feeEnquiry() });
   if (facts.duration) rows.push({ label: 'Duration', value: facts.duration });
   if (facts.hours) rows.push({ label: 'Training hours', value: `${facts.hours} hours` });
   if (!isEmpty(facts.modes)) rows.push({ label: 'Learning modes', value: modeText(facts.modes) });
@@ -158,6 +162,8 @@ export function factFaqs(courseName, facts) {
   const out = [];
   if (facts.fee) {
     out.push({ q: `What is the fee for the ${name} in Coimbatore?`, a: `The ${name} fee is ${formatInr(facts.fee)}.${facts.feeNote ? ` ${facts.feeNote}` : ''}` });
+  } else if (facts.feeOnRequest) {
+    out.push({ q: `What is the fee for the ${name} in Coimbatore?`, a: `${feeEnquiry()} Our counsellors will also explain the syllabus, batch timings and certification.` });
   }
   if (facts.duration || facts.hours) {
     const parts = [facts.duration && `The ${name} runs for ${facts.duration}`, facts.hours && `${facts.duration ? 'with' : `The ${name} has`} ${facts.hours} hours of training`].filter(Boolean);

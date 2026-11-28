@@ -52,9 +52,10 @@ describe('course pages in the browser', () => {
     await waitFor(() => expect(faqSchema()).toBeTruthy());
     for (const q of faqSchema().mainEntity) expect(screen.getByText(q.name)).toBeInTheDocument();
     expect(document.head.querySelector('link[rel="canonical"]').getAttribute('href')).toBe('https://www.qaroo.in/courses/python-course-coimbatore');
-    // The facts: fee, duration and schedule, also answered in the FAQ.
+    // The facts: duration and schedule, and an "ask us" line instead of a fee amount.
     expect(screen.getByText(/fees, duration and batches/i)).toBeInTheDocument();
-    expect(screen.getAllByText(/₹15,000/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/for the current fee/).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/₹/)).toBeNull();
     expect(screen.getAllByText(/9 weeks \(about 2 months\)/).length).toBeGreaterThan(0);
   });
 

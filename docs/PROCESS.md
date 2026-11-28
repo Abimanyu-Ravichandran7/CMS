@@ -23,8 +23,8 @@ Related: [SEO.md](SEO.md) (what the website does for search, keyword map, course
 
 | Role | Responsibilities |
 |---|---|
-| **Owner (Super Admin)** | Google Business Profile, asking for and replying to Google reviews, deciding fees and published figures, Search Console access |
-| **Website Manager** | Student review forms and consent, course facts (fees, batches), checking each update after it goes live |
+| **Owner (Super Admin)** | Google Business Profile, asking for and replying to Google reviews, deciding fees (kept in the CRM, not published) and published figures, Search Console access |
+| **Website Manager** | Student review forms and consent, course facts (batches, trainers), checking each update after it goes live |
 | **Counsellors and trainers** | Asking every finishing and placed student for a review; telling the Website Manager about batch dates |
 | **Developer** | Deploying, the Google reviews API setup, adding reviews and facts to the code, Search Console checks after each release |
 
@@ -119,8 +119,9 @@ for local searches, and they appear live on the Home and Contact pages.
       that appear but are rarely clicked (their title or description may need work).
 - [ ] **Search Console → Pages and Enhancements**: errors on Course, Review snippets or
       Breadcrumbs; pages "not indexed" that should be.
-- [ ] **Course facts** (`src/site/data/courseFacts.js`): fees still right, the next batch date
-      added and current, new trainers (with consent) and verifiable placement results added.
+- [ ] **Course facts** (`src/site/data/courseFacts.js`): the next batch date added and
+      current, new trainers (with consent) and verifiable placement results added. Fees are not
+      published: keep them in the CRM (Courses → standard fee), never in the website code.
 - [ ] **New student reviews** added and deployed.
 - [ ] **See what students see**: search the main phrases ("ui ux designing course in
       coimbatore", "data analyst course in coimbatore", …) with the VPN off, in an incognito
@@ -157,7 +158,7 @@ the admission season; they work only while paid, so keep the organic work going 
 | Unknown pages showing the home page | New platform | Done: neutral page, "not found" is noindex |
 | Old `/learning-programs/…` and `/business-solutions/…` addresses | New platform | Done: 23 permanent redirects (Google's ranked UI/UX address moves to the course page) |
 | Missing `"@context"` in Course and Service data | New platform | Done |
-| Course pages (fees, syllabus, duration, trainers) | New platform | Done: 18 courses |
+| Course pages (syllabus, duration, trainers; "ask us" for the fee) | New platform | Done: 18 courses. Fees not published, at the institute's request; real fees go in the CRM |
 | Student reviews and course stars | New platform | Done: the process in section 4; no reviews yet |
 | Live Google reviews on Home and Contact | New platform | Done in code; needs the API key and place ID (GOOGLE_REVIEWS.md) |
 | Same address everywhere ("No 3" vs "No.3A") | Owner | Confirmed "No.3A"; update Facebook, Instagram, Justdial and the Business Profile |
