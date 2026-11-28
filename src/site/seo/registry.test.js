@@ -12,6 +12,7 @@ import { sitePages } from '../../../scripts/site/pages.mjs';
 import { COMPANY } from '../data/company.js';
 import { COURSE_FACTS } from '../data/courseFacts.js';
 import { COURSE_PROGRAMS, RELATED_COURSES } from '../data/coursePrograms.js';
+import { STUDENT_REVIEWS } from '../data/reviews.js';
 import { SEO_PAGES } from '../data/seoData.js';
 import * as R from './registry.js';
 
@@ -167,6 +168,45 @@ describe('FAQs and structured data', () => {
   });
 });
 
+describe('old addresses', () => {
+  it('are permanently redirected in vercel.json, exactly as the registry maps them', () => {
+    const vercel = JSON.parse(readFileSync(resolve(__dirname, '../../../vercel.json'), 'utf8'));
+    const configured = new Map(vercel.redirects.filter((r) => /^\/(learning-programs|business-solutions)\//.test(r.source)).map((r) => [r.source, r]));
+    const wanted = R.legacyRedirects();
+    expect(configured.size).toBe(wanted.length);
+    for (const w of wanted) expect(configured.get(w.source), w.source).toMatchObject({ destination: w.destination, permanent: true });
+    // The address Google ranks today moves to the course page.
+    expect(R.redirectFor('/learning-programs/ui-ux-design')).toBe('/courses/ui-ux-design-course-coimbatore');
+    expect(R.redirectFor('/learning-programs/software-testing')).toBeNull();
+  });
+});
+
+describe('student reviews', () => {
+  it('are all publishable as stored (consent, rating, name, text, date, an existing course)', () => {
+    for (const r of STUDENT_REVIEWS) {
+      expect(R.isPublishableReview(r), JSON.stringify(r)).toBe(true);
+      expect(SEO_PAGES[r.course], r.course).toBeTruthy();
+    }
+  });
+
+  it('count only with consent, and give a course stars only when it has reviews', () => {
+    const path = '/courses/python-course-coimbatore';
+    const list = [
+      { course: path, name: 'A', rating: 5, text: 't', date: '2026-11-01', consent: true },
+      { course: path, name: 'B', rating: 2, text: 't', date: '2026-11-02', consent: true },
+      { course: path, name: 'C', rating: 5, text: 't', date: '2026-11-03', consent: false },
+      { course: path, name: 'D', rating: 6, text: 't', date: '2026-11-04', consent: true },
+    ];
+    const reviews = R.reviewsFor(path, list);
+    expect(reviews.map((r) => r.name)).toEqual(['B', 'A']);
+    expect(R.reviewSummary(reviews)).toEqual({ count: 2, average: 3.5 });
+    const c = R.courseSeo(path);
+    const program = R.findProgram(c.internalSlug);
+    expect(R.courseSchema(path, c, program, null, reviews).aggregateRating).toMatchObject({ ratingValue: 3.5, reviewCount: 2 });
+    expect(R.courseSchema(path, c, program, null, []).aggregateRating).toBeUndefined();
+  });
+});
+
 describe('the sitemap and prerendered pages', () => {
   it('list each page once, at its own address only', () => {
     const pages = sitePages();
@@ -174,6 +214,9 @@ describe('the sitemap and prerendered pages', () => {
     expect(new Set(listed).size).toBe(listed.length);
     for (const c of R.COURSE_PAGES) expect(listed).toContain(c.path);
     expect(listed).not.toContain('/learning-programs/ui-ux-design');
+    // Redirected addresses are never built.
+    expect(pages.map((p) => p.route)).not.toContain('/learning-programs/ui-ux-design');
+    expect(pages.map((p) => p.route)).not.toContain('/business-solutions/web-development');
     expect(listed.every((r) => r === '/' || !r.endsWith('/'))).toBe(true);
     const titles = pages.filter((p) => p.ownCanonical).map((p) => p.title);
     expect(new Set(titles).size, 'unique titles').toBe(titles.length);

@@ -12,7 +12,7 @@
 import { BUSINESS_SOLUTIONS } from '../../src/site/data/businessSolutions.js';
 import { PROGRAMS } from '../../src/site/data/programs.js';
 import { PAGE_META, SEO_PAGES } from '../../src/site/data/seoData.js';
-import { ALL_PROGRAMS, canonicalPath, COURSE_PAGES, findProgram } from '../../src/site/seo/registry.js';
+import { ALL_PROGRAMS, canonicalPath, COURSE_PAGES, findProgram, redirectFor } from '../../src/site/seo/registry.js';
 
 /** dist/<route>.html (served at /<route> with cleanUrls), dist/index.html for the home page. */
 export const fileFor = (route) => (route === '/' ? 'index.html' : `${route.slice(1)}.html`);
@@ -44,12 +44,15 @@ export function sitePages() {
 
   add('/learning-programs', 'programs-hub', PAGE_META['/learning-programs']);
   for (const p of PROGRAMS) {
+    // Redirected to its course page (vercel.json): never served, so not built.
+    if (redirectFor(`/learning-programs/${p.slug}`)) continue;
     const program = findProgram(p.slug) ?? p;
     add(`/learning-programs/${p.slug}`, 'program', { title: program.metaTitle || `${program.pageName} | Qaroo India`, description: program.metaDescription || program.shortDescription, h1: program.pageName }, { program });
   }
 
   add('/business-solutions', 'solutions-hub', PAGE_META['/business-solutions']);
   for (const s of BUSINESS_SOLUTIONS) {
+    if (redirectFor(`/business-solutions/${s.slug}`)) continue;
     add(`/business-solutions/${s.slug}`, 'solution', { title: s.metaTitle || `${s.pageName} | Qaroo India`, description: s.metaDescription || s.shortDescription, h1: s.pageName }, { solution: s });
   }
 

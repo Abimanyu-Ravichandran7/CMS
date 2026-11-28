@@ -118,6 +118,12 @@ function programBody(page, { seo, program, coursePath }) {
   const trainers = facts?.trainers ?? [];
   const faqs = R.courseFaqs(seo, program, facts);
   const related = coursePath ? R.relatedCourses(coursePath) : [];
+  const reviews = coursePath ? R.reviewsFor(coursePath) : [];
+  const summary = R.reviewSummary(reviews);
+  const stars = (n) => '\u2605'.repeat(n) + '\u2606'.repeat(5 - n);
+  const reviewsHtml = summary
+    ? section('What our students say', `<p><strong>${summary.average.toFixed(1)} out of 5</strong> from ${summary.count} ${summary.count === 1 ? 'review' : 'reviews'} by students of this course.</p>${reviews.map((r) => `<figure class="pr-module"><p aria-label="${r.rating} out of 5">${stars(r.rating)}</p><blockquote>${esc(r.text)}</blockquote><figcaption>${esc(r.name)}${r.batch ? ` \u00b7 ${esc(r.batch)}` : ''} \u00b7 ${esc(r.date)}</figcaption></figure>`).join('')}`)
+    : '';
   const crumbs = coursePath
     ? [{ href: '/', name: 'Home' }, { href: '/courses', name: 'Courses' }, { href: coursePath, name: seo.breadcrumb || program.pageName }]
     : [{ href: '/', name: 'Home' }, { href: '/learning-programs', name: 'Learning Programs' }, { href: page.route, name: program.pageName }];
@@ -136,6 +142,7 @@ ${rows.length || trainers.length ? section('Fees, duration and batches', `${rows
 ${program.certification ? section('Certification', `<p>${esc(program.certification)}</p>`) : ''}
 ${program.placement ? section('Placement support', `<p>${esc(program.placement)}</p>`) : ''}
 ${program.modes?.length ? section('Learning modes', list(program.modes)) : ''}
+${reviewsHtml}
 ${faqHtml(faqs)}
 ${related.length ? section('Related courses', courseCards(related)) : ''}
 ${cta(`Ready to start the ${seo?.courseName || program.pageName}?`, 'Talk to our counsellors about the syllabus, batch timings and fees, or book a visit to our Coimbatore centre.')}

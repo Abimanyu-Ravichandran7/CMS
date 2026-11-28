@@ -1,10 +1,11 @@
 import { useState, useEffect } from 'react';
-import { useParams, Link } from 'react-router';
+import { useParams, Link, Navigate, useLocation } from 'react-router';
 import BusinessSolutionTemplate from './BusinessSolutionTemplate.jsx';
 import { businessSolutionApi } from '../../api/businessSolutionApi.js';
 import { Shimmer, ErrorState } from '../../components/ui/States';
 import { BUSINESS_SOLUTIONS } from '../../data/businessSolutions.js';
 import { SEO_PAGES } from '../../data/seoData.js';
+import { redirectFor } from '../../seo/registry.js';
 import Seo from '../../components/Seo.jsx';
 
 function toTemplate(s) {
@@ -53,7 +54,14 @@ async function fetchOtherSolutions(currentSlug) {
   return BUSINESS_SOLUTIONS.filter((s) => s.slug !== currentSlug).slice(0, 3).map((s) => toTemplate({ ...s, title: s.pageName }));
 }
 
+/** An old address with a newer page moves there (Vercel redirects it permanently too). */
 export default function BusinessSolutionDetail() {
+  const { pathname } = useLocation();
+  const to = redirectFor(pathname);
+  return to ? <Navigate to={to} replace /> : <BusinessSolutionDetailContent />;
+}
+
+function BusinessSolutionDetailContent() {
   const { slug } = useParams();
   const [solution, setSolution] = useState(null);
   const [others, setOthers] = useState([]);

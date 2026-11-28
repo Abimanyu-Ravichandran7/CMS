@@ -65,10 +65,10 @@ describe('course pages in the browser', () => {
     expect(screen.getByText('Search Engine Optimisation (SEO)')).toBeInTheDocument();
   });
 
-  it('name the course page as canonical for its /learning-programs copy', async () => {
+  it('move an old /learning-programs address to its course page', async () => {
     mockPublicApi();
     renderAt('/learning-programs/ui-ux-design');
-    await screen.findByRole('heading', { level: 1 });
+    expect(await screen.findByRole('heading', { level: 1, name: 'UI/UX Design Course in Coimbatore' })).toBeInTheDocument();
     await waitFor(() => expect(document.head.querySelector('link[rel="canonical"]').getAttribute('href')).toBe('https://www.qaroo.in/courses/ui-ux-design-course-coimbatore'));
   });
 

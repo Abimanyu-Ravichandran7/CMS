@@ -16,6 +16,7 @@ import { env } from '../../config/env';
 import { ApiError } from '../../utils/ApiError';
 import { created, ok } from '../../utils/respond';
 import { CATEGORY_PRESETS, HAS_SLUG } from './content';
+import { googleReviews } from './googleReviews.service';
 import { recordClientError, submitApplication, submitMessage } from './intake.service';
 import { COLLECTIONS, categories, getPage, isWebsitePage, listEntries, publishedBySlug, readMedia, stats } from './website.service';
 
@@ -33,6 +34,8 @@ const limiter = (limit: number, message: string) =>
 
 const formLimiter = limiter(10, 'Too many submissions from this connection. Please try again in a few minutes.');
 const errorReportLimiter = limiter(30, 'Too many reports.');
+// Each call is a paid Google request: a modest limit per address.
+const googleReviewsLimiter = limiter(60, 'Too many requests.');
 
 /** Short shared caching: a published change shows within about a minute. */
 function cacheBriefly(res: import('express').Response) {
@@ -74,6 +77,15 @@ publicRouter.get('/content/:page', async (req, res) => {
   if (!isWebsitePage(page)) throw ApiError.badRequest('Invalid page key');
   cacheBriefly(res);
   ok(res, await getPage(page));
+});
+
+/**
+ * Live Google rating and reviews (Places API). Never cached or stored, as
+ * Google's terms require; { enabled: false } until the key and place ID are set.
+ */
+publicRouter.get('/google-reviews', googleReviewsLimiter, async (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  ok(res, await googleReviews());
 });
 
 publicRouter.get('/stats', async (_req, res) => {

@@ -7,7 +7,7 @@ import GradientBlobBackground from '../../components/GradientBlobBackground.jsx'
 import { COMPANY } from '../../data/company.js';
 import BrochureGate from '../../components/BrochureGate';
 import { buildFAQSchema } from '../../data/seoData.js';
-import { courseFaqs, coursePageSchemas, factRows, factsFor, programPath, relatedCourses } from '../../seo/registry.js';
+import { courseFaqs, coursePageSchemas, factRows, factsFor, programPath, relatedCourses, reviewsFor, reviewSummary } from '../../seo/registry.js';
 import './ProgramTemplate.css';
 
 const BLOB_COLORS = ['#172A46', '#B3262D', '#F4C430'];
@@ -63,6 +63,8 @@ export default function ProgramTemplate({ program, otherPrograms, seoData }) {
   // The FAQ shown on the page and the FAQ structured data are the same list.
   const faqs = courseFaqs(seoData, program, facts);
   const related = coursePath ? relatedCourses(coursePath) : [];
+  const reviews = coursePath ? reviewsFor(coursePath) : [];
+  const summary = reviewSummary(reviews);
   const schemas = coursePath ? coursePageSchemas(coursePath, seoData, program, facts) : [buildFAQSchema(faqs)];
   // The brochure is handed over only after the visitor has told us who they
   // are, so the button opens the form rather than the document.
@@ -321,6 +323,39 @@ export default function ProgramTemplate({ program, otherPrograms, seoData }) {
                 </Row>
               </>
             )}
+          </Container>
+        </section>
+      )}
+
+      {summary && (
+        <section className="page-section" aria-labelledby="student-reviews">
+          <Container style={{ maxWidth: '960px' }}>
+            <div className="section-head reveal">
+              <div>
+                <p className="eyebrow">Student reviews</p>
+                <h2 id="student-reviews">What our students say</h2>
+              </div>
+              <p className="desc">
+                <strong>{summary.average.toFixed(1)} out of 5</strong> from {summary.count} {summary.count === 1 ? 'review' : 'reviews'} by students of this course.
+              </p>
+            </div>
+            <Row className="g-3">
+              {reviews.map((r) => (
+                <Col md={6} key={`${r.name}-${r.date}`}>
+                  <figure className="eduact-card" style={{ height: '100%', margin: 0 }}>
+                    <p aria-label={`${r.rating} out of 5`} style={{ color: '#F4C430', fontSize: '18px', margin: '0 0 6px' }}>
+                      {'\u2605'.repeat(r.rating)}
+                      <span style={{ color: '#d1d5db' }}>{'\u2605'.repeat(5 - r.rating)}</span>
+                    </p>
+                    <blockquote style={{ margin: 0, fontSize: '14.5px' }}>{r.text}</blockquote>
+                    <figcaption style={{ marginTop: '10px', fontSize: '13px', color: 'var(--eduact-text)' }}>
+                      <strong>{r.name}</strong>
+                      {r.batch ? ` \u00b7 ${r.batch}` : ''} {'\u00b7'} <time dateTime={r.date}>{r.date}</time>
+                    </figcaption>
+                  </figure>
+                </Col>
+              ))}
+            </Row>
           </Container>
         </section>
       )}

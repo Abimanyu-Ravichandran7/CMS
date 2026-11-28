@@ -1,16 +1,21 @@
 # Search visibility (SEO)
 
+The day-to-day process (who does what, reviews, weekly and monthly routine) is in
+[PROCESS.md](PROCESS.md).
+
 How Qaroo India's website is set up to be found for searches like **"UI/UX course in
 Coimbatore"**, what was fixed, and what only the institute can do. The code work is done;
 most of what remains is outside the code, and it matters as much.
 
 ## 1. Where things stand (28 November 2026)
 
-- A web search for "UI UX design course in Coimbatore", "data analyst course in Coimbatore
-  fees placement" and even "Qaroo India Coimbatore courses" did not show qaroo.in at all.
-  Competitors that do show: FITA, ACTE, Xplore IT Corp, IntelliMindz, Intellipaat,
-  DataMites, Skyappz (through articles on dev.to). In Google, search `site:qaroo.in` to see
-  how many pages are indexed; Search Console (section 3) gives the exact picture.
+- On Google India, qaroo.in is the **3rd organic result for "ui ux designing course in
+  coimbatore"** (a screenshot of 28 November 2026), through the old address
+  `/learning-programs/ui-ux-design`; there were no paid ads on that page. That address now
+  redirects permanently to the course page, so the ranking moves with it. (An earlier
+  check with a US-based search tool, not Google India, wrongly showed no results for Qaroo.)
+- Competitors on the same searches: FITA, LeadPro Infotech, ACTE, Xplore IT Corp,
+  IntelliMindz, Intellipaat, DataMites. Search Console (section 3) gives the exact picture.
 - The live site is still the old project. **Nothing below helps until the new site is
   deployed** to www.qaroo.in.
 
@@ -28,6 +33,9 @@ most of what remains is outside the code, and it matters as much.
 | Course structured data had a "price" with no price, and no `@context` | Generated, valid Course data; a price only from a real fee |
 | Address "No 3" in one place and "No.3A" in another; the Chennai office listed with the Coimbatore phone | Name, address and phone come only from `src/site/data/company.js`, everywhere |
 | Sitemap listed duplicates and mixed addresses | Generated from the same page list: 40 pages, each once |
+| Old addresses (`/learning-programs/…`, `/business-solutions/…`) duplicated the new pages, and Google ranks one of them | 23 permanent (308) redirects in `vercel.json` and in the app, from the same mapping as the canonical tags; a test keeps the two in step |
+| No reviews on course pages, no course stars possible | A "Student reviews" section and Course rating data from `src/site/data/reviews.js` (genuine reviews with consent only; the process is in PROCESS.md) |
+| No Google reviews on the site | Live Google rating and reviews on Home and Contact (GOOGLE_REVIEWS.md), display only |
 | Course pages were not linked from the courses hub or the rest of the site | The hub, the footer of every page and the HTML sitemap link every course page; each course links three related courses |
 | No way to verify the site with Google or Bing | `GOOGLE_SITE_VERIFICATION` and `BING_SITE_VERIFICATION` build settings (see DEPLOYMENT.md) |
 

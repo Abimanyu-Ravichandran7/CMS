@@ -8,6 +8,7 @@ import GlareHover from '../components/GlareHover';
 import FeatureLine from '../components/FeatureLine';
 import Seo from '../components/Seo.jsx';
 import { SEO_PAGES, buildFAQSchema } from '../data/seoData.js';
+import GoogleReviews from '../components/GoogleReviews.jsx';
 import { contentApi } from '../api/contentApi.js';
 import { statsApi } from '../api/statsApi.js';
 import { learningApi } from '../api/learningApi.js';
@@ -517,6 +518,9 @@ export default function Home() {
           </div>
         </Container>
       </section>
+
+      {/* Live from Google, shown only when configured (docs/GOOGLE_REVIEWS.md). */}
+      <GoogleReviews />
 
       {/* ========== FAQ ========== */}
       <section className="page-section" style={{ paddingTop: 0 }}>

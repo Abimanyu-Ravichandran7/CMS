@@ -18,6 +18,7 @@ import { COMPANY } from '../data/company.js';
 import { COURSE_FACTS } from '../data/courseFacts.js';
 import { COURSE_PROGRAMS, DIGITAL_MARKETING_FAQ, DIGITAL_MARKETING_MODULES, RELATED_COURSES } from '../data/coursePrograms.js';
 import { PROGRAMS } from '../data/programs.js';
+import { STUDENT_REVIEWS } from '../data/reviews.js';
 import { buildBreadcrumbSchema, buildFAQSchema, SEO_PAGES } from '../data/seoData.js';
 import { SITE_URL } from '../data/site.js';
 
@@ -87,6 +88,25 @@ export function canonicalPath(pathname) {
 
 export const absoluteUrl = (path) => `${SITE_URL}${path === '/' ? '/' : path}`;
 export const canonicalUrl = (pathname) => absoluteUrl(canonicalPath(pathname));
+
+/**
+ * Old addresses that show the same content as a course or service page.
+ * They are permanently redirected (vercel.json, the standalone server and
+ * the app), which moves their Google ranking to the new page; Google ranks
+ * /learning-programs/ui-ux-design for "ui ux designing course in coimbatore".
+ */
+export function legacyRedirects() {
+  return [
+    ...Object.entries(COURSE_FOR_PROGRAM).map(([slug, to]) => ({ source: `/learning-programs/${slug}`, destination: to })),
+    ...Object.entries(SERVICE_FOR_SOLUTION).map(([slug, to]) => ({ source: `/business-solutions/${slug}`, destination: to })),
+  ];
+}
+
+/** The new address for an old one, or null. */
+export function redirectFor(pathname) {
+  const p = normalizePath(pathname);
+  return legacyRedirects().find((r) => r.source === p)?.destination ?? null;
+}
 
 /** Where to link a programme: its course landing page when it has one. */
 export const programPath = (slug) => COURSE_FOR_PROGRAM[slug] ?? `/learning-programs/${slug}`;
@@ -190,6 +210,40 @@ export function relatedCourses(pathname) {
     .filter(Boolean);
 }
 
+/* Student reviews --------------------------------------------------------------- */
+
+const REVIEW_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** A review that may be shown: real consent, a 1-5 rating, a name, text and a date. */
+export function isPublishableReview(r) {
+  return Boolean(
+    r &&
+      r.consent === true &&
+      typeof r.course === 'string' &&
+      Number.isInteger(r.rating) &&
+      r.rating >= 1 &&
+      r.rating <= 5 &&
+      typeof r.name === 'string' &&
+      r.name.trim() &&
+      typeof r.text === 'string' &&
+      r.text.trim() &&
+      REVIEW_DATE.test(r.date ?? ''),
+  );
+}
+
+/** A course page's publishable reviews, newest first. */
+export function reviewsFor(pathname, list = STUDENT_REVIEWS) {
+  const p = normalizePath(pathname);
+  return list.filter((r) => isPublishableReview(r) && r.course === p).sort((a, b) => b.date.localeCompare(a.date));
+}
+
+/** Average (one decimal) and count, or null without reviews. */
+export function reviewSummary(reviews) {
+  if (!reviews?.length) return null;
+  const average = reviews.reduce((n, r) => n + r.rating, 0) / reviews.length;
+  return { count: reviews.length, average: Math.round(average * 10) / 10 };
+}
+
 /* Structured data ------------------------------------------------------------- */
 
 const ORG_ID = `${SITE_URL}/#organization`;
@@ -240,8 +294,11 @@ export function organizationSchema() {
   };
 }
 
-/** The Course structured data for a course page. A price is included only when the fee is known. */
-export function courseSchema(pathname, seo, program, facts) {
+/**
+ * The Course structured data for a course page. A price only with a known
+ * fee; a rating and reviews only with genuine student reviews shown on the page.
+ */
+export function courseSchema(pathname, seo, program, facts, reviews = reviewsFor(pathname)) {
   const url = canonicalUrl(pathname);
   const base = seo?.schema ? JSON.parse(JSON.stringify(seo.schema)) : {};
   const schema = {
@@ -270,6 +327,19 @@ export function courseSchema(pathname, seo, program, facts) {
       location: { '@id': `${SITE_URL}/#coimbatore-office` },
     };
   }
+  delete schema.aggregateRating;
+  delete schema.review;
+  const summary = reviewSummary(reviews);
+  if (summary) {
+    schema.aggregateRating = { '@type': 'AggregateRating', ratingValue: summary.average, reviewCount: summary.count, bestRating: 5, worstRating: 1 };
+    schema.review = reviews.map((r) => ({
+      '@type': 'Review',
+      author: { '@type': 'Person', name: r.name },
+      datePublished: r.date,
+      reviewRating: { '@type': 'Rating', ratingValue: r.rating, bestRating: 5, worstRating: 1 },
+      reviewBody: r.text,
+    }));
+  }
   return schema;
 }
 
@@ -287,6 +357,6 @@ export function seoPageSchemas(pathname, faqs) {
 }
 
 /** Breadcrumb, Course and FAQ structured data for a course page, in that order. */
-export function coursePageSchemas(pathname, seo, program, facts) {
-  return [buildBreadcrumbSchema(seo?.breadcrumbs), courseSchema(pathname, seo, program, facts), buildFAQSchema(courseFaqs(seo, program, facts))].filter(Boolean);
+export function coursePageSchemas(pathname, seo, program, facts, reviews = reviewsFor(pathname)) {
+  return [buildBreadcrumbSchema(seo?.breadcrumbs), courseSchema(pathname, seo, program, facts, reviews), buildFAQSchema(courseFaqs(seo, program, facts))].filter(Boolean);
 }

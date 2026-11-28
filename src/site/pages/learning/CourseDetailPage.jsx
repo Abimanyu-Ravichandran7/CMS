@@ -1,11 +1,11 @@
 import { useState, useEffect } from 'react';
-import { useParams, Link } from 'react-router';
+import { useParams, Link, Navigate, useLocation } from 'react-router';
 import ProgramTemplate from './ProgramTemplate.jsx';
 import { learningApi } from '../../api/learningApi.js';
 import { Shimmer, ErrorState } from '../../components/ui/States';
 import Seo from '../../components/Seo.jsx';
 import { SEO_PAGES } from '../../data/seoData.js';
-import { ALL_PROGRAMS, findProgram, mergeProgram } from '../../seo/registry.js';
+import { ALL_PROGRAMS, findProgram, mergeProgram, redirectFor } from '../../seo/registry.js';
 
 // Maps a DB LearningProgram record into the props ProgramTemplate expects.
 function toTemplate(program) {
@@ -53,7 +53,14 @@ async function fetchOtherPrograms(currentSlug) {
   return ALL_PROGRAMS.filter((p) => p.slug !== currentSlug).slice(0, 3).map((p) => toTemplate({ ...p, title: p.pageName || p.courseName }));
 }
 
+/** An old address with a newer page moves there (Vercel redirects it permanently too). */
 export default function CourseDetailPage() {
+  const { pathname } = useLocation();
+  const to = redirectFor(pathname);
+  return to ? <Navigate to={to} replace /> : <CourseDetailPageContent />;
+}
+
+function CourseDetailPageContent() {
   const { slug } = useParams();
   const [program, setProgram] = useState(null);
   const [others, setOthers] = useState([]);
