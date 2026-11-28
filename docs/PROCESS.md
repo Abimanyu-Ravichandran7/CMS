@@ -51,10 +51,15 @@ Do these once, in this order. Tick each line.
 - [ ] **Live Google reviews** on Home and Contact: GOOGLE_REVIEWS.md (API key, place ID, daily
       quota).
 - [ ] **One set of facts everywhere** (website, Google Business Profile, Facebook, Instagram,
-      Justdial): the address above; one email (the website says support@qaroo.in, Facebook says
-      qarootech@gmail.com); and **one placement figure**: the live site says 75%, Facebook
-      "100% placements", and the new course pages "95% placement rate". Use only a figure you
-      can prove, and the same one everywhere.
+      Justdial), as decided by the institute on 28 November 2026:
+      - address: as above;
+      - email: **support@qaroo.in** (the website already uses only this; Facebook still shows
+        qarootech@gmail.com: change it);
+      - placement: **"95% placement rate"**, which the institute's records prove (the course
+        pages already say it). Change Facebook's "guaranteed 100% placements" and any old "75%".
+        "100% placement support" means every student gets placement help (a service, not a
+        rate) and may stay. Keep the records behind the 95% (period, how it is counted) on
+        file, in case anyone asks.
 - [ ] **Directory listings** with the same name, address and phone: Justdial, Sulekha,
       UrbanPro, IndiaMART, Coursetakers.
 - [ ] **Links from partner colleges**: ask each of the 14 MOU colleges to link to qaroo.in
@@ -162,8 +167,8 @@ the admission season; they work only while paid, so keep the organic work going 
 | Student reviews and course stars | New platform | Done: the process in section 4; no reviews yet |
 | Live Google reviews on Home and Contact | New platform | Done in code; needs the API key and place ID (GOOGLE_REVIEWS.md) |
 | Same address everywhere ("No 3" vs "No.3A") | Owner | Confirmed "No.3A"; update Facebook, Instagram, Justdial and the Business Profile |
-| One placement figure (75% / 95% / 100%) | Owner | **Open**: decide, then the site is updated |
-| One email address | Owner | **Open**: support@qaroo.in or qarootech@gmail.com |
+| One placement figure | Owner | Decided: **95% placement rate** (proven by the institute's records). Website already consistent; update Facebook ("guaranteed 100% placements") and any old "75%" |
+| One email address | Owner | Decided: **support@qaroo.in**. Website already consistent; update Facebook (qarootech@gmail.com) |
 | Google Business Profiles (both offices) | Owner | Open |
 | Search Console and sitemap | Owner and developer | Open, after deployment |
 | Deploying the new platform | Developer | Open (push needs a GitHub sign-in) |

@@ -142,9 +142,13 @@ fee searches and turns them into calls.
 | `placements` | a verifiable sentence, e.g. `'42 learners placed in 2026 at …'` |
 | `hiringPartners` | company names that hired your learners, with their permission |
 
-Existing pages say "95% placement rate" and "100% placement support" (carried over from the
-old site). Keep such figures only if you can prove them; Google and consumer law both treat
-unprovable claims as misleading.
+**Placement and email** (decided by the institute, 28 November 2026): the placement figure
+is **"95% placement rate"**, which the institute's records prove; it is the only rate on the
+website. "100% placement support" means every student gets placement help (a service, not a
+rate). The email is **support@qaroo.in**. Use the same figure and email on Facebook, Instagram,
+Justdial and the Google Business Profile (Facebook still shows "guaranteed 100% placements"
+and qarootech@gmail.com). New course pages state no rate of their own: the 95% is the
+institute's figure, not a per-course one.
 
 ## 5. Keyword map: one page per course
 
