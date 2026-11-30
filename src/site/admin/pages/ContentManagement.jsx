@@ -3,6 +3,7 @@ import { contentApi } from '../api/contentApi.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { ShimmerPanel } from '../../components/ui/States';
 import { useToast } from '../../context/ToastContext';
+import PageHeader, { SECTION } from '../components/PageHeader.jsx';
 
 const DEFAULT_ABOUT_STATS = [
   { num: '20', label: 'MoUs signed' },
@@ -319,31 +320,34 @@ function PageEditor({ page, onBack }) {
   };
 
   return (
-    <div className="admin-card">
-      <div className="admin-section-title">
-        <span>Edit {schema.title} Content</span>
-        <button className="admin-icon-btn" onClick={onBack}>{'<- Back'}</button>
-      </div>
-
-      {saved && <div className="admin-alert success">Content saved ✓</div>}
+    <div>
+      <PageHeader
+        title={`Edit ${schema.title} content`}
+        description="The text shown on this part of the public website."
+        breadcrumbs={[{ label: 'Website Content', onClick: onBack }, { label: schema.title }]}
+        back={onBack}
+      />
+      {saved && <div className="admin-alert success">Content saved.</div>}
       {error && <div className="admin-alert error">{error}</div>}
 
-      {loading ? <ShimmerPanel variant="form" header={false} /> : !hasPermission(perm) ? (
-        <div className="admin-alert error">You do not have permission to edit this page.</div>
-      ) : (
-        <form
-          className="admin-form"
-          onSubmit={(e) => { e.preventDefault(); save(); }}
-        >
-          {schema.fields.map((f) => (
-            <div className="field" key={f.key}>
-              <label>{f.label}</label>
-              <FieldRenderer field={f} value={data[f.key]} onChange={(v) => setData((d) => ({ ...d, [f.key]: v }))} />
-            </div>
-          ))}
-          <button type="submit" className="admin-btn" disabled={saving}>{saving ? 'Saving...' : 'Save Changes'}</button>
-        </form>
-      )}
+      <div className="admin-card">
+        {loading ? <ShimmerPanel variant="form" header={false} /> : !hasPermission(perm) ? (
+          <div className="admin-alert error">You do not have permission to edit this page.</div>
+        ) : (
+          <form
+            className="admin-form"
+            onSubmit={(e) => { e.preventDefault(); save(); }}
+          >
+            {schema.fields.map((f) => (
+              <div className="field" key={f.key}>
+                <label>{f.label}</label>
+                <FieldRenderer field={f} value={data[f.key]} onChange={(v) => setData((d) => ({ ...d, [f.key]: v }))} />
+              </div>
+            ))}
+            <button type="submit" className="admin-btn" disabled={saving}>{saving ? 'Saving...' : 'Save changes'}</button>
+          </form>
+        )}
+      </div>
     </div>
   );
 }
@@ -372,8 +376,11 @@ export default function ContentManagement() {
         </div>
       ) : (
         <>
-      <h1>Website Content</h1>
-      <p className="page-sub">Edit the text content shown across the public website.</p>
+      <PageHeader
+        title="Website Content"
+        description="Edit the text content shown across the public website."
+        breadcrumbs={[{ label: SECTION.website }, { label: 'Website Content' }]}
+      />
       <p className="admin-alert info" style={{ fontSize: '13px' }}>
         MOU listings, CSR project cards and Learning program cards are managed on their dedicated pages;
         the intro text for each is edited here.

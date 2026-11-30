@@ -4,6 +4,7 @@ import CSRForm from '../components/forms/CSRForm.jsx';
 import { csrApi } from '../api/csrApi.js';
 import PermissionGuard from '../components/PermissionGuard.jsx';
 import { ShimmerPanel } from '../../components/ui/States';
+import PageHeader, { SECTION } from '../components/PageHeader.jsx';
 
 export default function CSREdit() {
   const { id } = useParams();
@@ -34,11 +35,12 @@ export default function CSREdit() {
 
   return (
     <PermissionGuard permission={permission}>
-      <div className="admin-section-title">
-        <span>{isEdit ? 'Edit CSR Project' : 'Add CSR Project'}</span>
-        <button type="button" className="admin-outline-btn" onClick={() => navigate(-1)}>{'<- Back'}</button>
-      </div>
-      <p className="page-sub">{isEdit ? 'Update project details.' : 'Create a new CSR project.'}</p>
+      <PageHeader
+        title={isEdit ? 'Edit CSR project' : 'Add CSR project'}
+        description={isEdit ? 'Update project details.' : 'Create a new CSR project.'}
+        breadcrumbs={[{ label: 'CSR Projects', to: '/admin/csr' }, { label: isEdit ? 'Edit' : 'Add' }]}
+        back="/admin/csr"
+      />
       {success && <div className="admin-alert success">{success}</div>}
       {error && <div className="admin-alert error">{error}</div>}
       {loading ? <ShimmerPanel variant="form" header={false} />

@@ -51,18 +51,20 @@ const IconRefresh = () => (
   <svg {...svgProps}><path d="M21 12a9 9 0 1 1-2.64-6.36" /><path d="M21 3v6h-6" /></svg>
 );
 
-// Chart colours are given as explicit hex rather than the tile's --tone, because
-// a stroke has to stay legible on both the white card and the dark one. These
-// are the tone hues pulled to a mid-tone that clears both backgrounds.
+// The application's chart palette (src/styles/tokens.css): eight hues
+// validated for both themes, assigned in this order and never cycled. Each
+// section keeps its colour everywhere: tile, line, donut, legend and feed
+// (template.css maps tone-1 ... tone-7 to the same series).
 const CHART_COLOR = {
-  mous: '#D4A017',
-  messages: '#E05561',
-  applications: '#8B5CF6',
-  csr: '#16A97A',
-  learning: '#1AA0BE',
-  business: '#4F8CFF',
-  admins: '#E08A0C',
+  mous: 'var(--ims-series-1)',
+  messages: 'var(--ims-series-2)',
+  applications: 'var(--ims-series-3)',
+  csr: 'var(--ims-series-4)',
+  learning: 'var(--ims-series-5)',
+  business: 'var(--ims-series-6)',
+  admins: 'var(--ims-series-7)',
 };
+const FALLBACK_COLOR = 'var(--ims-series-1)';
 
 const EMPTY = { mous: [], csr: [], learning: [], business: [], messages: [], applications: [] };
 
@@ -137,12 +139,12 @@ export default function Dashboard() {
   const timeLabel = now.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
   const tiles = useMemo(() => [
-    { key: 'mous', label: 'MOUs', to: '/admin/mous', count: stats.mous, icon: <IconDoc />, tone: 'tone-gold', show: can('mou.read') },
-    { key: 'messages', label: 'Contact Messages', to: '/admin/messages', count: stats.messages, icon: <IconChat />, tone: 'tone-red', show: can('contact.read'), badge: newMessages },
-    { key: 'applications', label: 'Job Applications', to: '/admin/applications', count: stats.applications, icon: <IconUsers />, tone: 'tone-violet', show: can('applications.read'), badge: newApplications },
-    { key: 'csr', label: 'CSR Projects', to: '/admin/csr', count: stats.csr, icon: <IconHeart />, tone: 'tone-green', show: can('csr.read') },
-    { key: 'learning', label: 'Learning Programs', to: '/admin/learning', count: stats.learning, icon: <IconCap />, tone: 'tone-cyan', show: can('learning.read') },
-    { key: 'business', label: 'Business Solutions', to: '/admin/business-solutions', count: stats.business, icon: <IconLayers />, tone: 'tone-blue', show: can('business.read') },
+    { key: 'mous', label: 'MOUs', to: '/admin/mous', count: stats.mous, icon: <IconDoc />, tone: 'tone-1', show: can('mou.read') },
+    { key: 'messages', label: 'Contact Messages', to: '/admin/messages', count: stats.messages, icon: <IconChat />, tone: 'tone-2', show: can('contact.read'), badge: newMessages },
+    { key: 'applications', label: 'Job Applications', to: '/admin/applications', count: stats.applications, icon: <IconUsers />, tone: 'tone-3', show: can('applications.read'), badge: newApplications },
+    { key: 'csr', label: 'CSR Projects', to: '/admin/csr', count: stats.csr, icon: <IconHeart />, tone: 'tone-4', show: can('csr.read') },
+    { key: 'learning', label: 'Learning Programs', to: '/admin/learning', count: stats.learning, icon: <IconCap />, tone: 'tone-5', show: can('learning.read') },
+    { key: 'business', label: 'Business Solutions', to: '/admin/business-solutions', count: stats.business, icon: <IconLayers />, tone: 'tone-6', show: can('business.read') },
   ].filter((t) => t.show), [stats, can, isSuper, newMessages, newApplications]);
 
   const total = tiles.reduce((sum, t) => sum + t.count, 0);
@@ -171,7 +173,7 @@ export default function Dashboard() {
     .map((t) => ({
       key: t.key,
       label: t.label,
-      color: CHART_COLOR[t.key] || '#4F8CFF',
+      color: CHART_COLOR[t.key] || FALLBACK_COLOR,
       values: (buckets[t.key] || []).map((b) => b.value),
     })), [tiles, buckets, hidden]);
 
@@ -184,17 +186,17 @@ export default function Dashboard() {
   );
 
   const recent = useMemo(() => recentAcross([
-    { key: 'mous', label: 'MOU', tone: 'tone-gold', to: '/admin/mous', records: records.mous, title: (r) => r.heading || r.name, meta: (r) => r.tag },
-    { key: 'messages', label: 'Message', tone: 'tone-red', to: '/admin/messages', records: records.messages, title: (r) => r.name, meta: (r) => r.subject || r.interest },
-    { key: 'applications', label: 'Application', tone: 'tone-violet', to: '/admin/applications', records: records.applications, title: (r) => r.name, meta: (r) => r.jobTitle },
-    { key: 'csr', label: 'CSR', tone: 'tone-green', to: '/admin/csr', records: records.csr, title: (r) => r.title, meta: (r) => r.partner || r.location },
-    { key: 'learning', label: 'Program', tone: 'tone-cyan', to: '/admin/learning', records: records.learning, title: (r) => r.title, meta: (r) => r.category },
-    { key: 'business', label: 'Solution', tone: 'tone-blue', to: '/admin/business-solutions', records: records.business, title: (r) => r.title || r.pageName, meta: () => '' },
+    { key: 'mous', label: 'MOU', tone: 'tone-1', to: '/admin/mous', records: records.mous, title: (r) => r.heading || r.name, meta: (r) => r.tag },
+    { key: 'messages', label: 'Message', tone: 'tone-2', to: '/admin/messages', records: records.messages, title: (r) => r.name, meta: (r) => r.subject || r.interest },
+    { key: 'applications', label: 'Application', tone: 'tone-3', to: '/admin/applications', records: records.applications, title: (r) => r.name, meta: (r) => r.jobTitle },
+    { key: 'csr', label: 'CSR', tone: 'tone-4', to: '/admin/csr', records: records.csr, title: (r) => r.title, meta: (r) => r.partner || r.location },
+    { key: 'learning', label: 'Program', tone: 'tone-5', to: '/admin/learning', records: records.learning, title: (r) => r.title, meta: (r) => r.category },
+    { key: 'business', label: 'Solution', tone: 'tone-6', to: '/admin/business-solutions', records: records.business, title: (r) => r.title || r.pageName, meta: () => '' },
   ].filter((g) => (g.records || []).length > 0), 7), [records]);
 
   const donut = useMemo(
     () => tiles.filter((t) => t.count > 0).map((t) => ({
-      key: t.key, label: t.label, value: t.count, color: CHART_COLOR[t.key] || '#4F8CFF', to: t.to,
+      key: t.key, label: t.label, value: t.count, color: CHART_COLOR[t.key] || FALLBACK_COLOR, to: t.to,
     })),
     [tiles],
   );
@@ -224,7 +226,7 @@ export default function Dashboard() {
         <div>
           <div className="dash-hero__eyebrow">
             <span className="dash-live" aria-hidden="true" />
-            Qaroo CMS &middot; Command Center
+            Website admin &middot; Overview
           </div>
           <h1>{greeting}, {admin?.name}</h1>
           <p className="dash-hero__sub">Live overview of the Qaroo India Private Limited CMS.</p>
@@ -243,13 +245,13 @@ export default function Dashboard() {
         </div>
         <div className="dash-hero__side">
           {can('contact.read') && (
-            <Link to="/admin/messages" className="dash-hero__stat" style={{ '--tone': '#F4C430', '--tone-rgb': '244,196,48' }}>
+            <Link to="/admin/messages" className="dash-hero__stat tone-2">
               <span className="dash-dot" />
               <b>{newMessages}</b> unread messages
             </Link>
           )}
           {can('applications.read') && (
-            <Link to="/admin/applications" className="dash-hero__stat" style={{ '--tone': '#8b5cf6', '--tone-rgb': '139,92,246' }}>
+            <Link to="/admin/applications" className="dash-hero__stat tone-3">
               <span className="dash-dot" />
               <b>{newApplications}</b> new applications
             </Link>
@@ -261,9 +263,9 @@ export default function Dashboard() {
       </div>
 
       {statsError && (
-        <div className="admin-alert error" style={{ marginBottom: '18px' }}>
-          Could not load all dashboard stats.
-          <button className="admin-btn" style={{ marginLeft: '10px' }} onClick={() => loadStats()}>Retry</button>
+        <div className="admin-alert error">
+          Could not load all dashboard stats.{' '}
+          <button type="button" className="admin-btn outline" onClick={() => loadStats()}>Retry</button>
         </div>
       )}
 
@@ -288,7 +290,7 @@ export default function Dashboard() {
               </div>
               <div className="dash-stat__label">{t.label}</div>
               <div className="dash-stat__spark">
-                <Sparkline values={b.map((x) => x.value)} color={CHART_COLOR[t.key] || '#4F8CFF'} />
+                <Sparkline values={b.map((x) => x.value)} color={CHART_COLOR[t.key] || FALLBACK_COLOR} />
                 {tr && tr.pct !== null && tr.dir !== 'flat' && (
                   <span className={`dash-delta is-${tr.dir}`}>
                     {tr.dir === 'up' ? '▲' : '▼'} {Math.abs(tr.pct)}%
@@ -341,7 +343,7 @@ export default function Dashboard() {
         <div className="admin-card dash-panel ft-panel">
           <div className="dash-panel-head">
             <div>
-              <h2>Content Mix</h2>
+              <h2>Content mix</h2>
               <p className="hint">Share of each section across the CMS.</p>
             </div>
           </div>
@@ -354,10 +356,10 @@ export default function Dashboard() {
       </div>
 
       {recent.length > 0 && (
-        <div className="admin-card ft-panel" style={{ marginTop: '18px' }}>
+        <div className="admin-card ft-panel">
           <div className="dash-panel-head">
             <div>
-              <h2>Latest Activity</h2>
+              <h2>Latest activity</h2>
               <p className="hint">The newest records across every section.</p>
             </div>
           </div>
@@ -377,8 +379,8 @@ export default function Dashboard() {
         </div>
       )}
 
-      <div className="admin-card ft-panel" style={{ marginTop: '18px' }}>
-        <h2>Quick Actions</h2>
+      <div className="admin-card ft-panel">
+        <h2>Quick actions</h2>
         <div className="dash-quick">
           {quick.map((q) => (
             <Link key={q.to} to={q.to} className="dash-quick__item">
@@ -392,23 +394,23 @@ export default function Dashboard() {
       </div>
 
       {isSuper && !onboardDismissed && (stats.mous === 0 || stats.csr === 0 || stats.learning === 0) && (
-        <div className="admin-card" style={{ marginTop: '18px' }}>
+        <div className="admin-card">
           <div className="admin-section-title">
             <span>Getting started</span>
-            <button className="admin-icon-btn" onClick={() => { try { localStorage.setItem('qaroo_onboarding_dismissed', '1'); } catch { /* localStorage unavailable */ } setOnboardDismissed(true); }}>
+            <button type="button" className="admin-icon-btn" onClick={() => { try { localStorage.setItem('qaroo_onboarding_dismissed', '1'); } catch { /* localStorage unavailable */ } setOnboardDismissed(true); }}>
               Dismiss
             </button>
           </div>
-          <p className="hint" style={{ marginBottom: '12px' }}>A few quick wins to make the public site shine:</p>
-          <ol style={{ margin: '0 0 0 20px', padding: 0, fontSize: '14.5px', lineHeight: 2 }}>
+          <p className="hint">A few quick wins to make the public site shine:</p>
+          <ol className="dash-checklist">
             {stats.learning === 0 && <li><Link to="/admin/learning/create">Add your first learning program (career tracks)</Link></li>}
             {stats.csr === 0 && <li><Link to="/admin/csr/create">Add your first CSR project</Link></li>}
             {stats.mous === 0 && <li><Link to="/admin/mous/create">Add your first MOU for the public directory</Link></li>}
-            {stats.mous > 0 && <li><span style={{ color: '#2e7d32', fontWeight: 700 }}>✓</span> MOUs published</li>}
-            {stats.csr > 0 && <li><span style={{ color: '#2e7d32', fontWeight: 700 }}>✓</span> CSR projects published</li>}
-            {stats.learning > 0 && <li><span style={{ color: '#2e7d32', fontWeight: 700 }}>✓</span> Learning programs published</li>}
+            {stats.mous > 0 && <li><span className="dash-done" aria-hidden="true">✓</span> MOUs published</li>}
+            {stats.csr > 0 && <li><span className="dash-done" aria-hidden="true">✓</span> CSR projects published</li>}
+            {stats.learning > 0 && <li><span className="dash-done" aria-hidden="true">✓</span> Learning programs published</li>}
           </ol>
-          <p className="hint" style={{ margin: '12px 0 0' }}>
+          <p className="hint">
             Tip: set <code>EMAIL_HOST</code>, <code>EMAIL_USER</code> and <code>EMAIL_PASS</code> in{' '}
             <code>backend/.env</code> so signup-verification and password-reset emails are actually delivered.
           </p>

@@ -7,6 +7,8 @@ import DetailModal from '../components/DetailModal.jsx';
 import RecordView from '../components/RecordView.jsx';
 import { ShimmerPanel, EmptyState, ErrorState } from '../../components/ui/States';
 import { useToast } from '../../context/ToastContext';
+import PageHeader, { SECTION } from '../components/PageHeader.jsx';
+import { Plus } from 'lucide-react';
 
 const VIEW_LABELS = [
   ['name', 'MOU name'],
@@ -80,8 +82,17 @@ export default function MOUList() {
 
   return (
     <PermissionGuard permission="mou.read">
-      <h1>MOU Directory</h1>
-      <p className="page-sub">Manage memorandums of understanding shown on the public website.</p>
+      <PageHeader
+        title="MOU Directory"
+        description="Manage memorandums of understanding shown on the public website."
+        breadcrumbs={[{ label: SECTION.website }, { label: 'MOU Directory' }]}
+        actions={hasPermission('mou.create') && (
+          <Link to="/admin/mous/create" className="admin-btn">
+            <Plus aria-hidden />
+            Add MOU
+          </Link>
+        )}
+      />
 
       <div className="admin-card admin-filter-bar">
         <input
@@ -104,9 +115,6 @@ export default function MOUList() {
           >
             Clear
           </button>
-        )}
-        {hasPermission('mou.create') && (
-          <Link to="/admin/mous/create" className="admin-btn">+ Add MOU</Link>
         )}
       </div>
 

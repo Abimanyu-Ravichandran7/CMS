@@ -4,6 +4,7 @@ import LearningForm from '../components/forms/LearningForm.jsx';
 import { learningApi } from '../api/learningApi.js';
 import PermissionGuard from '../components/PermissionGuard.jsx';
 import { ShimmerPanel } from '../../components/ui/States';
+import PageHeader, { SECTION } from '../components/PageHeader.jsx';
 
 export default function LearningEdit() {
   const { id } = useParams();
@@ -32,11 +33,12 @@ export default function LearningEdit() {
 
   return (
     <PermissionGuard permission={isEdit ? 'learning.update' : 'learning.create'}>
-      <div className="admin-section-title">
-        <span>{isEdit ? 'Edit Learning Program' : 'Add Learning Program'}</span>
-        <button type="button" className="admin-outline-btn" onClick={() => navigate(-1)}>{'<- Back'}</button>
-      </div>
-      <p className="page-sub">{isEdit ? 'Update program details.' : 'Create a new learning program.'}</p>
+      <PageHeader
+        title={isEdit ? 'Edit learning program' : 'Add learning program'}
+        description={isEdit ? 'Update program details.' : 'Create a new learning program.'}
+        breadcrumbs={[{ label: 'Learning Programs', to: '/admin/learning' }, { label: isEdit ? 'Edit' : 'Add' }]}
+        back="/admin/learning"
+      />
       {success && <div className="admin-alert success">{success}</div>}
       {error && <div className="admin-alert error">{error}</div>}
       {loading ? <ShimmerPanel variant="form" header={false} />

@@ -8,6 +8,7 @@ import RecruitmentPanel from '../components/RecruitmentPanel.jsx';
 import { useNotifications } from '../context/NotificationContext.jsx';
 import { ShimmerPanel, EmptyState, ErrorState } from '../../components/ui/States';
 import { useToast } from '../../context/ToastContext';
+import PageHeader, { SECTION } from '../components/PageHeader.jsx';
 
 const STAGES = ['new', 'reviewed', 'scheduled', 'selected', 'rejected'];
 // 'shortlisted' only appears on records created before the stages changed, so
@@ -165,8 +166,11 @@ export default function Applications() {
 
   return (
     <PermissionGuard permission="applications.read">
-      <h1>Job Applications</h1>
-      <p className="page-sub">Candidate applications submitted through the careers pages.</p>
+      <PageHeader
+        title="Job Applications"
+        description="Candidate applications submitted through the careers pages."
+        breadcrumbs={[{ label: SECTION.recruitment }, { label: 'Job Applications' }]}
+      />
 
       <div className="admin-card admin-filter-bar">
         <input

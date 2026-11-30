@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router';
 import MOUForm from '../components/forms/MOUForm.jsx';
 import { mouApi } from '../api/mouApi.js';
 import PermissionGuard from '../components/PermissionGuard.jsx';
+import PageHeader, { SECTION } from '../components/PageHeader.jsx';
 
 export default function CreateMOU() {
   const navigate = useNavigate();
@@ -25,11 +26,12 @@ export default function CreateMOU() {
 
   return (
     <PermissionGuard permission="mou.create">
-      <div className="admin-section-title">
-        <span>Add MOU</span>
-        <button type="button" className="admin-outline-btn" onClick={() => navigate(-1)}>{'<- Back'}</button>
-      </div>
-      <p className="page-sub">Create a new memorandum of understanding.</p>
+      <PageHeader
+        title="Add MOU"
+        description="Create a new memorandum of understanding."
+        breadcrumbs={[{ label: 'MOU Directory', to: '/admin/mous' }, { label: 'Add' }]}
+        back="/admin/mous"
+      />
 
       {success && <div className="admin-alert success">{success}</div>}
       {error && <div className="admin-alert error">{error}</div>}

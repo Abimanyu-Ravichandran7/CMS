@@ -7,6 +7,8 @@ import DetailModal from '../components/DetailModal.jsx';
 import RecordView from '../components/RecordView.jsx';
 import { ShimmerPanel, EmptyState, ErrorState } from '../../components/ui/States';
 import { useToast } from '../../context/ToastContext';
+import PageHeader, { SECTION } from '../components/PageHeader.jsx';
+import { Plus } from 'lucide-react';
 
 const VIEW_LABELS = [
   ['title', 'Job title'],
@@ -93,8 +95,17 @@ export default function CareerManagement() {
 
   return (
     <PermissionGuard permission="careers.read">
-      <h1>Careers</h1>
-      <p className="page-sub">Manage job postings. Only published roles appear on the website.</p>
+      <PageHeader
+        title="Careers"
+        description="Manage job postings. Only published roles appear on the website."
+        breadcrumbs={[{ label: SECTION.recruitment }, { label: 'Careers' }]}
+        actions={hasPermission('careers.create') && (
+          <Link to="/admin/careers/create" className="admin-btn">
+            <Plus aria-hidden />
+            Add job posting
+          </Link>
+        )}
+      />
 
       <div className="admin-card admin-filter-bar">
         <input
@@ -112,9 +123,6 @@ export default function CareerManagement() {
           >
             Clear
           </button>
-        )}
-        {hasPermission('careers.create') && (
-          <Link to="/admin/careers/create" className="admin-btn">+ Add Job Posting</Link>
         )}
       </div>
 

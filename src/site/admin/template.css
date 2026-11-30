@@ -1,0 +1,3387 @@
+/*
+ * Website admin (/admin): the application's template.
+ *
+ * Every signed-in screen looks like one product: the website admin uses the
+ * same design tokens (src/styles/tokens.css), the same Geist type, the same
+ * light and dark themes and the same shapes as the application (/app): a glass
+ * sidebar, a 64px top bar, 1rem cards, 0.625rem controls, the same buttons,
+ * badges, tables, dialogs and charts. The theme choice is shared too: switching
+ * it in one switches it in the other.
+ *
+ * How it is layered: Bootstrap, the public site's App.css and the admin's own
+ * admin.css go into the "legacy" cascade layer below. Every rule in this file
+ * is unlayered, so it wins over all of them whatever their specificity, and
+ * admin.css keeps working underneath for anything this file does not restyle.
+ * Nothing here reaches the public website: this file is imported only by the
+ * admin's own page (site/admin/main.jsx -> admin.html).
+ *
+ * Sizes mirror the application's Tailwind classes (text-sm = 0.875rem, h-9 =
+ * 2.25rem, rounded-card = 1rem, rounded-control = 0.625rem ...), so a change
+ * to a component there is one value to copy here.
+ */
+
+/* "overrides" exists only for the few !important declarations of the legacy
+   layer: an important declaration in an earlier layer beats one in a later
+   layer (the reverse of normal declarations). See section 7. */
+@layer overrides, legacy;
+@import 'bootstrap/dist/css/bootstrap.min.css' layer(legacy);
+@import '../App.css' layer(legacy);
+@import './admin.css' layer(legacy);
+@import '@fontsource-variable/geist';
+@import '@fontsource-variable/geist-mono';
+@import '../../styles/tokens.css';
+/* Sidebar and control icons, the application's own (lucide), as CSS masks. */
+@import './icons.css';
+
+/* ------------------------------------------------------------------ *
+ * 1. Theme bridge: the admin's own variables follow the shared tokens,
+ *    so any admin.css rule not restyled below is still on-theme.
+ * ------------------------------------------------------------------ */
+:root,
+body {
+  --admin-base: var(--ims-primary);
+  --admin-base-rgb: 0, 112, 146;
+  --admin-dark: var(--ims-fg);
+  --admin-accent: var(--ims-warning);
+  --admin-bg: var(--ims-canvas);
+  --admin-card: var(--ims-surface);
+  --admin-border: var(--ims-border);
+  --admin-text: var(--ims-fg);
+  --admin-muted: var(--ims-fg-muted);
+  --admin-soft: var(--ims-primary-soft);
+  --admin-radius: 1rem;
+
+  --font-sans: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'Geist Mono Variable', ui-monospace, 'SFMono-Regular', Menlo, monospace;
+  --radius-card: 1rem;
+  --radius-control: 0.625rem;
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+
+  /* Bootstrap's own variables (dialogs, close buttons, form widgets). */
+  --bs-body-font-family: var(--font-sans);
+  --bs-body-bg: var(--ims-surface);
+  --bs-body-color: var(--ims-fg);
+  --bs-border-color: var(--ims-border);
+  --bs-emphasis-color: var(--ims-fg);
+  --bs-secondary-color: var(--ims-fg-muted);
+  --bs-link-color: var(--ims-primary);
+  --bs-link-hover-color: var(--ims-primary);
+}
+[data-theme='dark'],
+[data-theme='dark'] body {
+  --admin-base-rgb: 54, 220, 236;
+}
+
+/* The admin's chart and palette variables (admin.css, "futuristic layer"). */
+.admin-shell {
+  --ft-line: var(--ims-chart-grid);
+  --ft-rule: var(--ims-border-strong);
+  --ft-lit: color-mix(in oklch, var(--ims-primary) 9%, transparent);
+  --ft-chip: var(--ims-surface-raised);
+  --ft-glass: color-mix(in oklch, var(--ims-surface) 92%, transparent);
+  --ft-grid: var(--ims-grid-line);
+}
+
+/* ------------------------------------------------------------------ *
+ * 2. Page base (App.css and Bootstrap set the public site's type)
+ * ------------------------------------------------------------------ */
+html {
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+/* App.css paints html, body and #root navy with !important, which a layer
+   cannot beat; the theme script (public/admin-theme.js and
+   AdminThemeContext) sets the canvas inline instead. */
+body {
+  font-family: var(--font-sans);
+  font-size: 1rem;
+  line-height: 1.5;
+  color: var(--ims-fg);
+  background: var(--ims-canvas);
+  text-transform: none;
+}
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  font-family: var(--font-sans);
+  color: var(--ims-fg);
+  letter-spacing: -0.01em;
+}
+code,
+kbd,
+pre,
+samp {
+  font-family: var(--font-mono);
+}
+code {
+  color: var(--ims-violet);
+  font-size: 0.8125em;
+}
+pre {
+  color: var(--ims-fg-muted);
+}
+/* App.css lifts every link under the cursor on the public site. */
+a,
+a:hover {
+  transform: none;
+}
+:focus-visible {
+  outline: 2px solid var(--ims-ring);
+  outline-offset: 2px;
+}
+::selection {
+  background: color-mix(in oklch, var(--ims-primary) 32%, transparent);
+}
+input,
+textarea,
+[contenteditable] {
+  caret-color: var(--ims-primary);
+}
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--ims-border-strong) transparent;
+}
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background: var(--ims-border-strong) padding-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--ims-fg-subtle);
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* Theme switch: the new theme spreads in a circle from the toggle. */
+::view-transition-image-pair(root) {
+  isolation: auto;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+::view-transition-new(root) {
+  animation: admin-theme-reveal 0.6s var(--ease-standard);
+}
+@keyframes admin-theme-reveal {
+  from {
+    clip-path: circle(0 at var(--vt-x, 50%) var(--vt-y, 0%));
+  }
+  to {
+    clip-path: circle(150vmax at var(--vt-x, 50%) var(--vt-y, 0%));
+  }
+}
+
+/* The decorations admin.css draws with pseudo-elements: the template has its own. */
+.admin-main::before,
+.admin-main::after,
+.admin-sidebar::after,
+.admin-nav-link::after,
+.admin-content h1::before,
+.admin-section-title::before,
+.admin-section-title::after,
+.admin-card::before,
+.admin-card::after,
+.dash-stat::before,
+.ft-panel::before,
+.ft-panel::after,
+.admin-form h2::before,
+.admin-form h2::after,
+.admin-auth-page::before,
+.admin-auth-page::after {
+  content: none;
+  display: none;
+}
+
+/* ------------------------------------------------------------------ *
+ * 3. Shell: ambient backdrop, sidebar, top bar, content
+ * ------------------------------------------------------------------ */
+.admin-shell {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  min-height: 100dvh;
+  background: var(--ims-canvas);
+  color: var(--ims-fg);
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+/* The faint blueprint grid fading out from the top, as behind every app page. */
+.admin-shell::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0.5;
+  background-image:
+    linear-gradient(to right, var(--ims-grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--ims-grid-line) 1px, transparent 1px);
+  background-size: 44px 44px;
+  mask-image: radial-gradient(ellipse 80% 60% at 50% 0%, black 25%, transparent 75%);
+}
+/* Soft aurora light in the brand, violet and accent colours. */
+.admin-shell::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(55vmax circle at -5% -10%, color-mix(in oklch, var(--ims-primary) calc(var(--ims-aurora) * 100%), transparent), transparent 62%),
+    radial-gradient(50vmax circle at 105% 25%, color-mix(in oklch, var(--ims-violet) calc(var(--ims-aurora) * 80%), transparent), transparent 62%),
+    radial-gradient(50vmax circle at 45% 115%, color-mix(in oklch, var(--ims-accent) calc(var(--ims-aurora) * 80%), transparent), transparent 62%);
+}
+
+/* Skip link (AdminLayout). */
+.admin-skip {
+  position: fixed;
+  top: 0.75rem;
+  left: 0.75rem;
+  z-index: 80;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.5rem;
+  background: var(--ims-primary);
+  color: var(--ims-primary-fg);
+  font-size: 0.875rem;
+  font-weight: 500;
+  transform: translateY(-200%);
+}
+.admin-skip:focus {
+  transform: none;
+  color: var(--ims-primary-fg);
+}
+
+/* A thin light bar that sweeps the top on every page change. */
+.admin-route-progress {
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 70;
+  height: 2px;
+  transform-origin: left;
+  background: linear-gradient(90deg, var(--ims-primary), var(--ims-violet), var(--ims-primary));
+  box-shadow: 0 0 12px var(--ims-primary);
+  animation: admin-route-progress 0.7s var(--ease-out-expo) forwards;
+  pointer-events: none;
+}
+@keyframes admin-route-progress {
+  0% {
+    transform: scaleX(0);
+    opacity: 1;
+  }
+  70% {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+  100% {
+    transform: scaleX(1);
+    opacity: 0;
+  }
+}
+
+/* ---- Sidebar (the application's glass sidebar) ---- */
+.admin-sidebar {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  width: 16rem;
+  height: 100dvh;
+  color: var(--ims-fg);
+  background: color-mix(in oklch, var(--ims-surface) 84%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(1.35);
+  backdrop-filter: blur(18px) saturate(1.35);
+  border-right: 1px solid var(--ims-border);
+  box-shadow:
+    var(--ims-shadow),
+    inset 0 1px 0 color-mix(in oklch, var(--ims-fg) 7%, transparent);
+  transform: none;
+}
+.admin-sidebar-brand,
+.admin-sidebar-brand--link {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  height: 4rem;
+  flex-shrink: 0;
+  padding: 0 0.875rem;
+  border-bottom: 1px solid var(--ims-border);
+  color: var(--ims-fg);
+  background: transparent;
+  text-decoration: none;
+  border-radius: 0;
+}
+.admin-sidebar-brand:hover,
+.admin-sidebar-brand--link:hover {
+  background: transparent;
+  color: var(--ims-fg);
+}
+.admin-sidebar-brand img {
+  flex-shrink: 0;
+  border: 1px solid oklch(1 0 0 / 0.2);
+  box-shadow: 0 1px 2px oklch(0 0 0 / 0.08);
+}
+.admin-sidebar-brand > div {
+  min-width: 0;
+}
+.admin-sidebar-brand strong {
+  display: block;
+  overflow: hidden;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1rem;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--ims-fg);
+}
+.admin-sub,
+.admin-sidebar-brand .admin-sub {
+  display: block;
+  font-size: 10px;
+  line-height: 0.875rem;
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--ims-fg-subtle);
+}
+.admin-sidebar-nav {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  padding: 1rem 0.75rem;
+  overflow-y: auto;
+}
+.admin-nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+.admin-nav-group + .admin-nav-group {
+  margin-top: 1.125rem;
+}
+.admin-nav-group__title {
+  margin-bottom: 0.25rem;
+  padding: 0 0.75rem;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--ims-fg-subtle);
+}
+.admin-sidebar-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  padding: 0.75rem;
+  border-top: 1px solid var(--ims-border);
+}
+.admin-nav-link,
+.admin-sidebar .admin-nav-link {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.75rem;
+  height: 2.25rem;
+  margin: 0;
+  padding: 0 0.75rem;
+  border: 0;
+  border-radius: 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 400;
+  line-height: 1.25rem;
+  color: var(--ims-fg-muted);
+  background: transparent;
+  box-shadow: none;
+  text-decoration: none;
+  transform: none;
+  transition:
+    background-color 0.2s var(--ease-standard),
+    color 0.2s var(--ease-standard);
+}
+.admin-nav-link:hover,
+.admin-sidebar .admin-nav-link:hover {
+  background: var(--ims-surface-raised);
+  color: var(--ims-fg);
+  transform: none;
+}
+.admin-nav-link.active,
+.admin-sidebar .admin-nav-link.active {
+  background: var(--ims-primary-soft);
+  color: var(--ims-primary);
+  font-weight: 500;
+  box-shadow: none;
+}
+/* The bar on the active link's left edge. */
+.admin-nav-link::before,
+.admin-nav-link.active::before {
+  content: '';
+  position: absolute;
+  top: 0.375rem;
+  bottom: 0.375rem;
+  left: 0;
+  width: 2px;
+  height: auto;
+  border-radius: 999px;
+  background: var(--ims-primary);
+  opacity: 0;
+  transform: none;
+  transition: opacity 0.2s var(--ease-standard);
+}
+.admin-nav-link.active::before {
+  opacity: 1;
+}
+/* The icon: the application's lucide icon where icons.css has one for the
+   link's address, otherwise the link's own glyph. */
+.admin-nav-icon {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 1.125rem;
+  height: 1.125rem;
+  border-radius: 0;
+  font-size: var(--nav-glyph, 0.8125rem);
+  font-weight: 600;
+  line-height: 1;
+  color: inherit;
+  background-color: var(--nav-icon-fill, transparent);
+  -webkit-mask: var(--nav-icon, none) center / contain no-repeat;
+  mask: var(--nav-icon, none) center / contain no-repeat;
+  transition: translate 0.2s var(--ease-out-expo);
+}
+.admin-nav-link:not(.active):hover .admin-nav-icon {
+  translate: 2px 0;
+}
+.admin-nav-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.admin-nav-badge,
+.admin-sidebar .admin-nav-badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.125rem;
+  height: 1.125rem;
+  margin-left: auto;
+  padding: 0 0.3125rem;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ims-danger);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  box-shadow: none;
+  animation: none;
+}
+
+/* ---- Main column ---- */
+.admin-main {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  background: transparent;
+}
+.admin-content {
+  flex: 1;
+  padding: 1.5rem 1rem;
+  background: transparent;
+  color: var(--ims-fg);
+  outline: none;
+}
+@media (min-width: 640px) {
+  .admin-content {
+    padding: 1.5rem;
+  }
+}
+@media (min-width: 1024px) {
+  .admin-content {
+    padding: 1.5rem 2rem;
+  }
+}
+.admin-page {
+  width: 100%;
+  max-width: 1400px;
+  margin: 0 auto;
+  animation: admin-page-in 0.26s var(--ease-out-expo) both;
+}
+@keyframes admin-page-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+    filter: blur(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+
+/* ---- Top bar (the application's top bar) ---- */
+.admin-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: 4rem;
+  padding: 0 1rem;
+  border: 0;
+  border-bottom: 1px solid var(--ims-border);
+  background: color-mix(in oklab, var(--ims-canvas) 85%, transparent);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  box-shadow: none;
+}
+@media (min-width: 640px) {
+  .admin-topbar {
+    padding: 0 1.5rem;
+  }
+}
+.admin-topbar__mobile {
+  display: none;
+  align-items: center;
+  gap: 0.5rem;
+}
+.admin-topbar__logo {
+  display: inline-flex;
+  flex-shrink: 0;
+  padding: 0.125rem 0.5rem;
+  border: 1px solid oklch(1 0 0 / 0.2);
+  border-radius: 0.5rem;
+  background: oklch(1 0 0 / 0.95);
+  box-shadow: 0 1px 2px oklch(0 0 0 / 0.08);
+}
+.admin-topbar__logo img {
+  display: block;
+  height: 1.5rem;
+  width: auto;
+  object-fit: contain;
+}
+/* Search / command palette trigger. */
+.admin-cmd-trigger {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  max-width: 28rem;
+  height: 2.25rem;
+  margin: 0;
+  padding: 0 0.75rem;
+  border: 1px solid var(--ims-border-strong);
+  border-radius: var(--radius-control);
+  background: var(--ims-surface-sunken);
+  color: var(--ims-fg-subtle);
+  font: inherit;
+  font-size: 0.875rem;
+  box-shadow: none;
+  cursor: pointer;
+  transition: border-color 0.15s var(--ease-standard);
+}
+.admin-cmd-trigger:hover {
+  border-color: color-mix(in oklch, var(--ims-fg-subtle) 60%, transparent);
+  box-shadow: none;
+  color: var(--ims-fg-subtle);
+}
+.admin-cmd-trigger svg {
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+}
+.admin-cmd-trigger__text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: left;
+}
+.admin-cmd-trigger kbd {
+  display: none;
+  margin-left: auto;
+  padding: 0 0.375rem;
+  border: 1px solid var(--ims-border);
+  border-radius: 0.25rem;
+  background: var(--ims-surface);
+  color: var(--ims-fg-subtle);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 400;
+  line-height: 1.125rem;
+  box-shadow: none;
+}
+@media (min-width: 640px) {
+  .admin-cmd-trigger kbd {
+    display: inline;
+  }
+}
+.admin-topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin-left: auto;
+}
+/* Ghost icon button (Button variant="ghost" size="icon"). */
+.admin-tb-icon,
+.admin-menu-btn {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--ims-fg-muted);
+  font-size: 1rem;
+  box-shadow: none;
+  cursor: pointer;
+  transition:
+    background-color 0.2s var(--ease-standard),
+    color 0.2s var(--ease-standard),
+    transform 0.2s var(--ease-standard);
+}
+.admin-tb-icon:hover,
+.admin-menu-btn:hover {
+  background: var(--ims-surface-raised);
+  color: var(--ims-fg);
+}
+.admin-tb-icon:active,
+.admin-menu-btn:active {
+  transform: scale(0.97);
+}
+.admin-tb-icon svg,
+.admin-menu-btn svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+.admin-tb-icon svg.admin-icon-swap {
+  animation: admin-icon-swap 0.32s var(--ease-out-expo) both;
+}
+@keyframes admin-icon-swap {
+  from {
+    transform: rotate(-90deg) scale(0.6);
+    opacity: 0;
+  }
+}
+/* Unread count on an icon button (the bell's badge). */
+.admin-tb-count {
+  position: absolute;
+  top: -0.125rem;
+  right: -0.125rem;
+  display: grid;
+  place-items: center;
+  min-width: 1.125rem;
+  padding: 0 0.25rem;
+  border-radius: 999px;
+  background: var(--ims-danger);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.125rem;
+  font-variant-numeric: tabular-nums;
+  animation: admin-badge-pop 0.36s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+@keyframes admin-badge-pop {
+  0% {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+  60% {
+    opacity: 1;
+  }
+}
+/* Account button: initials in a ring of light. */
+.admin-account {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  margin-left: 0.25rem;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  cursor: pointer;
+  transition: box-shadow 0.2s var(--ease-standard);
+}
+.admin-account:hover {
+  box-shadow: var(--ims-glow);
+}
+.admin-account__ring {
+  position: absolute;
+  inset: -2px;
+  border-radius: 999px;
+  background: conic-gradient(from var(--admin-beam, 0deg), var(--ims-primary), var(--ims-violet), transparent 60%, var(--ims-primary));
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 2px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 2px));
+  animation: admin-beam-spin 6s linear infinite;
+}
+@property --admin-beam {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+@keyframes admin-beam-spin {
+  to {
+    --admin-beam: 360deg;
+  }
+}
+.admin-account__initials {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 999px;
+  background: var(--ims-primary-soft);
+  color: var(--ims-primary);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+/* Dropdown menu (Radix, as the application's Menu). */
+.admin-menu {
+  z-index: 90;
+  min-width: 15rem;
+  padding: 0.25rem;
+  border: 1px solid var(--ims-border);
+  border-radius: 0.75rem;
+  color: var(--ims-fg);
+  background-color: color-mix(in oklch, var(--ims-surface) 84%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(1.35);
+  backdrop-filter: blur(18px) saturate(1.35);
+  box-shadow:
+    var(--ims-shadow),
+    inset 0 1px 0 color-mix(in oklch, var(--ims-fg) 7%, transparent);
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  outline: none;
+  animation: admin-pop-in 0.16s var(--ease-out-expo) both;
+}
+@keyframes admin-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+}
+.admin-menu__who {
+  padding: 0.5rem 0.625rem;
+}
+.admin-menu__who p {
+  margin: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.admin-menu__name {
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--ims-fg);
+}
+.admin-menu__email {
+  font-size: 0.75rem;
+  color: var(--ims-fg-subtle);
+}
+.admin-menu__role {
+  margin-top: 0.25rem !important;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--ims-primary);
+}
+.admin-menu__sep {
+  height: 1px;
+  margin: 0.25rem 0;
+  background: var(--ims-border);
+}
+.admin-menu__item {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.5rem 0.625rem;
+  border-radius: 0.5rem;
+  color: var(--ims-fg);
+  text-decoration: none;
+  cursor: pointer;
+  outline: none;
+  user-select: none;
+}
+.admin-menu__item svg {
+  width: 1rem;
+  height: 1rem;
+  color: var(--ims-fg-muted);
+}
+.admin-menu__item[data-highlighted] {
+  background: var(--ims-surface-sunken);
+  color: var(--ims-fg);
+}
+.admin-menu__item--danger,
+.admin-menu__item--danger svg {
+  color: var(--ims-danger);
+}
+
+/* ---- Below the application's lg breakpoint: sidebar becomes a drawer ---- */
+.admin-sidebar-backdrop {
+  display: none;
+}
+@media (max-width: 1023.98px) {
+  .admin-sidebar {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 60;
+    width: min(20rem, 86vw);
+    height: 100dvh;
+    background: color-mix(in oklch, var(--ims-surface) 94%, transparent);
+    transform: translateX(-100%);
+    transition: transform 0.28s var(--ease-out-expo);
+    box-shadow: var(--ims-shadow), 0 0 40px oklch(0 0 0 / 0.25);
+  }
+  .admin-shell.sidebar-open .admin-sidebar {
+    transform: none;
+  }
+  .admin-sidebar-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 55;
+    background: oklch(0.12 0.02 262 / 0.55);
+    -webkit-backdrop-filter: blur(2px);
+    backdrop-filter: blur(2px);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease-out;
+  }
+  .admin-shell.sidebar-open .admin-sidebar-backdrop {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .admin-topbar__mobile {
+    display: flex;
+  }
+  .admin-menu-btn {
+    display: inline-grid;
+  }
+}
+@media (max-width: 639.98px) {
+  .admin-tb-icon--wide {
+    display: none;
+  }
+  /* On a phone the search is an icon button; the palette opens full-size. */
+  .admin-cmd-trigger {
+    flex: 0 0 auto;
+    justify-content: center;
+    width: 2.25rem;
+    margin-left: auto;
+    padding: 0;
+    border-color: transparent;
+    background: transparent;
+    color: var(--ims-fg-muted);
+  }
+  .admin-cmd-trigger__text {
+    display: none;
+  }
+  .admin-topbar-right {
+    margin-left: 0;
+  }
+  /* Tables keep readable columns and scroll sideways instead of squeezing. */
+  .admin-table {
+    min-width: 46rem;
+  }
+  .admin-filter--grow,
+  .assess-search-wrap {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+}
+
+/* ------------------------------------------------------------------ *
+ * 4. Page header (PageHeader) and section titles
+ * ------------------------------------------------------------------ */
+.admin-page-header {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-bottom: 1.5rem;
+}
+.admin-crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  color: var(--ims-fg-subtle);
+}
+.admin-crumbs li {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+.admin-crumbs svg {
+  width: 0.75rem;
+  height: 0.75rem;
+}
+.admin-crumbs a,
+.admin-crumbs button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+  transition: color 0.15s;
+}
+.admin-crumbs a:hover,
+.admin-crumbs button:hover {
+  color: var(--ims-fg);
+}
+.admin-crumbs [aria-current='page'] {
+  color: var(--ims-fg-muted);
+}
+.admin-page-header__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.admin-page-header__text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+.admin-page-header__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+/* Every page title, including pages still using a bare <h1>. */
+.admin-content h1,
+.admin-page-header h1 {
+  margin: 0;
+  padding: 0;
+  font-size: 1.5rem;
+  font-weight: 600;
+  line-height: 2rem;
+  letter-spacing: -0.025em;
+  background: linear-gradient(
+    100deg,
+    var(--ims-fg) 35%,
+    color-mix(in oklch, var(--ims-primary) 80%, var(--ims-fg)) 75%,
+    var(--ims-violet) 110%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: none;
+}
+.admin-content h1 + .page-sub {
+  margin-top: 0.25rem;
+}
+.admin-content .page-sub,
+.admin-page-header__desc {
+  max-width: 42rem;
+  margin: 0 0 1.5rem;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  color: var(--ims-fg-muted);
+  animation: none;
+}
+.admin-page-header__desc {
+  margin: 0;
+}
+/* A heading row inside a card: a title with an action on the right. */
+.admin-section-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--ims-fg);
+}
+.admin-section {
+  margin-bottom: 1.5rem;
+}
+.admin-content h2,
+.admin-content h3 {
+  font-family: var(--font-sans);
+  color: var(--ims-fg);
+}
+
+/* ------------------------------------------------------------------ *
+ * 5. Cards, stats, quick links
+ * ------------------------------------------------------------------ */
+.admin-card {
+  position: relative;
+  margin-bottom: 1rem;
+  padding: 1.25rem;
+  overflow: visible;
+  border: 1px solid var(--ims-border);
+  border-radius: var(--radius-card);
+  background-color: var(--ims-surface);
+  color: var(--ims-fg);
+  box-shadow: var(--ims-shadow);
+  transform: none;
+  animation: none;
+  transition: border-color 0.2s var(--ease-standard), box-shadow 0.2s var(--ease-standard);
+}
+.admin-card:hover {
+  box-shadow: var(--ims-shadow);
+  transform: none;
+}
+.admin-card h2 {
+  margin: 0 0 1rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.25rem;
+  letter-spacing: -0.01em;
+  color: var(--ims-fg);
+}
+/* The light that follows the pointer across a card (useSpotlight). */
+.admin-card.is-lit,
+.dash-stat.is-lit,
+.dash-quick__item.is-lit,
+.dash-hero.is-lit {
+  background-image: radial-gradient(
+    320px circle at var(--mx, 50%) var(--my, 50%),
+    color-mix(in oklch, var(--ims-primary) 9%, transparent),
+    transparent 70%
+  );
+}
+.admin-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+.admin-stat {
+  padding: 1rem;
+  border: 1px solid var(--ims-border);
+  border-radius: var(--radius-card);
+  background: var(--ims-surface);
+  box-shadow: var(--ims-shadow);
+  transform: none;
+  animation: none;
+}
+.admin-stat .num {
+  font-size: 1.5rem;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  color: var(--ims-fg);
+  background: none;
+  -webkit-text-fill-color: currentColor;
+}
+.admin-stat .label {
+  margin-top: 0.25rem;
+  font-size: 0.875rem;
+  color: var(--ims-fg-muted);
+}
+/* Link tiles (Website content). */
+.admin-quick {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+  gap: 0.75rem;
+}
+.admin-quick a {
+  display: block;
+  padding: 1rem;
+  border: 1px solid var(--ims-border);
+  border-radius: var(--radius-card);
+  background: var(--ims-surface);
+  color: var(--ims-fg);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: none;
+  box-shadow: var(--ims-shadow);
+  animation: none;
+  transition:
+    transform 0.2s var(--ease-out-expo),
+    border-color 0.2s var(--ease-standard),
+    box-shadow 0.2s var(--ease-standard);
+}
+.admin-quick a:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in oklch, var(--ims-primary) 40%, var(--ims-border));
+  box-shadow: var(--ims-shadow), var(--ims-glow);
+  color: var(--ims-fg);
+}
+.admin-quick a span {
+  color: var(--ims-primary) !important;
+  font-weight: 500 !important;
+}
+
+/* ------------------------------------------------------------------ *
+ * 6. Toolbars and filters (Toolbar, SearchInput, FilterSelect)
+ * ------------------------------------------------------------------ */
+.admin-filter-bar,
+.admin-card.admin-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 1rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  background-image: none;
+  box-shadow: none;
+}
+.admin-filter,
+.assess-search-input {
+  width: auto;
+  min-width: 9rem;
+  height: 2.25rem;
+  margin: 0;
+  padding: 0 0.75rem;
+  border: 1px solid var(--ims-border-strong);
+  border-radius: var(--radius-control);
+  background-color: var(--ims-surface-sunken);
+  color: var(--ims-fg);
+  font: inherit;
+  font-size: 0.875rem;
+  box-shadow: none;
+  outline: none;
+  transition: border-color 0.15s, box-shadow 0.15s, background-color 0.15s;
+}
+.admin-filter::placeholder,
+.assess-search-input::placeholder {
+  color: var(--ims-fg-subtle);
+}
+.admin-filter:hover,
+.assess-search-input:hover {
+  border-color: color-mix(in oklch, var(--ims-fg-subtle) 60%, transparent);
+}
+.admin-filter:focus,
+.admin-filter:focus-visible,
+.assess-search-input:focus {
+  border-color: var(--ims-primary);
+  background-color: var(--ims-surface);
+  box-shadow:
+    var(--ims-glow),
+    0 0 0 3px color-mix(in oklch, var(--ims-primary) 20%, transparent);
+  outline: none;
+}
+/* Text search: a search icon at the left, like SearchInput (the same slate
+   stroke as the application's select chevron, legible in both themes). */
+input.admin-filter[type='text'],
+input.admin-filter[type='search'],
+.assess-search-input {
+  padding-left: 2.25rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m21 21-4.34-4.34'/%3E%3Ccircle cx='11' cy='11' r='8'/%3E%3C/svg%3E");
+  background-position: left 0.75rem center;
+  background-repeat: no-repeat;
+  background-size: 16px;
+}
+.admin-filter--grow {
+  flex: 0 1 18rem;
+  min-width: 12rem;
+}
+/* Native selects get the application's chevron. */
+select.admin-filter,
+.admin-form select,
+.recruit-row select {
+  appearance: none;
+  padding-right: 2rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-position: right 0.6rem center;
+  background-repeat: no-repeat;
+  background-size: 16px;
+}
+select.admin-filter option,
+.admin-form select option {
+  background: var(--ims-surface);
+  color: var(--ims-fg);
+}
+.admin-filter-meta {
+  display: block;
+  margin: -0.25rem 0 0.75rem;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  color: var(--ims-fg-subtle);
+}
+.admin-filter-meta strong {
+  font-weight: 600;
+  color: var(--ims-fg);
+}
+.admin-filter-meta__warn {
+  margin-left: 0.75rem;
+  font-weight: 500;
+  color: var(--ims-warning);
+}
+
+/* ------------------------------------------------------------------ *
+ * 7. Buttons (Button: primary, secondary, ghost, danger; sizes md/sm/icon)
+ * ------------------------------------------------------------------ */
+.admin-btn,
+.admin-outline-btn,
+.admin-danger-btn,
+.admin-icon-btn,
+.admin-add-btn,
+.state-btn,
+.dash-refresh {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  height: 2.5rem;
+  margin: 0;
+  padding: 0 1rem;
+  overflow: hidden;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: normal;
+  text-transform: none;
+  text-decoration: none;
+  white-space: nowrap;
+  user-select: none;
+  -webkit-text-fill-color: currentColor;
+  filter: none;
+  box-shadow: none;
+  transform: none;
+  cursor: pointer;
+  transition:
+    background-color 0.2s var(--ease-standard),
+    border-color 0.2s var(--ease-standard),
+    color 0.2s var(--ease-standard),
+    box-shadow 0.2s var(--ease-standard),
+    filter 0.2s var(--ease-standard),
+    transform 0.2s var(--ease-standard);
+}
+.admin-btn svg,
+.admin-outline-btn svg,
+.admin-danger-btn svg,
+.admin-icon-btn svg,
+.admin-add-btn svg {
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+}
+.admin-btn:active,
+.admin-outline-btn:active,
+.admin-danger-btn:active,
+.admin-icon-btn:active,
+.admin-add-btn:active,
+.state-btn:active,
+.dash-refresh:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.admin-btn:disabled,
+.admin-outline-btn:disabled,
+.admin-danger-btn:disabled,
+.admin-icon-btn:disabled,
+.admin-add-btn:disabled,
+.dash-refresh:disabled {
+  opacity: 0.5;
+  pointer-events: none;
+  transform: none !important;
+  box-shadow: none !important;
+}
+
+/* Primary (with the application's light sweep on hover). */
+.admin-btn {
+  border-color: transparent;
+  background: var(--ims-primary);
+  color: var(--ims-primary-fg);
+}
+.admin-btn:hover {
+  color: var(--ims-primary-fg);
+  filter: brightness(1.1);
+  box-shadow: var(--ims-glow);
+  transform: none;
+}
+.admin-btn::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  top: 0;
+  left: 0;
+  width: auto;
+  height: auto;
+  z-index: 0;
+  display: block;
+  background: linear-gradient(105deg, transparent 30%, oklch(1 0 0 / 0.28) 50%, transparent 70%);
+  translate: -110% 0;
+  transform: none;
+  opacity: 1;
+  animation: none;
+  pointer-events: none;
+  transition: translate 0.7s var(--ease-out-expo);
+}
+.admin-btn:hover::after {
+  translate: 110% 0;
+  animation: none;
+}
+
+/* Secondary. */
+.admin-btn.outline,
+.admin-btn.dark,
+.admin-outline-btn,
+.state-btn,
+.dash-refresh {
+  border-color: var(--ims-border-strong);
+  background: var(--ims-surface-raised);
+  color: var(--ims-fg);
+}
+.admin-btn.outline:hover,
+.admin-btn.dark:hover,
+.admin-outline-btn:hover,
+.state-btn:hover,
+.dash-refresh:hover:not(:disabled) {
+  border-color: color-mix(in oklch, var(--ims-primary) 50%, transparent);
+  background: var(--ims-surface-sunken);
+  color: var(--ims-fg);
+  filter: none;
+  box-shadow: none;
+}
+.admin-btn.outline::after,
+.admin-btn.dark::after,
+.admin-btn.ghost::after,
+.admin-btn.success::after,
+.admin-btn.warn::after,
+.admin-btn.danger::after {
+  content: none;
+}
+
+/* Ghost. */
+.admin-btn.ghost {
+  border-color: transparent;
+  background: transparent;
+  color: var(--ims-fg-muted);
+}
+.admin-btn.ghost:hover {
+  background: var(--ims-surface-raised);
+  color: var(--ims-fg);
+  filter: none;
+  box-shadow: none;
+}
+
+/* Danger, and the soft success / warning tones built the same way. */
+.admin-btn.danger,
+.admin-danger-btn {
+  border-color: color-mix(in oklch, var(--ims-danger) 35%, transparent);
+  background: var(--ims-danger-soft);
+  color: var(--ims-danger);
+}
+.admin-btn.danger:hover,
+.admin-danger-btn:hover {
+  border-color: color-mix(in oklch, var(--ims-danger) 60%, transparent);
+  background: var(--ims-danger-soft);
+  color: var(--ims-danger);
+  filter: none;
+  box-shadow: none;
+}
+.admin-btn.success {
+  border-color: color-mix(in oklch, var(--ims-success) 35%, transparent);
+  background: var(--ims-success-soft);
+  color: var(--ims-success);
+}
+.admin-btn.success:hover {
+  border-color: color-mix(in oklch, var(--ims-success) 60%, transparent);
+  color: var(--ims-success);
+  filter: none;
+  box-shadow: none;
+}
+.admin-btn.warn {
+  border-color: color-mix(in oklch, var(--ims-warning) 35%, transparent);
+  background: var(--ims-warning-soft);
+  color: var(--ims-warning);
+}
+.admin-btn.warn:hover {
+  border-color: color-mix(in oklch, var(--ims-warning) 60%, transparent);
+  color: var(--ims-warning);
+  filter: none;
+  box-shadow: none;
+}
+
+/* Small buttons: table row actions, form helpers (size="sm"). */
+.admin-icon-btn,
+.admin-add-btn,
+.state-btn,
+.dash-refresh,
+.admin-filter-bar .admin-btn,
+.admin-section-title .admin-btn,
+.admin-section-title .admin-outline-btn,
+.admin-section-title .admin-icon-btn {
+  height: 2rem;
+  padding: 0 0.75rem;
+}
+.admin-filter-bar .admin-btn {
+  height: 2.25rem;
+}
+/* Row actions are secondary buttons (View, Edit, Mark read ...); only the one
+   that changes what the public sees (Publish) takes the primary tone, a
+   positive decision the success tone, and a delete the danger tone. */
+.admin-icon-btn {
+  min-width: 0;
+  border-color: var(--ims-border-strong);
+  background: var(--ims-surface-raised);
+  color: var(--ims-fg);
+  -webkit-text-fill-color: currentColor;
+  box-shadow: none;
+}
+.admin-icon-btn:hover {
+  border-color: color-mix(in oklch, var(--ims-primary) 50%, transparent);
+  background: var(--ims-surface-sunken);
+  color: var(--ims-fg);
+  filter: none;
+  box-shadow: none;
+  transform: none;
+}
+.admin-icon-btn.act-publish {
+  border-color: color-mix(in oklch, var(--ims-primary) 30%, transparent);
+  background: var(--ims-primary-soft);
+  color: var(--ims-primary);
+}
+.admin-icon-btn.act-publish:hover {
+  border-color: color-mix(in oklch, var(--ims-primary) 55%, transparent);
+  background: var(--ims-primary-soft);
+  color: var(--ims-primary);
+}
+.admin-icon-btn.success,
+.admin-icon-btn.success:hover,
+.admin-icon-btn.success:active {
+  border-color: color-mix(in oklch, var(--ims-success) 35%, transparent);
+  background: var(--ims-success-soft);
+  color: var(--ims-success);
+}
+.admin-icon-btn.danger {
+  border-color: color-mix(in oklch, var(--ims-danger) 35%, transparent);
+  background: var(--ims-danger-soft);
+  color: var(--ims-danger);
+}
+.admin-icon-btn.danger:hover {
+  border-color: color-mix(in oklch, var(--ims-danger) 60%, transparent);
+  background: var(--ims-danger-soft);
+  color: var(--ims-danger);
+}
+/* admin.css turns the text of every hovered row action white with !important;
+   on the template's soft buttons the text keeps its tone. */
+@layer overrides {
+  .admin-icon-btn:hover {
+    color: var(--ims-fg) !important;
+    -webkit-text-fill-color: currentColor !important;
+  }
+  .admin-icon-btn.act-publish:hover {
+    color: var(--ims-primary) !important;
+  }
+  .admin-icon-btn.success:hover {
+    color: var(--ims-success) !important;
+  }
+  .admin-icon-btn.danger:hover,
+  .admin-icon-btn.act-danger:hover {
+    color: var(--ims-danger) !important;
+  }
+}
+/* "Add a row" inside a form. */
+.admin-add-btn,
+.admin-form .admin-add-btn {
+  border: 1px dashed var(--ims-border-strong);
+  background: transparent;
+  color: var(--ims-primary);
+}
+.admin-add-btn:hover,
+.admin-form .admin-add-btn:hover {
+  border-color: color-mix(in oklch, var(--ims-primary) 50%, transparent);
+  background: var(--ims-primary-soft);
+  color: var(--ims-primary);
+  box-shadow: none;
+  transform: none;
+}
+.admin-remove-btn {
+  padding: 0.25rem 0.5rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: transparent;
+  color: var(--ims-danger);
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+.admin-remove-btn:hover {
+  background: var(--ims-danger-soft);
+}
+.admin-linkish {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ims-primary);
+  font: inherit;
+  font-weight: 500;
+  text-decoration: none;
+  cursor: pointer;
+}
+.admin-linkish:hover {
+  text-decoration: underline;
+}
+/* Links inside page text (not link tiles, which carry their own look). */
+.admin-content :is(p, li, td, dd) > a[href]:not([class]) {
+  color: var(--ims-primary);
+  background: none;
+  text-decoration: none;
+}
+.admin-content :is(p, li, td, dd) > a[href]:not([class]):hover {
+  text-decoration: underline;
+}
+
+/* ------------------------------------------------------------------ *
+ * 8. Tables (DataTable)
+ * ------------------------------------------------------------------ */
+.admin-table-wrap {
+  margin-bottom: 1rem;
+  overflow-x: auto;
+  border: 1px solid var(--ims-border);
+  border-radius: var(--radius-card);
+  background: var(--ims-surface);
+  box-shadow: var(--ims-shadow);
+}
+.admin-table {
+  width: 100%;
+  margin: 0;
+  border: 0;
+  border-collapse: collapse;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ims-fg);
+  font-size: 0.875rem;
+  box-shadow: none;
+}
+.admin-table th,
+.admin-table thead th {
+  position: static;
+  padding: 0.625rem 0.75rem;
+  border: 0;
+  border-bottom: 1px solid var(--ims-border);
+  background: var(--ims-surface);
+  background-image: none;
+  color: var(--ims-fg-subtle);
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0.025em;
+  line-height: 1rem;
+  text-align: left;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.admin-table td {
+  padding: 0.625rem 0.75rem;
+  border: 0;
+  border-top: 0;
+  border-bottom: 1px solid var(--ims-border);
+  background: transparent;
+  color: var(--ims-fg);
+  vertical-align: middle;
+}
+.admin-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+.admin-table tbody tr,
+.admin-table tbody tr:nth-child(even) td {
+  background: transparent;
+  box-shadow: none;
+}
+.admin-table tbody tr:hover,
+.admin-table tbody tr:hover td,
+.admin-table tr:hover td {
+  background: var(--ims-surface-raised);
+  box-shadow: none;
+}
+/* Loading, empty and error rows span the table: no hover for them. */
+.admin-table tbody tr:has(> td[colspan]):hover td {
+  background: transparent;
+}
+.admin-table td strong {
+  font-weight: 500;
+  color: var(--ims-fg);
+}
+.admin-table .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+.admin-sub-line {
+  margin-top: 0.125rem;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  color: var(--ims-fg-subtle);
+  opacity: 1;
+}
+.admin-thumb {
+  border: 1px solid var(--ims-border);
+  border-radius: 0.5rem;
+  background: var(--ims-surface-raised);
+}
+
+/* ------------------------------------------------------------------ *
+ * 9. Badges and alerts
+ * ------------------------------------------------------------------ */
+.admin-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.125rem 0.625rem;
+  border: 1px solid var(--ims-border-strong);
+  border-radius: 999px;
+  background: var(--ims-surface-raised);
+  color: var(--ims-fg-muted);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1rem;
+  white-space: nowrap;
+  text-transform: capitalize;
+  box-shadow: none;
+  transform: none;
+}
+.admin-badge:hover {
+  transform: none;
+  box-shadow: none;
+}
+.admin-badge.green {
+  border-color: color-mix(in oklch, var(--ims-success) 30%, transparent);
+  background: var(--ims-success-soft);
+  color: var(--ims-success);
+}
+.admin-badge.yellow {
+  border-color: color-mix(in oklch, var(--ims-warning) 30%, transparent);
+  background: var(--ims-warning-soft);
+  color: var(--ims-warning);
+}
+.admin-badge.red {
+  border-color: color-mix(in oklch, var(--ims-danger) 30%, transparent);
+  background: var(--ims-danger-soft);
+  color: var(--ims-danger);
+}
+.admin-badge.blue {
+  border-color: color-mix(in oklch, var(--ims-primary) 30%, transparent);
+  background: var(--ims-primary-soft);
+  color: var(--ims-primary);
+}
+.admin-badge.grey {
+  border-color: var(--ims-border-strong);
+  background: var(--ims-surface-raised);
+  color: var(--ims-fg-muted);
+}
+.admin-badge.violet {
+  border-color: color-mix(in oklch, var(--ims-violet) 30%, transparent);
+  background: color-mix(in oklch, var(--ims-violet) 10%, transparent);
+  color: var(--ims-violet);
+}
+
+.admin-alert {
+  display: block;
+  margin: 0 0 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid color-mix(in oklch, var(--ims-primary) 30%, transparent);
+  border-left-width: 1px;
+  border-radius: 0.75rem;
+  background: var(--ims-primary-soft);
+  color: var(--ims-fg);
+  font-size: 0.875rem;
+  font-weight: 400;
+  line-height: 1.25rem;
+  box-shadow: none;
+  animation: admin-fade-up 0.3s var(--ease-out-expo) both;
+}
+@keyframes admin-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.admin-alert.success {
+  border-color: color-mix(in oklch, var(--ims-success) 30%, transparent);
+  background: var(--ims-success-soft);
+  color: var(--ims-success);
+}
+.admin-alert.error {
+  border-color: color-mix(in oklch, var(--ims-danger) 30%, transparent);
+  background: var(--ims-danger-soft);
+  color: var(--ims-danger);
+}
+.admin-alert.info {
+  border-color: color-mix(in oklch, var(--ims-primary) 30%, transparent);
+  background: var(--ims-primary-soft);
+  color: var(--ims-fg);
+}
+.admin-alert .admin-btn {
+  height: 2rem;
+  padding: 0 0.75rem;
+}
+.admin-hint,
+.admin-form .hint,
+.admin-content .hint,
+.dash-panel-head .hint {
+  margin: 0.375rem 0 0;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  color: var(--ims-fg-subtle);
+}
+
+/* ------------------------------------------------------------------ *
+ * 10. Forms (Field, Input, Textarea, Select, FormSection)
+ * ------------------------------------------------------------------ */
+.admin-form {
+  color: var(--ims-fg);
+}
+.admin-form label,
+.admin-form .field:focus-within > label {
+  display: block;
+  margin: 0 0 0.375rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.25rem;
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--ims-fg);
+}
+.admin-form .field {
+  position: relative;
+  margin-bottom: 1rem;
+}
+.admin-form .form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 0 1rem;
+}
+.admin-form :is(input:not([type='checkbox'], [type='radio'], [type='file'], [type='range'], [type='color'], [type='submit'], [type='button'], [type='hidden']), select, textarea),
+.recruit-row :is(input:not([type='checkbox'], [type='radio']), select),
+.recruit-form textarea,
+.recruit-feedback textarea,
+.app-detail__remarks textarea {
+  width: 100%;
+  height: 2.5rem;
+  margin: 0;
+  padding: 0 0.75rem;
+  border: 1px solid var(--ims-border-strong);
+  border-radius: var(--radius-control);
+  background-color: var(--ims-surface-sunken);
+  color: var(--ims-fg);
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  box-shadow: none;
+  outline: none;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s,
+    background-color 0.15s;
+}
+.admin-form textarea,
+.recruit-form textarea,
+.recruit-feedback textarea,
+.app-detail__remarks textarea {
+  height: auto;
+  min-height: 5rem;
+  padding: 0.5rem 0.75rem;
+  line-height: 1.625;
+  resize: vertical;
+}
+.admin-form :is(input, select, textarea)::placeholder,
+.recruit-row input::placeholder,
+.app-detail__remarks textarea::placeholder {
+  color: var(--ims-fg-subtle);
+  opacity: 1;
+}
+.admin-form :is(input, select, textarea):hover {
+  border-color: color-mix(in oklch, var(--ims-fg-subtle) 60%, transparent);
+}
+.admin-form :is(input, select, textarea):focus,
+.admin-form :is(input, select, textarea):focus-visible,
+.recruit-row :is(input, select):focus,
+.recruit-form textarea:focus,
+.recruit-feedback textarea:focus,
+.app-detail__remarks textarea:focus {
+  border-color: var(--ims-primary);
+  background-color: var(--ims-surface);
+  box-shadow:
+    var(--ims-glow),
+    0 0 0 3px color-mix(in oklch, var(--ims-primary) 20%, transparent);
+  outline: none;
+}
+.admin-form :is(input, select, textarea):disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+.admin-form :is(input, select, textarea)[aria-invalid='true'],
+.admin-form textarea:required:invalid:not(:placeholder-shown) {
+  border-color: var(--ims-danger);
+}
+.admin-form textarea:required,
+.admin-form textarea:required:valid {
+  background-image: none;
+  border-left-width: 1px;
+}
+.admin-form input[type='checkbox'],
+.admin-form input[type='radio'],
+.recruit-check input {
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+  accent-color: var(--ims-primary);
+}
+.admin-form input[type='date'],
+.admin-form input[type='time'],
+.admin-form input[type='datetime-local'] {
+  color-scheme: inherit;
+}
+/* Section headings inside a form (FormSection's title). */
+.admin-form h2 {
+  position: static;
+  margin: 1.75rem 0 1rem;
+  padding: 1.25rem 0 0;
+  border: 0;
+  border-top: 1px solid var(--ims-border);
+  background: none;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.25rem;
+  letter-spacing: -0.01em;
+  text-transform: none;
+  color: var(--ims-fg);
+}
+.admin-form h2:first-child,
+.admin-form h2:first-of-type {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+.admin-form .admin-fieldset {
+  margin: 0 0 1rem;
+  padding: 1rem;
+  border: 1px solid var(--ims-border);
+  border-radius: 0.75rem;
+  background: color-mix(in oklch, var(--ims-surface-raised) 60%, transparent);
+}
+.admin-form .admin-fieldset > legend {
+  float: none;
+  width: auto;
+  margin: 0;
+  padding: 0 0.375rem;
+  border: 0;
+  background: none;
+  color: var(--ims-fg);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: normal;
+  text-transform: none;
+}
+.admin-form button[type='submit'].admin-btn {
+  margin-top: 0.5rem;
+}
+
+/* Image picker. */
+.image-input__drop {
+  display: grid;
+  place-items: center;
+  min-height: 9rem;
+  padding: 0.75rem;
+  border: 1px dashed var(--ims-border-strong);
+  border-radius: var(--radius-card);
+  background: var(--ims-surface-sunken);
+  color: var(--ims-fg-muted);
+  cursor: pointer;
+  transition: border-color 0.15s, background-color 0.15s;
+}
+.image-input__drop:hover,
+.image-input__drop.is-dragging {
+  border-color: var(--ims-primary);
+  background: var(--ims-primary-soft);
+}
+.image-input__preview {
+  max-height: 12rem;
+  border-radius: 0.5rem;
+}
+.image-input__drop:hover .image-input__preview {
+  transform: none;
+}
+.image-input__placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+  color: var(--ims-fg-muted);
+}
+.image-input__icon {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border: 1px solid var(--ims-border);
+  border-radius: 1rem;
+  background-color: var(--ims-surface-raised);
+  font-size: 0;
+  filter: none;
+}
+.image-input__icon::before {
+  content: '';
+  width: 1.25rem;
+  height: 1.25rem;
+  background-color: var(--ims-primary);
+  -webkit-mask: var(--icon-image) center / contain no-repeat;
+  mask: var(--icon-image) center / contain no-repeat;
+}
+.image-input__controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.625rem;
+}
+.image-input__controls .admin-outline-btn {
+  height: 2rem;
+  padding: 0 0.75rem;
+}
+
+/* ------------------------------------------------------------------ *
+ * 11. Dialogs (react-bootstrap Modal = the application's Dialog)
+ * ------------------------------------------------------------------ */
+.modal-backdrop,
+.modal-backdrop.show,
+.resume-modal-backdrop.modal-backdrop {
+  background-color: oklch(0.12 0.02 262);
+}
+.modal-backdrop.show {
+  opacity: 0.55;
+}
+.modal-content {
+  overflow: hidden;
+  border: 1px solid var(--ims-border);
+  border-radius: var(--radius-card);
+  background-color: color-mix(in oklch, var(--ims-surface) 94%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(1.35);
+  backdrop-filter: blur(18px) saturate(1.35);
+  color: var(--ims-fg);
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  box-shadow:
+    var(--ims-shadow),
+    0 30px 80px -24px oklch(0 0 0 / 0.45);
+}
+.modal-header,
+.modal-footer {
+  border-color: var(--ims-border);
+}
+.modal-header {
+  align-items: flex-start;
+  padding: 1.25rem 1.25rem 1rem;
+}
+.modal-body {
+  padding: 1.25rem;
+}
+.modal-footer {
+  gap: 0.5rem;
+  padding: 0.75rem 1.25rem;
+  background: color-mix(in oklch, var(--ims-surface-raised) 60%, transparent);
+}
+.modal-footer > * {
+  margin: 0;
+}
+.modal-title,
+.admin-modal-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.5rem;
+  letter-spacing: -0.01em;
+  color: var(--ims-fg);
+}
+.admin-modal-title > span {
+  font-size: 0.875rem;
+  font-weight: 400;
+  color: var(--ims-fg-muted);
+}
+.admin-modal-subtitle {
+  margin-top: 0.125rem;
+  font-size: 0.875rem;
+  color: var(--ims-fg-muted);
+}
+.btn-close {
+  opacity: 0.55;
+  border-radius: 0.5rem;
+  box-shadow: none;
+}
+.btn-close:hover {
+  opacity: 0.9;
+}
+.btn-close:focus {
+  box-shadow: 0 0 0 3px color-mix(in oklch, var(--ims-primary) 25%, transparent);
+}
+[data-theme='dark'] .btn-close {
+  filter: invert(1) grayscale(100%) brightness(200%);
+}
+
+/* Record view (label / value pairs in a dialog). */
+.admin-kv {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.625rem 1.25rem;
+  margin: 0;
+  font-size: 0.875rem;
+}
+.admin-kv dt {
+  font-size: 0.75rem;
+  font-weight: 400;
+  line-height: 1.25rem;
+  text-transform: none;
+  color: var(--ims-fg-subtle);
+  opacity: 1;
+}
+.admin-kv dd {
+  margin: 0;
+  color: var(--ims-fg);
+}
+.admin-kv__group-title,
+.admin-kv__qa-q {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--ims-fg-muted);
+}
+.admin-kv__qa-a,
+.admin-kv__list li {
+  color: var(--ims-fg);
+}
+.admin-kv--inner {
+  border-color: var(--ims-border);
+  border-radius: 0.75rem;
+  background: var(--ims-surface-raised);
+}
+@media (max-width: 575.98px) {
+  .admin-kv {
+    grid-template-columns: 1fr;
+    gap: 0.125rem;
+  }
+  .admin-kv dd {
+    margin-bottom: 0.625rem;
+  }
+}
+
+/* Job application detail (notes, actions, remarks, recruitment panel). */
+.app-detail__note {
+  padding: 1rem;
+  border: 1px solid var(--ims-border);
+  border-radius: 0.75rem;
+  background: var(--ims-surface-raised);
+  color: var(--ims-fg);
+}
+.app-detail__note h3 {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--ims-fg);
+}
+.app-detail__note p {
+  color: var(--ims-fg-muted);
+}
+.app-detail__actions > span,
+.app-detail__remarks label {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--ims-fg-muted);
+  text-transform: none;
+  letter-spacing: normal;
+}
+.recruit-panel {
+  border-top-color: var(--ims-border);
+}
+.recruit-panel h3 {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--ims-fg);
+}
+.recruit-row > label,
+.recruit-form label,
+.recruit-feedback label {
+  font-size: 0.75rem;
+  color: var(--ims-fg-subtle);
+}
+.recruit-row :is(input:not([type='checkbox'], [type='radio']), select) {
+  width: auto;
+  height: 2.25rem;
+}
+.recruit-link code {
+  padding: 0.125rem 0.375rem;
+  border-radius: 0.375rem;
+  background: var(--ims-surface-sunken);
+}
+.recruit-answers li.ok {
+  color: var(--ims-success);
+}
+.recruit-answers li.no {
+  color: var(--ims-danger);
+}
+.resume-modal__frame {
+  border: 1px solid var(--ims-border);
+  border-radius: 0.75rem;
+  background: var(--ims-surface-raised);
+}
+.resume-modal__fallback p {
+  color: var(--ims-fg-muted);
+}
+
+/* ------------------------------------------------------------------ *
+ * 12. Loading, empty and error states (Feedback: EmptyState, ErrorState,
+ *     LoadingBlock, Skeleton), toasts and the offline banner
+ * ------------------------------------------------------------------ */
+.state-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  padding: 3.5rem 1rem;
+  text-align: center;
+  text-transform: none;
+}
+.state-wrap.compact {
+  gap: 0.5rem;
+  padding: 2rem 1rem;
+}
+.state-icon,
+.state-icon.error {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  margin: 0;
+  border: 1px solid var(--ims-border);
+  border-radius: 1rem;
+  background: var(--ims-surface-raised);
+  color: var(--ims-primary);
+  font-size: 0;
+  box-shadow: none;
+}
+.state-icon::before {
+  content: '';
+  width: 1.25rem;
+  height: 1.25rem;
+  background-color: currentColor;
+  -webkit-mask: var(--icon-inbox) center / contain no-repeat;
+  mask: var(--icon-inbox) center / contain no-repeat;
+}
+/* The slowly turning dashed orbit of the application's empty states. */
+.state-icon:not(.error)::after {
+  content: '';
+  position: absolute;
+  inset: -7px;
+  border: 1px dashed color-mix(in oklch, var(--ims-primary) 45%, transparent);
+  border-radius: 999px;
+  animation: admin-orbit 14s linear infinite;
+}
+.state-icon.error {
+  border-color: color-mix(in oklch, var(--ims-danger) 30%, transparent);
+  background: var(--ims-danger-soft);
+  color: var(--ims-danger);
+}
+.state-icon.error::before {
+  -webkit-mask-image: var(--icon-triangle-alert);
+  mask-image: var(--icon-triangle-alert);
+}
+.state-title {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--ims-fg);
+}
+.state-text {
+  max-width: 24rem;
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--ims-fg-muted);
+}
+.state-btn {
+  height: 2rem;
+  margin-top: 0.25rem;
+  padding: 0 0.75rem;
+}
+/* Orbital loader: two counter-rotating arcs. */
+.state-spinner,
+.admin-spinner {
+  position: relative;
+  display: inline-block;
+  width: 2.25rem;
+  height: 2.25rem;
+  margin: 0 auto;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  animation: none;
+}
+.state-spinner::before,
+.state-spinner::after,
+.admin-spinner::before,
+.admin-spinner::after {
+  content: '';
+  position: absolute;
+  border: 2px solid transparent;
+  border-radius: 50%;
+}
+.state-spinner::before,
+.admin-spinner::before {
+  inset: 0;
+  border-top-color: var(--ims-primary);
+  border-right-color: var(--ims-primary);
+  filter: drop-shadow(0 0 4px var(--ims-primary));
+  animation: admin-orbit 0.9s linear infinite;
+}
+.state-spinner::after,
+.admin-spinner::after {
+  inset: 6px;
+  border-bottom-color: var(--ims-violet);
+  border-left-color: var(--ims-violet);
+  animation: admin-orbit 1.4s linear infinite reverse;
+}
+@keyframes admin-orbit {
+  to {
+    transform: rotate(360deg);
+  }
+}
+/* Skeletons (the application's shimmer). */
+.admin-shimmer-block,
+.shimmer-block {
+  border-radius: 0.375rem;
+  background: linear-gradient(
+    90deg,
+    var(--ims-surface-raised) 0%,
+    color-mix(in oklch, var(--ims-primary) 14%, var(--ims-border)) 50%,
+    var(--ims-surface-raised) 100%
+  );
+  background-size: 200% 100%;
+  animation: admin-shimmer 1.6s linear infinite;
+}
+@keyframes admin-shimmer {
+  from {
+    background-position: -200% 0;
+  }
+  to {
+    background-position: 200% 0;
+  }
+}
+.admin-shimmer-stat,
+.admin-shimmer-table,
+.admin-shimmer-form {
+  border-color: var(--ims-border);
+  border-radius: var(--radius-card);
+  background: var(--ims-surface);
+  box-shadow: var(--ims-shadow);
+}
+.admin-table .admin-shimmer-table {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.admin-shimmer-table .shimmer-row:not(:last-child) {
+  border-color: var(--ims-border);
+}
+
+/* Toasts (bottom right, as the application's). */
+.toast-stack {
+  position: fixed;
+  right: 1rem;
+  bottom: 1rem;
+  left: auto;
+  top: auto;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  max-width: calc(100vw - 2rem);
+  transform: none;
+}
+.toast {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  width: 22rem;
+  max-width: 100%;
+  margin: 0;
+  padding: 0.875rem 1rem;
+  border: 1px solid var(--ims-border);
+  border-left: 1px solid var(--ims-border);
+  border-radius: 0.875rem;
+  background-color: color-mix(in oklch, var(--ims-surface) 92%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(1.35);
+  backdrop-filter: blur(18px) saturate(1.35);
+  color: var(--ims-fg);
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  text-transform: none;
+  box-shadow:
+    var(--ims-shadow),
+    0 18px 40px -20px oklch(0 0 0 / 0.5);
+  opacity: 1;
+}
+.toast::before {
+  content: '';
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-top: 0.375rem;
+  border-radius: 999px;
+  background: var(--ims-primary);
+}
+.toast-success::before {
+  background: var(--ims-success);
+}
+.toast-error::before {
+  background: var(--ims-danger);
+}
+.toast-success,
+.toast-error,
+.toast-info {
+  border-left-color: var(--ims-border);
+}
+.toast-msg {
+  flex: 1;
+  min-width: 0;
+}
+.toast-close {
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin: -0.125rem -0.25rem 0 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0.375rem;
+  background: transparent;
+  color: var(--ims-fg-subtle);
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.toast-close:hover {
+  background: var(--ims-surface-raised);
+  color: var(--ims-fg);
+}
+.network-banner {
+  position: fixed;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 110;
+  padding: 0.5rem 1rem;
+  border-bottom: 1px solid color-mix(in oklch, var(--ims-warning) 30%, transparent);
+  background: var(--ims-warning-soft);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  color: var(--ims-warning);
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  text-align: center;
+  text-transform: none;
+}
+
+/* Signing-in, no-access and 403 screens. */
+.admin-auth-page {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+  padding: 1.5rem;
+  background: var(--ims-canvas);
+  color: var(--ims-fg);
+  font-family: var(--font-sans);
+}
+.admin-auth-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  max-width: 26rem;
+  padding: 2rem;
+  border: 1px solid var(--ims-border);
+  border-radius: var(--radius-card);
+  background-color: color-mix(in oklch, var(--ims-surface) 84%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(1.35);
+  backdrop-filter: blur(18px) saturate(1.35);
+  color: var(--ims-fg);
+  text-align: center;
+  box-shadow: var(--ims-shadow);
+}
+.admin-auth-card h2 {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+  color: var(--ims-fg);
+}
+.admin-auth-card p {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--ims-fg-muted);
+}
+.admin-auth-card .admin-btn {
+  margin-top: 0.5rem;
+}
+.admin-403 {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 4rem 1rem;
+  text-align: center;
+}
+.admin-403 h2 {
+  margin: 0;
+  font-size: 3rem;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  background: linear-gradient(100deg, var(--ims-fg) 30%, var(--ims-primary) 70%, var(--ims-violet) 110%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.admin-403 p {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--ims-fg-muted);
+}
+
+/* ------------------------------------------------------------------ *
+ * 13. Command palette (the application's CommandPalette)
+ * ------------------------------------------------------------------ */
+.ft-cmd {
+  font-family: var(--font-sans);
+}
+.ft-cmd__scrim {
+  background: oklch(0.12 0.02 262 / 0.55);
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+}
+.ft-cmd__box {
+  border: 1px solid var(--ims-border);
+  border-radius: var(--radius-card);
+  background-color: color-mix(in oklch, var(--ims-surface) 92%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(1.35);
+  backdrop-filter: blur(18px) saturate(1.35);
+  color: var(--ims-fg);
+  box-shadow:
+    var(--ims-shadow),
+    0 30px 80px -24px oklch(0 0 0 / 0.5);
+}
+.ft-cmd__field {
+  gap: 0.5rem;
+  padding: 0 1rem;
+  border-bottom: 1px solid var(--ims-border);
+}
+.ft-cmd__glyph {
+  width: 1rem;
+  height: 1rem;
+  font-size: 0;
+  background-color: var(--ims-fg-subtle);
+  -webkit-mask: var(--icon-search) center / contain no-repeat;
+  mask: var(--icon-search) center / contain no-repeat;
+}
+.ft-cmd__field input {
+  height: 3rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ims-fg);
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  box-shadow: none;
+  outline: none;
+}
+.ft-cmd__field input::placeholder {
+  color: var(--ims-fg-subtle);
+}
+.ft-cmd__field kbd,
+.ft-cmd__foot kbd,
+.dash-kbd-hint kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.4rem;
+  height: 1.4rem;
+  padding: 0 0.35rem;
+  border: 1px solid var(--ims-border-strong);
+  border-bottom-width: 2px;
+  border-radius: 0.375rem;
+  background: var(--ims-surface-raised);
+  color: var(--ims-fg);
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  line-height: 1;
+  box-shadow: none;
+}
+.ft-cmd__list {
+  padding: 0.5rem;
+}
+.ft-cmd__group {
+  padding: 0.5rem 0.75rem 0.25rem;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--ims-fg-subtle);
+}
+.ft-cmd__item {
+  gap: 0.75rem;
+  padding: 0.625rem 0.75rem;
+  border-radius: 0.5rem;
+  color: var(--ims-fg);
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+}
+.ft-cmd__item.is-on,
+.ft-cmd__item.is-danger.is-on {
+  background: var(--ims-surface-sunken);
+  box-shadow: none;
+}
+.ft-cmd__label {
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+.ft-cmd__item.is-danger .ft-cmd__label {
+  color: var(--ims-danger);
+}
+.ft-cmd__hint {
+  font-size: 0.75rem;
+  color: var(--ims-fg-subtle);
+}
+.ft-cmd__count {
+  background: var(--ims-danger);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 600;
+}
+.ft-cmd__go {
+  color: var(--ims-fg-subtle);
+  font-weight: 400;
+}
+.ft-cmd__none {
+  padding: 2rem 0.75rem;
+  font-size: 0.875rem;
+  color: var(--ims-fg-muted);
+  text-align: center;
+}
+.ft-cmd__foot {
+  gap: 0.75rem;
+  padding: 0.5rem 1rem;
+  border-top: 1px solid var(--ims-border);
+  font-size: 11px;
+  color: var(--ims-fg-subtle);
+}
+
+/* ------------------------------------------------------------------ *
+ * 14. Dashboard (HeroHeader, StatCard, Card, Segmented, charts)
+ * ------------------------------------------------------------------ */
+/* Chart series, in the application's validated order (see Dashboard.jsx). */
+.tone-1 { --tone: var(--ims-series-1); }
+.tone-2 { --tone: var(--ims-series-2); }
+.tone-3 { --tone: var(--ims-series-3); }
+.tone-4 { --tone: var(--ims-series-4); }
+.tone-5 { --tone: var(--ims-series-5); }
+.tone-6 { --tone: var(--ims-series-6); }
+.tone-7 { --tone: var(--ims-series-7); }
+
+.dash-hero {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+  padding: 1.25rem;
+  overflow: hidden;
+  border: 1px solid var(--ims-border);
+  border-radius: var(--radius-card);
+  background-color: var(--ims-surface);
+  background-image:
+    radial-gradient(ellipse 70% 45% at 50% -5%, var(--ims-backdrop-glow), transparent 70%),
+    linear-gradient(to right, var(--ims-grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--ims-grid-line) 1px, transparent 1px);
+  background-size: auto, 44px 44px, 44px 44px;
+  color: var(--ims-fg);
+  box-shadow: var(--ims-shadow);
+}
+@media (min-width: 768px) {
+  .dash-hero {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: 1.5rem;
+  }
+}
+.dash-hero::before {
+  content: none;
+}
+.dash-hero.is-lit {
+  background-image:
+    radial-gradient(320px circle at var(--mx, 50%) var(--my, 50%), color-mix(in oklch, var(--ims-primary) 9%, transparent), transparent 70%),
+    radial-gradient(ellipse 70% 45% at 50% -5%, var(--ims-backdrop-glow), transparent 70%),
+    linear-gradient(to right, var(--ims-grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--ims-grid-line) 1px, transparent 1px);
+}
+.dash-hero__eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--ims-primary);
+}
+.dash-live {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 999px;
+  background: var(--ims-success);
+  box-shadow: 0 0 0 3px color-mix(in oklch, var(--ims-success) 25%, transparent);
+}
+.dash-hero h1,
+.admin-content .dash-hero h1 {
+  margin: 0;
+  font-size: 1.5rem;
+  line-height: 2rem;
+}
+@media (min-width: 640px) {
+  .dash-hero h1,
+  .admin-content .dash-hero h1 {
+    font-size: 1.875rem;
+    line-height: 2.25rem;
+  }
+}
+.dash-hero__sub {
+  max-width: 42rem;
+  margin: 0.5rem 0 0;
+  font-size: 0.875rem;
+  color: var(--ims-fg-muted);
+}
+.dash-hero__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+.dash-chip,
+.dash-clock,
+.dash-kbd-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  height: 1.5rem;
+  padding: 0 0.625rem;
+  border: 1px solid var(--ims-border-strong);
+  border-radius: 999px;
+  background: var(--ims-surface-raised);
+  color: var(--ims-fg-muted);
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: normal;
+  text-transform: none;
+  box-shadow: none;
+}
+.dash-chip {
+  border-color: color-mix(in oklch, var(--ims-primary) 30%, transparent);
+  background: var(--ims-primary-soft);
+  color: var(--ims-primary);
+}
+.dash-clock {
+  font-variant-numeric: tabular-nums;
+}
+.dash-kbd-hint {
+  cursor: pointer;
+}
+.dash-kbd-hint:hover {
+  border-color: color-mix(in oklch, var(--ims-primary) 50%, transparent);
+  color: var(--ims-fg);
+}
+.dash-kbd-hint kbd {
+  min-width: 1.1rem;
+  height: 1.1rem;
+  font-size: 10px;
+}
+.dash-hero__side {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.5rem;
+}
+@media (min-width: 768px) {
+  .dash-hero__side {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+.dash-hero__stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: 2.25rem;
+  padding: 0 0.875rem;
+  border: 1px solid var(--ims-border-strong);
+  border-radius: var(--radius-control);
+  background: var(--ims-surface-raised);
+  color: var(--ims-fg-muted);
+  font-size: 0.875rem;
+  text-decoration: none;
+  box-shadow: none;
+  transition: border-color 0.2s, background-color 0.2s;
+}
+.dash-hero__stat:hover {
+  border-color: color-mix(in oklch, var(--ims-primary) 50%, transparent);
+  background: var(--ims-surface-sunken);
+  color: var(--ims-fg);
+  box-shadow: none;
+  transform: none;
+}
+.dash-hero__stat b {
+  font-weight: 600;
+  color: var(--ims-fg);
+  font-variant-numeric: tabular-nums;
+}
+.dash-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 999px;
+  background: var(--tone, var(--ims-primary));
+  box-shadow: none;
+}
+.dash-refresh {
+  height: 2.25rem;
+  gap: 0.5rem;
+}
+.dash-refresh svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+/* Stat tiles (StatCard): label and icon on top, the number, then the trend. */
+.dash-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+.dash-stat {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'label ico'
+    'num badge'
+    'spark spark'
+    'bar bar';
+  align-items: start;
+  gap: 0.75rem 0.5rem;
+  padding: 1rem;
+  border: 1px solid var(--ims-border);
+  border-radius: var(--radius-card);
+  background-color: var(--ims-surface);
+  color: var(--ims-fg);
+  text-decoration: none;
+  box-shadow: var(--ims-shadow);
+  animation: admin-fade-up 0.45s var(--ease-out-expo) both;
+  transition:
+    transform 0.2s var(--ease-out-expo),
+    border-color 0.2s var(--ease-standard),
+    box-shadow 0.2s var(--ease-standard);
+}
+.dash-stat:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in oklch, var(--ims-primary) 40%, var(--ims-border));
+  box-shadow: var(--ims-shadow), var(--ims-glow);
+  color: var(--ims-fg);
+}
+/* The head holds the icon and the "n new" badge: each goes to its own corner. */
+.dash-stat__head {
+  display: contents;
+}
+.dash-stat .dash-ico {
+  grid-area: ico;
+}
+.dash-stat .dash-badge-pulse {
+  grid-area: badge;
+  align-self: center;
+  justify-self: end;
+}
+.dash-ico {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border: 1px solid var(--ims-border);
+  border-radius: 0.5rem;
+  background: var(--ims-surface-raised);
+  color: var(--ims-fg-muted);
+  box-shadow: none;
+}
+.dash-ico svg {
+  width: 1rem;
+  height: 1rem;
+}
+.dash-stat__num {
+  grid-area: num;
+  font-size: 1.5rem;
+  font-weight: 600;
+  line-height: 2rem;
+  letter-spacing: -0.025em;
+  color: var(--ims-fg);
+  background: none;
+  -webkit-text-fill-color: currentColor;
+  font-variant-numeric: tabular-nums;
+}
+.dash-stat__label {
+  grid-area: label;
+  align-self: center;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 0.875rem;
+  font-weight: 400;
+  color: var(--ims-fg-muted);
+}
+.dash-stat__spark {
+  grid-area: spark;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: 1.75rem;
+  margin: 0;
+}
+.dash-delta {
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+.dash-delta.is-up {
+  color: var(--ims-success);
+}
+.dash-delta.is-down {
+  color: var(--ims-danger);
+}
+/* Share of all records. */
+.dash-stat__bar {
+  grid-area: bar;
+  height: 0.25rem;
+  margin: 0;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--ims-surface-sunken);
+}
+.dash-stat__bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--tone, var(--ims-primary));
+  box-shadow: none;
+}
+.dash-badge-pulse {
+  display: inline-flex;
+  align-items: center;
+  height: 1.25rem;
+  padding: 0 0.5rem;
+  border: 1px solid color-mix(in oklch, var(--ims-danger) 30%, transparent);
+  border-radius: 999px;
+  background: var(--ims-danger-soft);
+  color: var(--ims-danger);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  box-shadow: none;
+  animation: none;
+}
+
+/* Panels (Card with CardHeader). */
+.dash-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+.dash-split > .admin-card {
+  margin-bottom: 0;
+}
+@media (max-width: 1080px) {
+  .dash-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.dash-panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  margin: 0 0 1rem;
+  padding: 0;
+  border: 0;
+}
+.dash-panel-head h2,
+.admin-card .dash-panel-head h2 {
+  margin: 0;
+}
+.dash-panel-head .hint {
+  margin-top: 0.125rem;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  color: var(--ims-fg-muted);
+}
+
+/* Segmented control. */
+.ft-seg {
+  display: inline-flex;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border: 1px solid var(--ims-border);
+  border-radius: var(--radius-control);
+  background: var(--ims-surface);
+}
+.ft-seg button {
+  padding: 0.375rem 0.75rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: transparent;
+  color: var(--ims-fg-muted);
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  font-weight: 500;
+  box-shadow: none;
+  cursor: pointer;
+}
+.ft-seg button:hover {
+  color: var(--ims-fg);
+}
+.ft-seg button.is-on {
+  background: var(--ims-primary-soft);
+  color: var(--ims-primary);
+  box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--ims-primary) 15%, transparent);
+}
+
+/* Charts. */
+.ft-axis {
+  fill: var(--ims-fg-subtle);
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 400;
+}
+.ft-axis.is-on {
+  fill: var(--ims-fg);
+}
+.ft-cross line {
+  stroke: var(--ims-border-strong);
+}
+.ft-tip {
+  border: 1px solid var(--ims-border);
+  border-radius: 0.5rem;
+  background: color-mix(in oklch, var(--ims-surface) 92%, transparent);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+  color: var(--ims-fg);
+  font-family: var(--font-sans);
+  box-shadow: var(--ims-shadow);
+}
+.ft-tip b {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--ims-fg-subtle);
+}
+.ft-tip span {
+  font-size: 0.75rem;
+  color: var(--ims-fg-muted);
+}
+.ft-tip em {
+  font-weight: 600;
+  color: var(--ims-fg);
+}
+.ft-empty,
+.ft-tip__none {
+  font-size: 0.875rem;
+  color: var(--ims-fg-muted);
+}
+.ft-legend {
+  gap: 0.375rem;
+}
+.ft-legend__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  height: 1.75rem;
+  padding: 0 0.625rem;
+  border: 1px solid var(--ims-border);
+  border-radius: 999px;
+  background: var(--ims-surface-raised);
+  color: var(--ims-fg-muted);
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s;
+}
+.ft-legend__item:hover {
+  transform: none;
+  border-color: var(--ims-border-strong);
+  color: var(--ims-fg);
+}
+.ft-legend__item i,
+.ft-donut__legend i,
+.ft-tip i {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 999px;
+}
+.ft-legend__item.is-off i {
+  background: var(--ims-chart-deemphasis) !important;
+}
+.ft-donut__track {
+  stroke: var(--ims-chart-grid);
+}
+.ft-donut__mid b {
+  font-family: var(--font-sans);
+  font-size: 1.75rem;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  color: var(--ims-fg);
+}
+.ft-donut__mid span {
+  font-size: 0.75rem;
+  color: var(--ims-fg-subtle);
+}
+.ft-donut__mid em {
+  font-weight: 500;
+  color: var(--ims-primary);
+}
+.ft-donut__legend button {
+  border-radius: 0.5rem;
+  color: var(--ims-fg);
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
+}
+.ft-donut__legend button:hover,
+.ft-donut__legend button.is-on {
+  background: var(--ims-surface-raised);
+}
+.ft-donut__legend em {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Latest activity. */
+.ft-feed li + li {
+  border-top-color: var(--ims-border);
+}
+.ft-feed a {
+  border-radius: 0.5rem;
+  color: var(--ims-fg);
+  text-decoration: none;
+}
+.ft-feed a:hover {
+  padding-left: 0.75rem;
+  background: var(--ims-surface-raised);
+  color: var(--ims-fg);
+}
+.ft-feed__pip {
+  background: var(--tone, var(--ims-primary));
+  box-shadow: 0 0 0 3px color-mix(in oklch, var(--tone, var(--ims-primary)) 18%, transparent);
+}
+.ft-feed__kind {
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.05em;
+  color: var(--ims-fg-subtle);
+}
+.ft-feed__title {
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--ims-fg);
+}
+.ft-feed__meta {
+  font-size: 0.75rem;
+  color: var(--ims-fg-subtle);
+}
+.ft-feed__when {
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--ims-fg-subtle);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Quick actions: link rows that lift and pick up the accent on hover. */
+.dash-quick {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: 0.75rem;
+}
+.dash-quick__item {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem;
+  border: 1px solid var(--ims-border);
+  border-radius: 0.75rem;
+  background-color: var(--ims-surface);
+  color: var(--ims-fg);
+  font-size: 0.875rem;
+  font-weight: 500;
+  text-decoration: none;
+  box-shadow: none;
+  transition:
+    transform 0.2s var(--ease-out-expo),
+    border-color 0.2s var(--ease-standard),
+    background-color 0.2s var(--ease-standard);
+}
+.dash-quick__item:hover {
+  transform: translateY(-1px);
+  border-color: color-mix(in oklch, var(--ims-primary) 40%, var(--ims-border));
+  background-color: var(--ims-surface-raised);
+  color: var(--ims-fg);
+  box-shadow: none;
+}
+.dash-quick__ico {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border: 1px solid var(--ims-border);
+  border-radius: 0.5rem;
+  background: var(--ims-surface-raised);
+  color: var(--ims-primary);
+  box-shadow: none;
+}
+.dash-quick__ico svg {
+  width: 1rem;
+  height: 1rem;
+}
+.dash-quick__item > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+}
+.dash-quick__item > svg {
+  flex: none;
+  margin-left: auto;
+  color: var(--ims-fg-subtle);
+  transition: transform 0.2s var(--ease-out-expo), color 0.2s;
+}
+.dash-quick__item:hover > svg {
+  transform: translateX(2px);
+  color: var(--ims-primary);
+}
+.dash-checklist {
+  margin: 0 0 0 1.25rem;
+  padding: 0;
+  font-size: 0.875rem;
+  line-height: 2;
+}
+.dash-done {
+  margin-right: 0.375rem;
+  font-weight: 600;
+  color: var(--ims-success);
+}
+
+/* ------------------------------------------------------------------ *
+ * 15. Assessments (list and editor)
+ * ------------------------------------------------------------------ */
+.assess-page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+.assess-page-head .page-sub,
+.admin-content .assess-page-head .page-sub {
+  margin: 0.25rem 0 0;
+}
+.assess-list-toolbar,
+.admin-card.assess-list-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin: 0 0 1rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  background-image: none;
+  box-shadow: none;
+}
+/* Status filter: the application's segmented control. */
+.assess-status-pills {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border: 1px solid var(--ims-border);
+  border-radius: var(--radius-control);
+  background: var(--ims-surface);
+}
+.assess-filter-pill {
+  padding: 0.375rem 0.75rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: transparent;
+  color: var(--ims-fg-muted);
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  font-weight: 500;
+  box-shadow: none;
+}
+.assess-filter-pill:hover {
+  border-color: transparent;
+  color: var(--ims-fg);
+}
+.assess-filter-pill.is-active {
+  border-color: transparent;
+  background: var(--ims-primary-soft);
+  color: var(--ims-primary);
+  box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--ims-primary) 15%, transparent);
+}
+.assess-search-wrap {
+  flex: 0 1 18rem;
+  max-width: 18rem;
+}
+.assess-search-input {
+  width: 100%;
+}
+.assess-table-card,
+.admin-card.assess-table-card {
+  padding: 0;
+  overflow: hidden;
+}
+.assess-table-card .admin-table-wrap {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.assess-row-title {
+  font-weight: 500;
+  color: var(--ims-fg);
+  text-decoration: none;
+}
+.assess-row-title:hover {
+  color: var(--ims-primary);
+}
+.assess-row-topic,
+.assess-row-meta {
+  font-size: 0.75rem;
+  color: var(--ims-fg-subtle);
+}
+.assess-summary-chips span {
+  padding: 0.125rem 0.625rem;
+  border: 1px solid var(--ims-border-strong);
+  border-radius: 999px;
+  background: var(--ims-surface-raised);
+  color: var(--ims-fg-muted);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+.assess-editor-form {
+  padding: 1.25rem;
+}
+.assess-question {
+  margin-bottom: 1rem;
+  padding: 1rem;
+  border: 1px solid var(--ims-border);
+  border-radius: 0.75rem;
+  background: color-mix(in oklch, var(--ims-surface-raised) 60%, transparent);
+}
+.assess-question__head {
+  border-bottom-color: var(--ims-border);
+}
+.assess-q-num {
+  border-radius: 999px;
+  background: var(--ims-primary-soft);
+  color: var(--ims-primary);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.assess-option {
+  border-color: var(--ims-border);
+  border-radius: var(--radius-control);
+  background: var(--ims-surface);
+}
+.assess-option.is-correct {
+  border-color: color-mix(in oklch, var(--ims-success) 40%, transparent);
+  background: var(--ims-success-soft);
+}
+.assess-option__letter {
+  background: var(--ims-surface-sunken);
+  color: var(--ims-fg-muted);
+  font-weight: 600;
+}
+.assess-option.is-correct .assess-option__letter {
+  background: var(--ims-success);
+  color: var(--ims-surface);
+}
+.assess-option.is-correct .assess-option__radio {
+  color: var(--ims-success);
+}
+.assess-editor-actions {
+  border-color: var(--ims-border);
+}
+
+/* ------------------------------------------------------------------ *
+ * 16. Reduced motion, everywhere
+ * ------------------------------------------------------------------ */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

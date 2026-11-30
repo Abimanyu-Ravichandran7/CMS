@@ -4,6 +4,7 @@ import BusinessSolutionForm from '../components/forms/BusinessSolutionForm.jsx';
 import { businessSolutionApi } from '../api/businessSolutionApi.js';
 import PermissionGuard from '../components/PermissionGuard.jsx';
 import { ShimmerPanel } from '../../components/ui/States';
+import PageHeader, { SECTION } from '../components/PageHeader.jsx';
 
 export default function BusinessSolutionEdit() {
   const { id } = useParams();
@@ -32,11 +33,12 @@ export default function BusinessSolutionEdit() {
 
   return (
     <PermissionGuard permission={isEdit ? 'business.update' : 'business.create'}>
-      <div className="admin-section-title">
-        <span>{isEdit ? 'Edit Business Solution' : 'Add Business Solution'}</span>
-        <button type="button" className="admin-outline-btn" onClick={() => navigate(-1)}>{'<- Back'}</button>
-      </div>
-      <p className="page-sub">{isEdit ? 'Update solution details.' : 'Create a new business solution.'}</p>
+      <PageHeader
+        title={isEdit ? 'Edit business solution' : 'Add business solution'}
+        description={isEdit ? 'Update solution details.' : 'Create a new business solution.'}
+        breadcrumbs={[{ label: 'Business Solutions', to: '/admin/business-solutions' }, { label: isEdit ? 'Edit' : 'Add' }]}
+        back="/admin/business-solutions"
+      />
       {success && <div className="admin-alert success">{success}</div>}
       {error && <div className="admin-alert error">{error}</div>}
       {loading ? <ShimmerPanel variant="form" header={false} />

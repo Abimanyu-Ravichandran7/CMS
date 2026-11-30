@@ -4,6 +4,7 @@ import CareerForm from '../components/forms/CareerForm.jsx';
 import { careerApi } from '../api/careerApi.js';
 import PermissionGuard from '../components/PermissionGuard.jsx';
 import { ShimmerPanel } from '../../components/ui/States';
+import PageHeader, { SECTION } from '../components/PageHeader.jsx';
 
 export default function CareerEdit() {
   const { id } = useParams();
@@ -40,13 +41,12 @@ export default function CareerEdit() {
 
   return (
     <PermissionGuard permission={isEdit ? 'careers.update' : 'careers.create'}>
-      <div className="admin-section-title">
-        <span>{isEdit ? 'Edit Job Posting' : 'Add Job Posting'}</span>
-        <button type="button" className="admin-outline-btn" onClick={() => navigate(-1)}>{'<- Back'}</button>
-      </div>
-      <p className="page-sub">
-        {isEdit ? 'Update this role. Unpublish it to take it off the site without deleting it.' : 'Create a new role. Save as draft to keep it off the site until it is ready.'}
-      </p>
+      <PageHeader
+        title={isEdit ? 'Edit job posting' : 'Add job posting'}
+        description={isEdit ? 'Update this role. Unpublish it to take it off the site without deleting it.' : 'Create a new role. Save as draft to keep it off the site until it is ready.'}
+        breadcrumbs={[{ label: 'Careers', to: '/admin/careers' }, { label: isEdit ? 'Edit' : 'Add' }]}
+        back="/admin/careers"
+      />
       {success && <div className="admin-alert success">{success}</div>}
       {error && <div className="admin-alert error">{error}</div>}
       {loading ? (

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { errorsApi } from '../api/errorsApi.js';
 import PermissionGuard from '../components/PermissionGuard.jsx';
 import { ShimmerPanel, EmptyState, ErrorState } from '../../components/ui/States';
+import PageHeader, { SECTION } from '../components/PageHeader.jsx';
 
 /**
  * Errors that visitors' browsers hit on the public website (the old
@@ -29,8 +30,11 @@ export default function ClientErrors() {
 
   return (
     <PermissionGuard permission="errors.read">
-      <h1>Error reports</h1>
-      <p className="page-sub">Errors visitors' browsers reported from the public website, newest first.</p>
+      <PageHeader
+        title="Error reports"
+        description="Errors visitors' browsers reported from the public website, newest first."
+        breadcrumbs={[{ label: SECTION.inbox }, { label: 'Error reports' }]}
+      />
       <div className="admin-table-wrap">
         <table className="admin-table">
           <thead><tr><th>When</th><th>Error</th><th>Page</th><th /></tr></thead>

@@ -7,6 +7,8 @@ import DetailModal from '../components/DetailModal.jsx';
 import RecordView from '../components/RecordView.jsx';
 import { ShimmerPanel, EmptyState, ErrorState } from '../../components/ui/States';
 import { useToast } from '../../context/ToastContext';
+import PageHeader, { SECTION } from '../components/PageHeader.jsx';
+import { Plus } from 'lucide-react';
 
 const VIEW_LABELS = [
   ['title', 'Title'],
@@ -86,8 +88,17 @@ export default function BusinessSolutionManagement() {
 
   return (
     <PermissionGuard permission="business.read">
-      <h1>Business Solutions</h1>
-      <p className="page-sub">Manage business solutions / services.</p>
+      <PageHeader
+        title="Business Solutions"
+        description="Manage business solutions / services."
+        breadcrumbs={[{ label: SECTION.website }, { label: 'Business Solutions' }]}
+        actions={hasPermission('business.create') && (
+          <Link to="/admin/business-solutions/create" className="admin-btn">
+            <Plus aria-hidden />
+            Add solution
+          </Link>
+        )}
+      />
 
       <div className="admin-card admin-filter-bar">
         <input type="text" placeholder="Search solutions..." value={searchInput} onChange={(e) => setSearchInput(e.target.value)}
@@ -98,7 +109,6 @@ export default function BusinessSolutionManagement() {
             Clear
           </button>
         )}
-        {hasPermission('business.create') && <Link to="/admin/business-solutions/create" className="admin-btn">+ Add Solution</Link>}
       </div>
 
       {!loading && !error && (

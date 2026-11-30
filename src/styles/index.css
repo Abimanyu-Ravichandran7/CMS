@@ -2,7 +2,8 @@
  * Institute OS design tokens.
  *
  * Two layers:
- *   1. --ims-* raw tokens, redefined per theme on [data-theme].
+ *   1. --ims-* raw tokens, redefined per theme on [data-theme] (tokens.css,
+ *      shared with the website admin).
  *   2. @theme inline maps them to Tailwind names (bg-surface, text-fg-muted...)
  *      so components never hard-code a colour and both themes stay in sync.
  *
@@ -15,116 +16,11 @@
 @import '@fontsource-variable/geist';
 @import '@fontsource-variable/geist-mono';
 @import 'lenis/dist/lenis.css';
+/* The --ims-* colours of both themes, shared with the website admin. */
+@import './tokens.css';
 
 /* Dark mode follows the data-theme attribute on <html>, set by ThemeProvider. */
 @custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
-
-/* ------------------------------------------------------------------ *
- * Light theme (alternative)
- * ------------------------------------------------------------------ */
-:root,
-[data-theme='light'] {
-  color-scheme: light;
-
-  --ims-canvas: oklch(0.985 0.004 255);
-  --ims-grid-line: oklch(0.92 0.012 255);
-  --ims-surface: oklch(1 0 0);
-  --ims-surface-raised: oklch(0.975 0.005 255);
-  --ims-surface-sunken: oklch(0.955 0.008 255);
-  --ims-border: oklch(0.9 0.012 255);
-  --ims-border-strong: oklch(0.8 0.018 255);
-
-  --ims-fg: oklch(0.23 0.03 262);
-  --ims-fg-muted: oklch(0.45 0.025 262);
-  --ims-fg-subtle: oklch(0.53 0.022 262);
-
-  --ims-primary: oklch(0.5 0.115 222);
-  --ims-primary-fg: oklch(0.99 0 0);
-  --ims-primary-soft: oklch(0.95 0.03 215);
-  --ims-accent: oklch(0.5 0.19 262);
-  --ims-violet: oklch(0.5 0.2 295);
-
-  --ims-success: oklch(0.49 0.11 160);
-  --ims-success-soft: oklch(0.955 0.04 160);
-  --ims-warning: oklch(0.52 0.12 62);
-  --ims-warning-soft: oklch(0.96 0.05 85);
-  --ims-danger: oklch(0.52 0.19 27);
-  --ims-danger-soft: oklch(0.96 0.03 25);
-
-  --ims-ring: oklch(0.58 0.13 222);
-
-  /* Chart series: validated categorical order (dataviz validate_palette.js,
-     light vs #ffffff: all hard gates pass; slots 3-5 < 3:1 so every chart
-     ships a table view). Assign in this order, never cycled. */
-  --ims-series-1: #2a78d6;
-  --ims-series-2: #eb6834;
-  --ims-series-3: #1baf7a;
-  --ims-series-4: #eda100;
-  --ims-series-5: #e87ba4;
-  --ims-series-6: #008300;
-  --ims-series-7: #6250d6;
-  --ims-series-8: #e34948;
-  --ims-chart-grid: #e3e7ed;
-  --ims-chart-deemphasis: #a3aab5;
-  --ims-shadow:
-    0 1px 2px oklch(0.2 0.03 262 / 0.06), 0 10px 28px -14px oklch(0.2 0.03 262 / 0.16);
-  --ims-glow: 0 0 0 1px oklch(0.5 0.115 222 / 0.18);
-  --ims-backdrop-glow: oklch(0.85 0.06 222 / 0.35);
-  --ims-aurora: 0.14;
-}
-
-/* ------------------------------------------------------------------ *
- * Dark theme (primary design direction)
- * ------------------------------------------------------------------ */
-[data-theme='dark'] {
-  color-scheme: dark;
-
-  --ims-canvas: oklch(0.155 0.028 262);
-  --ims-grid-line: oklch(0.22 0.03 262);
-  --ims-surface: oklch(0.195 0.028 262);
-  --ims-surface-raised: oklch(0.235 0.03 262);
-  --ims-surface-sunken: oklch(0.172 0.027 262);
-  --ims-border: oklch(0.29 0.03 262);
-  --ims-border-strong: oklch(0.37 0.035 262);
-
-  --ims-fg: oklch(0.965 0.006 255);
-  --ims-fg-muted: oklch(0.75 0.02 258);
-  --ims-fg-subtle: oklch(0.65 0.022 258);
-
-  --ims-primary: oklch(0.82 0.13 205);
-  --ims-primary-fg: oklch(0.18 0.03 262);
-  --ims-primary-soft: oklch(0.82 0.13 205 / 0.12);
-  --ims-accent: oklch(0.72 0.15 258);
-  --ims-violet: oklch(0.74 0.14 295);
-
-  --ims-success: oklch(0.79 0.15 162);
-  --ims-success-soft: oklch(0.79 0.15 162 / 0.12);
-  --ims-warning: oklch(0.84 0.14 80);
-  --ims-warning-soft: oklch(0.84 0.14 80 / 0.12);
-  --ims-danger: oklch(0.72 0.17 25);
-  --ims-danger-soft: oklch(0.72 0.17 25 / 0.13);
-
-  --ims-ring: oklch(0.82 0.13 205);
-
-  /* Same eight hues stepped for the dark surface (validated vs #0e1522:
-     all gates pass, all slots >= 3:1). */
-  --ims-series-1: #3987e5;
-  --ims-series-2: #d95926;
-  --ims-series-3: #199e70;
-  --ims-series-4: #c98500;
-  --ims-series-5: #d55181;
-  --ims-series-6: #008300;
-  --ims-series-7: #9085e9;
-  --ims-series-8: #e66767;
-  --ims-chart-grid: #232b3a;
-  --ims-chart-deemphasis: #4b5567;
-  --ims-shadow:
-    inset 0 1px 0 oklch(1 0 0 / 0.04), 0 14px 36px -18px oklch(0 0 0 / 0.7);
-  --ims-glow:
-    0 0 0 1px oklch(0.82 0.13 205 / 0.22), 0 0 28px -8px oklch(0.82 0.13 205 / 0.35);
-  --ims-backdrop-glow: oklch(0.45 0.12 240 / 0.22);
-  --ims-aurora: 0.2;
-}
 
 /* ------------------------------------------------------------------ *
  * Tailwind mapping

@@ -7,6 +7,8 @@ import DetailModal from '../components/DetailModal.jsx';
 import RecordView from '../components/RecordView.jsx';
 import { ShimmerPanel, EmptyState, ErrorState } from '../../components/ui/States';
 import { useToast } from '../../context/ToastContext';
+import PageHeader, { SECTION } from '../components/PageHeader.jsx';
+import { Plus } from 'lucide-react';
 
 const VIEW_LABELS = [
   ['title', 'Title'],
@@ -76,8 +78,17 @@ export default function CSRManagement() {
 
   return (
     <PermissionGuard permission="csr.read">
-      <h1>CSR Projects</h1>
-      <p className="page-sub">Manage corporate social responsibility projects.</p>
+      <PageHeader
+        title="CSR Projects"
+        description="Manage corporate social responsibility projects."
+        breadcrumbs={[{ label: SECTION.website }, { label: 'CSR Projects' }]}
+        actions={hasPermission('csr.create') && (
+          <Link to="/admin/csr/create" className="admin-btn">
+            <Plus aria-hidden />
+            Add project
+          </Link>
+        )}
+      />
 
       <div className="admin-card admin-filter-bar">
         <input type="text" placeholder="Search projects..." value={searchInput} onChange={(e) => setSearchInput(e.target.value)}
@@ -93,7 +104,6 @@ export default function CSRManagement() {
             Clear
           </button>
         )}
-        {hasPermission('csr.create') && <Link to="/admin/csr/create" className="admin-btn">+ Add Project</Link>}
       </div>
 
       {!loading && !error && (

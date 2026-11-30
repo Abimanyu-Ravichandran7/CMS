@@ -4,6 +4,7 @@ import MOUForm from '../components/forms/MOUForm.jsx';
 import { mouApi } from '../api/mouApi.js';
 import PermissionGuard from '../components/PermissionGuard.jsx';
 import { ShimmerPanel } from '../../components/ui/States';
+import PageHeader, { SECTION } from '../components/PageHeader.jsx';
 
 export default function EditMOU() {
   const { id } = useParams();
@@ -37,11 +38,12 @@ export default function EditMOU() {
 
   return (
     <PermissionGuard permission="mou.update">
-      <div className="admin-section-title">
-        <span>Edit MOU</span>
-        <button type="button" className="admin-outline-btn" onClick={() => navigate(-1)}>{'<- Back'}</button>
-      </div>
-      <p className="page-sub">Update memorandum details and save changes.</p>
+      <PageHeader
+        title="Edit MOU"
+        description="Update memorandum details and save changes."
+        breadcrumbs={[{ label: 'MOU Directory', to: '/admin/mous' }, { label: 'Edit' }]}
+        back="/admin/mous"
+      />
 
       {success && <div className="admin-alert success">{success}</div>}
       {error && <div className="admin-alert error">{error}</div>}

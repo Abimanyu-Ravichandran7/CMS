@@ -6,6 +6,7 @@ import DetailModal from '../components/DetailModal.jsx';
 import { useNotifications } from '../context/NotificationContext.jsx';
 import { ShimmerPanel, EmptyState, ErrorState } from '../../components/ui/States';
 import { useToast } from '../../context/ToastContext';
+import PageHeader, { SECTION } from '../components/PageHeader.jsx';
 
 export default function Messages() {
   const { hasPermission } = useAuth();
@@ -143,8 +144,11 @@ export default function Messages() {
 
   return (
     <PermissionGuard permission="contact.read">
-      <h1>Contact Messages</h1>
-      <p className="page-sub">Messages submitted through the website contact form.</p>
+      <PageHeader
+        title="Contact Messages"
+        description="Messages submitted through the website contact form."
+        breadcrumbs={[{ label: SECTION.inbox }, { label: 'Contact Messages' }]}
+      />
 
       <div className="admin-card admin-filter-bar">
         <input

@@ -7,6 +7,8 @@ import DetailModal from '../components/DetailModal.jsx';
 import RecordView from '../components/RecordView.jsx';
 import { ShimmerPanel, EmptyState, ErrorState } from '../../components/ui/States';
 import { useToast } from '../../context/ToastContext';
+import PageHeader, { SECTION } from '../components/PageHeader.jsx';
+import { Plus } from 'lucide-react';
 
 const VIEW_LABELS = [
   ['title', 'Title'],
@@ -86,8 +88,17 @@ export default function LearningManagement() {
 
   return (
     <PermissionGuard permission="learning.read">
-      <h1>Learning Programs</h1>
-      <p className="page-sub">Manage learning programs / career tracks.</p>
+      <PageHeader
+        title="Learning Programs"
+        description="Manage learning programs / career tracks."
+        breadcrumbs={[{ label: SECTION.website }, { label: 'Learning Programs' }]}
+        actions={hasPermission('learning.create') && (
+          <Link to="/admin/learning/create" className="admin-btn">
+            <Plus aria-hidden />
+            Add program
+          </Link>
+        )}
+      />
 
       <div className="admin-card admin-filter-bar">
         <input type="text" placeholder="Search programs..." value={searchInput} onChange={(e) => setSearchInput(e.target.value)}
@@ -98,7 +109,6 @@ export default function LearningManagement() {
             Clear
           </button>
         )}
-        {hasPermission('learning.create') && <Link to="/admin/learning/create" className="admin-btn">+ Add Program</Link>}
       </div>
 
       {!loading && !error && (
