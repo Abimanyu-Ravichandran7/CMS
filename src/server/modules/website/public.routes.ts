@@ -88,7 +88,66 @@ publicRouter.get('/google-reviews', googleReviewsLimiter, async (req, res) => {
   const rawMin = typeof req.query.minRating === 'string' ? Number(req.query.minRating) : undefined;
   const minRating = rawMin && Number.isFinite(rawMin) ? Math.max(1, Math.min(5, Math.floor(rawMin))) : undefined;
   const newestFirst = req.query.sort === 'newest';
-  ok(res, await googleReviews({ minRating, newestFirst }));
+  const live = await googleReviews({ minRating, newestFirst });
+  if (live.enabled) {
+    ok(res, { ...live, source: 'google' });
+    return;
+  }
+
+  // Free CMS fallback when Google Places API key is not configured:
+  // serves published Website Admin reviews + optional Google Maps profile links.
+  const entries = await listEntries('review', {}, { drafts: false });
+  const aboutPage = await getPage('about').catch(() => null);
+  const aboutData = (aboutPage?.content?.data ?? {}) as Record<string, unknown>;
+  const safeHttps = (v: unknown): string | null =>
+    typeof v === 'string' && v.trim().startsWith('https://') ? v.trim() : null;
+  const mapsUri = safeHttps(aboutData.reviewsMapsUri);
+  const writeReviewUri = safeHttps(aboutData.reviewsWriteUri);
+
+  const allMapped = entries.map((e) => ({
+    author: typeof e.author === 'string' && e.author.trim() ? e.author.trim() : e.title,
+    role: typeof e.role === 'string' && e.role.trim() ? e.role.trim() : null,
+    authorUri: safeHttps(e.authorUri),
+    photoUri: typeof e.photoUri === 'string' && e.photoUri.trim() ? e.photoUri.trim() : null,
+    rating: typeof e.rating === 'number' ? Math.max(1, Math.min(5, Math.round(e.rating))) : 5,
+    text: typeof e.text === 'string' ? e.text : '',
+    translated: false,
+    originalLanguage: null,
+    relativeTime:
+      typeof e.relativeTime === 'string' && e.relativeTime.trim()
+        ? e.relativeTime.trim()
+        : typeof e.role === 'string' && e.role.trim()
+          ? e.role.trim()
+          : 'Verified Review',
+    publishTime: e.updatedAt ?? e.createdAt ?? null,
+    reviewUri: safeHttps(e.reviewUri) ?? mapsUri,
+    flagUri: null,
+  }));
+
+  const threshold = minRating ?? 1;
+  const filtered = allMapped.filter((r) => r.rating >= threshold);
+  if (filtered.length === 0 && !mapsUri && !writeReviewUri) {
+    ok(res, { enabled: false });
+    return;
+  }
+
+  const overrideRating = Number(aboutData.reviewsRating);
+  const overrideTotal = Number(aboutData.reviewsTotal);
+  const computedAvg = allMapped.length
+    ? Number((allMapped.reduce((sum, r) => sum + r.rating, 0) / allMapped.length).toFixed(1))
+    : 5.0;
+
+  ok(res, {
+    enabled: true,
+    source: 'cms',
+    name: 'Qaroo India Private Limited',
+    rating: Number.isFinite(overrideRating) && overrideRating >= 1 && overrideRating <= 5 ? overrideRating : computedAvg,
+    total: Number.isFinite(overrideTotal) && overrideTotal > 0 ? Math.trunc(overrideTotal) : allMapped.length,
+    mapsUri,
+    reviewsUri: mapsUri,
+    writeReviewUri,
+    reviews: filtered,
+  });
 });
 
 publicRouter.get('/stats', async (_req, res) => {

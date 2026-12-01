@@ -82,7 +82,9 @@ function ReviewCard({ review }) {
               <span className="qreview-author__name">{review.author}</span>
             )}
             <span className="qreview-author__time">
-              {review.relativeTime || 'Verified on Google'}
+              {[review.role, review.relativeTime || (review.reviewUri ? 'Verified on Google' : 'Verified Review')]
+                .filter(Boolean)
+                .join(' · ')}
             </span>
           </div>
         </div>
@@ -201,17 +203,21 @@ export default function GoogleReviews({ heading = 'What people say about us on G
       aria-labelledby={show ? 'google-reviews' : undefined}
       data-testid="google-reviews"
     >
-      {show && (
+      {show && (() => {
+        const isCms = data?.source === 'cms';
+        return (
         <Container>
           <div className="qreview-header">
             <div>
               <p className="eyebrow">
                 <GoogleMark size={15} />
-                <span>Verified Google Reviews</span>
+                <span>{isCms ? 'Verified Student & Client Reviews' : 'Verified Google Reviews'}</span>
               </p>
               <h2 id="google-reviews" className="qreview-title">{heading}</h2>
               <p className="qreview-subtitle no-capitalize">
-                Featuring live 5-star reviews from {data.name || 'Qaroo India Private Limited'} on Google Maps.
+                {isCms
+                  ? `Featuring verified 5-star reviews for ${data.name || 'Qaroo India Private Limited'}.`
+                  : `Featuring live 5-star reviews from ${data.name || 'Qaroo India Private Limited'} on Google Maps.`}
               </p>
             </div>
 
@@ -224,11 +230,14 @@ export default function GoogleReviews({ heading = 'What people say about us on G
                   <StarRow rating={data.rating ?? 5} size={17} />
                   <p className="qreview-summary__count no-capitalize">
                     {data.rating != null ? `${data.rating.toFixed(1)} out of 5 · ` : ''}
-                    <strong>{data.total}</strong> {data.total === 1 ? 'review' : 'reviews'} on Google
+                    <strong>{data.total}</strong> {data.total === 1 ? 'review' : 'reviews'}
+                    {isCms ? '' : ' on Google'}
                   </p>
                 </div>
               </div>
-              <span className="qreview-summary__tag">5-Star Only · Live Sync</span>
+              <span className="qreview-summary__tag">
+                {isCms ? '5-Star Only · Verified Reviews' : '5-Star Only · Live Sync'}
+              </span>
             </div>
           </div>
 
@@ -256,11 +265,14 @@ export default function GoogleReviews({ heading = 'What people say about us on G
               )}
             </div>
             <p className="qreview-attribution no-capitalize">
-              Showing 5-star reviews live from Google Maps (automatically updated when new reviews are posted). Source: Google Maps.
+              {isCms
+                ? 'Showing verified 5-star reviews published by Qaroo India Private Limited.'
+                : 'Showing 5-star reviews live from Google Maps (automatically updated when new reviews are posted). Source: Google Maps.'}
             </p>
           </div>
         </Container>
-      )}
+        );
+      })()}
     </section>
   );
 }

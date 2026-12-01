@@ -19,6 +19,7 @@ const NAV = [
   ['/admin/dashboard', 'layout-dashboard'],
   ['/admin/content', 'panels-top-left'],
   ['/admin/placements', 'award'],
+  ['/admin/reviews', 'star'],
   ['/admin/learning', 'book-open'],
   ['/admin/business-solutions', 'building'],
   ['/admin/csr', 'heart-handshake'],

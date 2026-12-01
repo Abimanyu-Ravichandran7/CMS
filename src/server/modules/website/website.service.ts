@@ -68,6 +68,14 @@ export const COLLECTIONS: Record<CmsCollection, CollectionInfo> = {
     ...WEBSITE,
     orderBy: [asc(cmsEntries.displayOrder), desc(cmsEntries.createdAt)],
   },
+  review: {
+    path: 'reviews',
+    many: 'reviews',
+    one: 'review',
+    noun: 'review',
+    ...WEBSITE,
+    orderBy: [asc(cmsEntries.displayOrder), desc(cmsEntries.createdAt)],
+  },
 };
 
 /* ------------------------------------------------------------------ *

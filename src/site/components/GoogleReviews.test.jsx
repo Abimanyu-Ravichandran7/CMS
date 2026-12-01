@@ -83,4 +83,38 @@ describe('Google reviews section', () => {
     await waitFor(() => expect(fetch).toHaveBeenCalled());
     expect(screen.getByTestId('google-reviews')).toBeEmptyDOMElement();
   });
+
+  it('renders CMS-managed 5-star reviews when source is cms', async () => {
+    serve(
+      json({
+        success: true,
+        data: {
+          enabled: true,
+          source: 'cms',
+          name: 'Qaroo India Private Limited',
+          rating: 5,
+          total: 2,
+          reviewsUri: 'https://maps.google.com/?cid=99',
+          writeReviewUri: 'https://search.google.com/local/writereview?placeid=99',
+          reviews: [
+            {
+              author: 'Karthik R',
+              role: 'Full Stack Intern',
+              rating: 5,
+              text: 'Practical hands-on training and placement support.',
+              relativeTime: 'March 2026',
+              reviewUri: 'https://maps.google.com/?cid=99',
+            },
+          ],
+        },
+      }),
+    );
+
+    render(<GoogleReviews />);
+    expect(await screen.findByText('Practical hands-on training and placement support.')).toBeInTheDocument();
+    expect(screen.getByText('Verified Student & Client Reviews')).toBeInTheDocument();
+    expect(screen.getByText('5-Star Only · Verified Reviews')).toBeInTheDocument();
+    expect(screen.getByText('Full Stack Intern · March 2026')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'See all reviews on Google' })).toHaveAttribute('href', 'https://maps.google.com/?cid=99');
+  });
 });
