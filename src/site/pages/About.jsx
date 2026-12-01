@@ -8,6 +8,7 @@ import { contentApi } from '../api/contentApi.js';
 import { statsApi } from '../api/statsApi.js';
 import { PARTNERS } from '../data/partners.js';
 import PageHero from '../components/PageHero';
+import GoogleReviews from '../components/GoogleReviews.jsx';
 
 const DEFAULT_ABOUT = {
   visionTitle: 'To be a catalyst for digital transformation',
@@ -278,6 +279,8 @@ export default function About() {
           </div>
         </div>
       </Container>
+
+      <GoogleReviews heading="What Students & Clients Say About Us on Google" />
     </>
   );
 }
