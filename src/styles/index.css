@@ -738,6 +738,12 @@ html.lenis-smooth {
   color: var(--color-fg);
 }
 
+/* Keep root document locked cleanly inside mobile/tablet viewport width while preserving table/sticky scrollers */
+html,
+body {
+  overflow-x: clip;
+}
+
 /* ------------------------------------------------------------------ *
  * Accessibility: honour the OS "reduce motion" setting everywhere.
  * ------------------------------------------------------------------ */

@@ -195,7 +195,8 @@ body.public-site .no-capitalize {
 }
 
 
-html { scroll-behavior: smooth; }
+html { scroll-behavior: smooth; overflow-x: clip; }
+#root, main#main-content { overflow-x: clip; }
 
 /* Safety net: every component here honours prefers-reduced-motion individually,
    but this catches anything added later, plus third-party CSS. Durations are
@@ -1980,5 +1981,52 @@ a.qreview-author__name:hover {
 @media (max-width: 640px) {
   .placement-showcase-section {
     padding: 28px 16px;
+  }
+  .placement-showcase-controls {
+    width: 100%;
+    justify-content: space-between;
+  }
+}
+
+/* Global mobile & tablet polish: clamp Bootstrap g-5 gutters to container width and stack wide action rows cleanly */
+@media (max-width: 767.98px) {
+  .container > .row.g-5,
+  .page-section .row.g-5 {
+    --bs-gutter-x: 1.5rem;
+  }
+  .container > .row.g-4,
+  .page-section .row.g-4 {
+    --bs-gutter-x: 1.25rem;
+  }
+  .rm-gallery {
+    overflow-x: clip;
+  }
+}
+
+@media (max-width: 575.98px) {
+  .page-section {
+    padding: 48px 0;
+  }
+  .eduact-card {
+    padding: 22px 18px;
+  }
+  .contact-card {
+    width: 100%;
+  }
+  .qreview-summary {
+    width: 100%;
+  }
+  .qreview-card {
+    padding: 20px 18px;
+  }
+  .qreview-actions {
+    align-items: stretch;
+  }
+  .qreview-actions__btns {
+    width: 100%;
+  }
+  .qreview-actions__btns > a {
+    width: 100%;
+    justify-content: center;
   }
 }

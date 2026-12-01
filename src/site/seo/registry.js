@@ -264,7 +264,7 @@ export function organizationSchema() {
     parentOrganization: { '@id': ORG_ID },
     url: `${SITE_URL}/contact`,
     image: `${SITE_URL}/logos/qaroo-logo.jpg`,
-    logo: `${SITE_URL}/logos/qaroo-logo.jpg`,
+    logo: { '@type': 'ImageObject', url: `${SITE_URL}/favicon-512x512.png`, width: 512, height: 512 },
     email: COMPANY.email,
     telephone: phoneE164(o.phone || COMPANY.primaryPhone),
     address: {
@@ -287,7 +287,7 @@ export function organizationSchema() {
         name: COMPANY.name,
         alternateName: ['Qaroo', 'Qaroo Tech & Learnings'],
         url: `${SITE_URL}/`,
-        logo: `${SITE_URL}/logos/qaroo-logo.jpg`,
+        logo: { '@type': 'ImageObject', url: `${SITE_URL}/favicon-512x512.png`, width: 512, height: 512 },
         email: COMPANY.email,
         telephone: phoneE164(COMPANY.primaryPhone),
         sameAs: COMPANY.sameAs,
