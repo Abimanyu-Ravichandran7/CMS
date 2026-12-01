@@ -130,7 +130,7 @@ async function resolvePlaceId(
 interface FeaturableReview {
   id?: string;
   platform?: string;
-  rating?: number;
+  rating?: number | { value?: number; max?: number };
   starRating?: number;
   comment?: string;
   text?: string;
@@ -155,6 +155,13 @@ interface FeaturableReview {
   };
 }
 
+interface FeaturableSummary {
+  reviewsCount?: number;
+  rating?: number;
+  writeAReviewUri?: string;
+  profileUrl?: string;
+}
+
 interface FeaturableResponse {
   success?: boolean;
   averageRating?: number;
@@ -167,6 +174,7 @@ interface FeaturableResponse {
     averageRating?: number;
     totalReviewCount?: number;
     profileUrl?: string;
+    gbpLocationSummary?: FeaturableSummary;
     reviews?: FeaturableReview[];
   };
 }
@@ -237,15 +245,25 @@ async function fetchFeaturableReviews(
   }
 
   const widget = payload.widget;
+  const summary = widget?.gbpLocationSummary;
   const rawReviews = widget?.reviews ?? payload.reviews ?? [];
   const mapsUri =
-    https(config.mapsUri) ?? https(widget?.profileUrl) ?? https(payload.profileUrl) ?? DEFAULT_MAPS_URL;
-  const writeReviewUri = https(config.writeReviewUri);
+    https(config.mapsUri) ??
+    https(summary?.profileUrl) ??
+    https(widget?.profileUrl) ??
+    https(payload.profileUrl) ??
+    DEFAULT_MAPS_URL;
+  const writeReviewUri = https(config.writeReviewUri) ?? https(summary?.writeAReviewUri);
 
   const mappedAll: GoogleReview[] = rawReviews
     .filter((r) => !r.platform || r.platform.toLowerCase() === 'gbp' || r.platform.toLowerCase() === 'google')
     .map((r) => {
-      const ratingRaw = typeof r.rating === 'number' ? r.rating : r.starRating;
+      const ratingRaw =
+        typeof r.rating === 'number'
+          ? r.rating
+          : typeof r.rating?.value === 'number'
+            ? r.rating.value
+            : r.starRating;
       const publishTime = r.publishedAt ?? r.publishTime ?? r.createTime ?? null;
       return {
         author: r.author?.name?.trim() || r.reviewer?.displayName?.trim() || 'Google user',
@@ -262,9 +280,9 @@ async function fetchFeaturableReviews(
       };
     });
 
-  const filtered = filterAndSortReviews(mappedAll, config).slice(0, 12);
-  const avgRaw = widget?.averageRating ?? payload.averageRating;
-  const totalRaw = widget?.totalReviewCount ?? payload.totalReviewCount;
+  const filtered = filterAndSortReviews(mappedAll, config);
+  const avgRaw = summary?.rating ?? widget?.averageRating ?? payload.averageRating;
+  const totalRaw = summary?.reviewsCount ?? widget?.totalReviewCount ?? payload.totalReviewCount;
   const rated = mappedAll.filter((r): r is GoogleReview & { rating: number } => typeof r.rating === 'number');
   const computedAvg = rated.length
     ? Number((rated.reduce((sum, r) => sum + r.rating, 0) / rated.length).toFixed(1))

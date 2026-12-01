@@ -179,4 +179,41 @@ describe('the Places API call', () => {
     const [url] = (fetchImpl as unknown as ReturnType<typeof vi.fn>).mock.calls[0] as [string];
     expect(url).toBe('https://featurable.com/api/v2/widgets/c0570680-914a-4149-96e4-2d717a442928');
   });
+
+  it('reads Featurable v2 gbpLocationSummary (reviewsCount, rating, writeAReviewUri) and object rating.value', async () => {
+    const fetchImpl = google({
+      success: true,
+      widget: {
+        uuid: 'c0570680-914a-4149-96e4-2d717a442928',
+        gbpLocationSummary: {
+          reviewsCount: 679,
+          rating: 4.7,
+          writeAReviewUri: 'https://www.google.com/maps/place//data=!4m3!3m2!1s0x1:0x2!12e1',
+        },
+        reviews: [
+          {
+            id: '1',
+            platform: 'gbp',
+            rating: { value: 4, max: 5 },
+            text: 'Helpful sessions.',
+            publishedAt: '2026-11-26T06:09:57.000Z',
+            author: { name: 'Learner One', avatarUrl: 'https://lh3.googleusercontent.com/a1' },
+          },
+        ],
+      },
+    });
+
+    const out = await googleReviews({
+      apiKey: '',
+      featurableWidgetId: 'c0570680-914a-4149-96e4-2d717a442928',
+      fetchImpl,
+    });
+
+    if (!out.enabled) throw new Error('expected enabled');
+    expect(out.rating).toBe(4.7);
+    expect(out.total).toBe(679);
+    expect(out.writeReviewUri).toBe('https://www.google.com/maps/place//data=!4m3!3m2!1s0x1:0x2!12e1');
+    expect(out.reviews[0]?.rating).toBe(4);
+    expect(out.reviews[0]?.photoUri).toBe('https://lh3.googleusercontent.com/a1');
+  });
 });
