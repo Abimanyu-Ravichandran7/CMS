@@ -41,11 +41,9 @@
   "rewrites": [
     { "source": "/api", "destination": "/api" },
     { "source": "/api/(.*)", "destination": "/api" },
-    { "source": "/app", "destination": "/app.html" },
-    { "source": "/app/(.*)", "destination": "/app.html" },
-    { "source": "/admin", "destination": "/admin.html" },
-    { "source": "/admin/(.*)", "destination": "/admin.html" },
-    { "source": "/((?!assets/|favicon|.*\\..*).*)", "destination": "/spa.html" }
+    { "source": "/app/:path+", "destination": "/app" },
+    { "source": "/admin/:path+", "destination": "/admin" },
+    { "source": "/((?!api(?:/|$)|app(?:/|$)|admin(?:/|$)|assets/|images/|logos/|brochures/|favicon|.*\\..*).*)", "destination": "/spa" }
   ],
   "crons": [
     { "path": "/api/v1/cron/tick", "schedule": "30 1 * * *" }

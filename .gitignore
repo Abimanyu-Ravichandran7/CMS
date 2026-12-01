@@ -55,3 +55,5 @@ Thumbs.db
 # reference project archive (contains its own .env) -- never commit
 nexus-academy.zip
 .neon
+
+.vercel/

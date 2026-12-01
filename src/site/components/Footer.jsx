@@ -133,7 +133,7 @@ export default function Footer() {
       <Container>
         <Row className="g-4" style={{ marginBottom: '48px' }}>
           <Col lg={4} md={6}>
-            <Link to="/admin/login" aria-label="Admin login" style={{ display: 'inline-block', lineHeight: 0 }}>
+            <a href="/admin/login" aria-label="Admin login" style={{ display: 'inline-block', lineHeight: 0 }}>
               <span style={{ display: 'inline-block', background: '#fff', borderRadius: '10px', padding: '8px 12px', marginBottom: '16px', lineHeight: 0 }}>
                 <img
                   src="/logos/qaroo-logo.png"
@@ -143,7 +143,7 @@ export default function Footer() {
                   style={{ height: '40px', width: 'auto', objectFit: 'contain', display: 'block' }}
                 />
               </span>
-            </Link>
+            </a>
             <h5 style={{
               fontFamily: 'var(--heading-font)',
               fontWeight: 700,
