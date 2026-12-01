@@ -118,4 +118,65 @@ describe('the Places API call', () => {
       if (prevPlaceId !== undefined) process.env.GOOGLE_PLACE_ID = prevPlaceId;
     }
   });
+
+  it('fetches live Google Business Profile reviews via Featurable widget ID or URL without billing', async () => {
+    const fetchImpl = google({
+      success: true,
+      widget: {
+        uuid: 'c0570680-914a-4149-96e4-2d717a442928',
+        averageRating: 4.9,
+        totalReviewCount: 84,
+        profileUrl: 'https://www.google.com/maps/place/Qaroo',
+        reviews: [
+          {
+            id: '1',
+            platform: 'gbp',
+            rating: 4,
+            comment: 'Good experience.',
+            publishedAt: '2026-11-10T10:00:00Z',
+            author: { name: 'Reviewer A' },
+          },
+          {
+            id: '2',
+            platform: 'gbp',
+            rating: 5,
+            comment: 'Great real-time project mentoring.',
+            relativeTime: '2 days ago',
+            publishedAt: '2026-11-28T10:00:00Z',
+            reviewUrl: 'https://maps.google.com/review/2',
+            author: {
+              name: 'Reviewer B',
+              photoUrl: 'https://lh3.googleusercontent.com/avatar2',
+            },
+          },
+        ],
+      },
+    });
+
+    const out = await googleReviews({
+      apiKey: '',
+      featurableWidgetId: 'https://featurable.com/api/v2/widgets/c0570680-914a-4149-96e4-2d717a442928',
+      writeReviewUri: 'https://g.page/r/qaroo/review',
+      minRating: 5,
+      newestFirst: true,
+      fetchImpl,
+    });
+
+    if (!out.enabled) throw new Error('expected enabled');
+    expect(out.rating).toBe(4.9);
+    expect(out.total).toBe(84);
+    expect(out.reviewsUri).toBe('https://www.google.com/maps/place/Qaroo');
+    expect(out.writeReviewUri).toBe('https://g.page/r/qaroo/review');
+    expect(out.reviews).toHaveLength(1);
+    expect(out.reviews[0]).toMatchObject({
+      author: 'Reviewer B',
+      rating: 5,
+      text: 'Great real-time project mentoring.',
+      relativeTime: '2 days ago',
+      reviewUri: 'https://maps.google.com/review/2',
+    });
+
+    const [url] = (fetchImpl as unknown as ReturnType<typeof vi.fn>).mock.calls[0] as [string];
+    expect(url).toBe('https://featurable.com/api/v2/widgets/c0570680-914a-4149-96e4-2d717a442928');
+  });
 });

@@ -17,15 +17,21 @@ import { ApiError } from '../../utils/ApiError';
 
 const ENDPOINT = 'https://places.googleapis.com/v1/places/';
 const SEARCH_ENDPOINT = 'https://places.googleapis.com/v1/places:searchText';
+const FEATURABLE_V2 = 'https://featurable.com/api/v2/widgets/';
+const FEATURABLE_V1 = 'https://featurable.com/api/v1/widgets/';
 const DEFAULT_BUSINESS_QUERY = 'Qaroo India Private Limited Coimbatore';
 const FIELD_MASK = ['displayName', 'rating', 'userRatingCount', 'reviews', 'googleMapsUri', 'googleMapsLinks'].join(',');
 const PLACE_ID = /^[A-Za-z0-9_-]{10,300}$/;
+const WIDGET_ID = /^[A-Za-z0-9_-]{8,100}$/;
 
 const resolvedPlaceCache = new Map<string, string>();
 
 export interface GoogleReviewsConfig {
   apiKey?: string;
   placeId?: string;
+  featurableWidgetId?: string;
+  mapsUri?: string;
+  writeReviewUri?: string;
   minRating?: number;
   newestFirst?: boolean;
   businessQuery?: string;
@@ -120,11 +126,170 @@ async function resolvePlaceId(
   }
 }
 
+interface FeaturableReview {
+  id?: string;
+  platform?: string;
+  rating?: number;
+  starRating?: number;
+  comment?: string;
+  text?: string;
+  relativeTime?: string;
+  relativePublishTimeDescription?: string;
+  publishedAt?: string;
+  createTime?: string;
+  publishTime?: string;
+  reviewUrl?: string;
+  url?: string;
+  author?: {
+    name?: string;
+    profileUrl?: string;
+    url?: string;
+    photoUrl?: string;
+    profile_photo_url?: string;
+    avatarUrl?: string;
+  };
+  reviewer?: {
+    displayName?: string;
+    profilePhotoUrl?: string;
+  };
+}
+
+interface FeaturableResponse {
+  success?: boolean;
+  averageRating?: number;
+  totalReviewCount?: number;
+  profileUrl?: string;
+  reviews?: FeaturableReview[];
+  widget?: {
+    uuid?: string;
+    name?: string;
+    averageRating?: number;
+    totalReviewCount?: number;
+    profileUrl?: string;
+    reviews?: FeaturableReview[];
+  };
+}
+
+function parseFeaturableId(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const fromUrl = trimmed.match(/featurable\.com\/(?:api\/v[12]\/)?widgets\/([A-Za-z0-9_-]{8,100})/i);
+  const candidate = fromUrl ? fromUrl[1]! : trimmed;
+  return WIDGET_ID.test(candidate) ? candidate : null;
+}
+
+function filterAndSortReviews(reviews: GoogleReview[], config: GoogleReviewsConfig): GoogleReview[] {
+  let result = reviews;
+  if (typeof config.minRating === 'number' && Number.isFinite(config.minRating)) {
+    const threshold = Math.max(1, Math.min(5, config.minRating));
+    result = result.filter((r) => r.rating !== null && Math.round(r.rating) >= threshold);
+  }
+  if (config.newestFirst) {
+    result = [...result].sort((a, b) => {
+      const ta = a.publishTime ? Date.parse(a.publishTime) : 0;
+      const tb = b.publishTime ? Date.parse(b.publishTime) : 0;
+      return (Number.isFinite(tb) ? tb : 0) - (Number.isFinite(ta) ? ta : 0);
+    });
+  }
+  return result;
+}
+
+async function fetchFeaturableReviews(
+  rawWidgetId: string,
+  config: GoogleReviewsConfig,
+  fetchImpl: typeof fetch,
+  timeoutMs: number,
+): Promise<GoogleReviewsDto> {
+  const widgetId = parseFeaturableId(rawWidgetId);
+  if (!widgetId) {
+    logger.warn('Google reviews: featurableWidgetId is invalid; the section stays hidden');
+    return { enabled: false };
+  }
+
+  let response: Response;
+  try {
+    response = await fetchImpl(`${FEATURABLE_V2}${widgetId}`, {
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (response.status === 404) {
+      response = await fetchImpl(`${FEATURABLE_V1}${widgetId}`, {
+        headers: { Accept: 'application/json' },
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+    }
+  } catch (error) {
+    logger.warn({ reason: (error as Error).name }, 'Google reviews: Featurable did not answer');
+    throw unavailable();
+  }
+
+  if (!response.ok) {
+    logger.warn({ status: response.status }, 'Google reviews: Featurable refused the request');
+    throw unavailable();
+  }
+
+  let payload: FeaturableResponse;
+  try {
+    payload = (await response.json()) as FeaturableResponse;
+  } catch {
+    throw unavailable();
+  }
+
+  const widget = payload.widget;
+  const rawReviews = widget?.reviews ?? payload.reviews ?? [];
+  const mapsUri = https(config.mapsUri) ?? https(widget?.profileUrl) ?? https(payload.profileUrl);
+  const writeReviewUri = https(config.writeReviewUri);
+
+  const mappedAll: GoogleReview[] = rawReviews
+    .filter((r) => !r.platform || r.platform.toLowerCase() === 'gbp' || r.platform.toLowerCase() === 'google')
+    .map((r) => {
+      const ratingRaw = typeof r.rating === 'number' ? r.rating : r.starRating;
+      const publishTime = r.publishedAt ?? r.publishTime ?? r.createTime ?? null;
+      return {
+        author: r.author?.name?.trim() || r.reviewer?.displayName?.trim() || 'Google user',
+        authorUri: https(r.author?.profileUrl ?? r.author?.url),
+        photoUri: https(r.author?.photoUrl ?? r.author?.profile_photo_url ?? r.author?.avatarUrl ?? r.reviewer?.profilePhotoUrl),
+        rating: typeof ratingRaw === 'number' ? ratingRaw : null,
+        text: (r.comment ?? r.text ?? '').trim(),
+        translated: false,
+        originalLanguage: null,
+        relativeTime: r.relativeTime ?? r.relativePublishTimeDescription ?? (publishTime ? publishTime.slice(0, 10) : null),
+        publishTime,
+        reviewUri: https(r.reviewUrl ?? r.url) ?? mapsUri,
+        flagUri: null,
+      };
+    });
+
+  const filtered = filterAndSortReviews(mappedAll, config).slice(0, 12);
+  const avgRaw = widget?.averageRating ?? payload.averageRating;
+  const totalRaw = widget?.totalReviewCount ?? payload.totalReviewCount;
+  const rated = mappedAll.filter((r): r is GoogleReview & { rating: number } => typeof r.rating === 'number');
+  const computedAvg = rated.length
+    ? Number((rated.reduce((sum, r) => sum + r.rating, 0) / rated.length).toFixed(1))
+    : null;
+
+  return {
+    enabled: true,
+    name: 'Qaroo India Private Limited',
+    rating: typeof avgRaw === 'number' ? avgRaw : computedAvg,
+    total: typeof totalRaw === 'number' ? totalRaw : mappedAll.length,
+    mapsUri,
+    reviewsUri: mapsUri,
+    writeReviewUri,
+    reviews: filtered,
+  };
+}
+
 export async function googleReviews(config: GoogleReviewsConfig = {}): Promise<GoogleReviewsDto> {
   const fetchImpl = config.fetchImpl ?? fetch;
   const timeoutMs = config.timeoutMs ?? 5000;
   const apiKey = (config.apiKey ?? process.env.GOOGLE_PLACES_API_KEY ?? '').trim();
-  if (!apiKey) return { enabled: false };
+  const featurableWidgetId = (config.featurableWidgetId ?? process.env.FEATURABLE_WIDGET_ID ?? '').trim();
+
+  if (!apiKey) {
+    if (!featurableWidgetId) return { enabled: false };
+    return fetchFeaturableReviews(featurableWidgetId, config, fetchImpl, timeoutMs);
+  }
 
   const explicitPlaceId = config.placeId !== undefined ? config.placeId.trim() : (process.env.GOOGLE_PLACE_ID ?? '').trim();
   let placeId = explicitPlaceId;
@@ -181,18 +346,7 @@ export async function googleReviews(config: GoogleReviewsConfig = {}): Promise<G
     };
   });
 
-  if (typeof config.minRating === 'number' && Number.isFinite(config.minRating)) {
-    const threshold = Math.max(1, Math.min(5, config.minRating));
-    mapped = mapped.filter((r) => r.rating !== null && Math.round(r.rating) >= threshold);
-  }
-
-  if (config.newestFirst) {
-    mapped = [...mapped].sort((a, b) => {
-      const ta = a.publishTime ? Date.parse(a.publishTime) : 0;
-      const tb = b.publishTime ? Date.parse(b.publishTime) : 0;
-      return (Number.isFinite(tb) ? tb : 0) - (Number.isFinite(ta) ? ta : 0);
-    });
-  }
+  const filtered = filterAndSortReviews(mapped, config);
 
   const mapsUri = https(place.googleMapsUri);
   return {
@@ -203,6 +357,6 @@ export async function googleReviews(config: GoogleReviewsConfig = {}): Promise<G
     mapsUri,
     reviewsUri: https(place.googleMapsLinks?.reviewsUri) ?? mapsUri,
     writeReviewUri: https(place.googleMapsLinks?.writeAReviewUri),
-    reviews: mapped,
+    reviews: filtered,
   };
 }

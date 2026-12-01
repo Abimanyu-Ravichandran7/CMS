@@ -90,6 +90,9 @@ const SCHEMAS = {
         { key: 'num', label: 'Number', type: 'text' },
         { key: 'label', label: 'Label', type: 'text' },
       ]},
+      { key: 'featurableWidgetId', label: 'Google Reviews Widget ID / Feed URL (Featurable — free, no billing)', type: 'text' },
+      { key: 'reviewsMapsUri', label: 'Google Maps Profile URL (optional, "See all reviews on Google")', type: 'text' },
+      { key: 'reviewsWriteUri', label: 'Google Write-a-Review URL (optional)', type: 'text' },
     ],
   },
   business: {
@@ -392,11 +395,6 @@ export default function ContentManagement() {
         title="Website Content"
         description="Edit the text content shown across the public website."
         breadcrumbs={[{ label: SECTION.website }, { label: 'Website Content' }]}
-        actions={hasPermission('review.read') ? (
-          <Link to="/admin/reviews" className="admin-btn ghost">
-            Manage Reviews →
-          </Link>
-        ) : null}
       />
       <p className="admin-alert info" style={{ fontSize: '13px' }}>
         MOU listings, CSR project cards and Learning program cards are managed on their dedicated pages;

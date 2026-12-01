@@ -303,37 +303,6 @@ function placement(b: Doc): Normalised {
   };
 }
 
-function review(b: Doc): Normalised {
-  const author = text(b.author || b.name || b.title, 200).trim();
-  if (!author) throw ApiError.badRequest('Reviewer name is required');
-  const reviewText = text(b.text || b.quote || b.comment, 3_000).trim();
-  if (!reviewText) throw ApiError.badRequest('Review text is required');
-  const rawRating = Number(b.rating);
-  const rating = Number.isFinite(rawRating) ? Math.max(1, Math.min(5, Math.round(rawRating))) : 5;
-  const tag = tagOf(b.tag || b.role || b.course);
-  const data = {
-    author,
-    role: tag,
-    rating,
-    text: reviewText,
-    relativeTime: text(b.relativeTime || b.dateLabel, 100).trim() || 'Verified Review',
-    authorUri: link(b.authorUri),
-    reviewUri: link(b.reviewUri),
-    photoUri: image(b.photoUri),
-    displayOrder: order(b.displayOrder),
-    status: statusOf(b.status),
-  };
-  return {
-    data,
-    title: author,
-    slug: null,
-    status: data.status,
-    displayOrder: data.displayOrder,
-    tag: tag || null,
-    year: null,
-  };
-}
-
 export const NORMALISE: Record<CmsCollection, (body: Doc) => Normalised> = {
   learning,
   business,
@@ -341,7 +310,6 @@ export const NORMALISE: Record<CmsCollection, (body: Doc) => Normalised> = {
   mou,
   csr,
   placement,
-  review,
 };
 
 /** Collections whose records have their own page (and so a slug). */
@@ -352,7 +320,6 @@ export const HAS_SLUG: Record<CmsCollection, boolean> = {
   mou: false,
   csr: false,
   placement: false,
-  review: false,
 };
 
 export const CATEGORY_PRESETS: Partial<Record<CmsCollection, readonly string[]>> = {

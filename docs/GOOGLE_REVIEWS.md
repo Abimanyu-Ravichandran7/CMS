@@ -1,14 +1,22 @@
 # Live Google reviews: setup
 
-The Home and Contact pages can show the institute's **live Google rating, total number of
-reviews and up to five reviews**, straight from its Google Business Profile, with links to
-"See all reviews on Google" and "Write a review". Until the two settings below exist, the
-section is hidden and nothing else changes.
+The **About** page (`/about`) shows the institute's **live 5-star Google rating, total number of
+reviews and recent Google Business Profile reviews**, with links to "See all reviews on Google"
+and "Write a review". Until configured, the section stays hidden and nothing else changes.
 
-How it works: the website asks the server (`GET /api/v1/public/google-reviews`), the server
-asks Google's Places API (New) and passes the answer on. The API key stays on the server.
+Two live modes are supported (checked in order):
 
-## Setup (about 20 minutes, done once by the developer)
+## Option A (Free, No Google Cloud Billing): Featurable Feed
+
+1. Sign in with your business Google account on [Featurable](https://featurable.com) (free tier, no credit card required) and create a Google Reviews widget for **Qaroo India Private Limited**.
+2. Copy the **Widget UUID** (or API URL like `https://featurable.com/api/v2/widgets/<uuid>`).
+3. Either:
+   - Paste it in **Website Admin → Website Content → About → Google Reviews Widget ID / Feed URL** (recommended — goes live immediately without redeploying), **OR**
+   - Set `FEATURABLE_WIDGET_ID` in `.env` / Vercel Environment Variables and redeploy.
+
+You can also set **Google Maps Profile URL** (`reviewsMapsUri`) and **Google Write-a-Review URL** (`reviewsWriteUri`) on the About page in Website Admin so the "See all reviews on Google" and "Write a review" buttons appear below the cards.
+
+## Option B (Direct Google Cloud): Places API (New)
 
 1. **Google Cloud project.** At console.cloud.google.com create a project (or use one), turn
    on **billing**, and enable **Places API (New)**.

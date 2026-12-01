@@ -7,7 +7,6 @@ import { contentApi } from '../api/contentApi.js';
 import { mailtoHref } from '../utils/mailto.js';
 import { COMPANY } from '../data/company.js';
 import PageHero from '../components/PageHero';
-import GoogleReviews from '../components/GoogleReviews.jsx';
 
 const DEFAULT_CONTACT = {
   offices: COMPANY.offices.map((o) => ({ ...o, lines: [...o.lines] })),
@@ -372,9 +371,6 @@ export default function Contact() {
           </Col>
         </Row>
       </Container>
-
-      {/* Live from Google, shown only when configured (docs/GOOGLE_REVIEWS.md). */}
-      <GoogleReviews />
     </>
   );
 }

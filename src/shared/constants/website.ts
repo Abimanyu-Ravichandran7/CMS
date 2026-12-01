@@ -8,7 +8,7 @@
  */
 
 /** Kinds of editable website records. */
-export const CMS_COLLECTIONS = ['learning', 'business', 'careers', 'mou', 'csr', 'placement', 'review'] as const;
+export const CMS_COLLECTIONS = ['learning', 'business', 'careers', 'mou', 'csr', 'placement'] as const;
 export type CmsCollection = (typeof CMS_COLLECTIONS)[number];
 
 export const CMS_STATUSES = ['draft', 'published'] as const;

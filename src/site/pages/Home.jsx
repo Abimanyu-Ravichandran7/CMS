@@ -8,7 +8,6 @@ import GlareHover from '../components/GlareHover';
 import FeatureLine from '../components/FeatureLine';
 import Seo from '../components/Seo.jsx';
 import { SEO_PAGES, buildFAQSchema } from '../data/seoData.js';
-import GoogleReviews from '../components/GoogleReviews.jsx';
 import { contentApi } from '../api/contentApi.js';
 import { statsApi } from '../api/statsApi.js';
 import { learningApi } from '../api/learningApi.js';
@@ -539,9 +538,6 @@ export default function Home() {
           </div>
         </Container>
       </section>
-
-      {/* Live 5-star Google reviews for Qaroo India Private Limited, placed after FAQ. */}
-      <GoogleReviews heading="What Students & Clients Say About Us on Google" />
 
       {/* ========== FINAL CTA ========== */}
       <div style={{ background: 'var(--eduact-black)', color: '#fff', padding: '80px 0' }}>

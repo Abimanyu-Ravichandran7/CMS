@@ -14,7 +14,6 @@ const SECTIONS = [
     items: [
       { to: '/admin/content', label: 'Website Content', icon: '◎', permission: 'content.update' },
       { to: '/admin/placements', label: 'Placement Showcase', icon: 'P', permission: 'placement.read' },
-      { to: '/admin/reviews', label: 'Reviews', icon: '★', permission: 'review.read' },
       { to: '/admin/learning', label: 'Learning Programs', icon: 'L', permission: 'learning.read' },
       { to: '/admin/business-solutions', label: 'Business Solutions', icon: 'B', permission: 'business.read' },
       { to: '/admin/csr', label: 'CSR Projects', icon: 'C', permission: 'csr.read' },

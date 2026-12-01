@@ -18,7 +18,6 @@ import CSREdit from './pages/CSREdit.jsx';
 import LearningManagement from './pages/LearningManagement.jsx';
 import LearningEdit from './pages/LearningEdit.jsx';
 import PlacementManagement from './pages/PlacementManagement.jsx';
-import ReviewManagement from './pages/ReviewManagement.jsx';
 import BusinessSolutionManagement from './pages/BusinessSolutionManagement.jsx';
 import BusinessSolutionEdit from './pages/BusinessSolutionEdit.jsx';
 import CareerManagement from './pages/CareerManagement.jsx';
@@ -68,7 +67,6 @@ export default function AdminRoutes() {
             <Route path="mous/:id/edit" element={<EditMOU />} />
             <Route path="content" element={<ContentManagement />} />
             <Route path="placements" element={<PlacementManagement />} />
-            <Route path="reviews" element={<ReviewManagement />} />
             <Route path="csr" element={<CSRManagement />} />
             <Route path="csr/create" element={<CSREdit />} />
             <Route path="csr/:id/edit" element={<CSREdit />} />
