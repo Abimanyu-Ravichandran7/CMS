@@ -14,8 +14,9 @@ import { performance } from 'node:perf_hooks';
 import type { DependencyHealth, HealthResponse, HealthState } from '@ims/shared';
 import { and, count, eq } from 'drizzle-orm';
 import { env } from '../../config/env';
-import { client, db } from '../../db';
+import { db, pool } from '../../db';
 import { getMigrationStatus } from '../../db/migrator';
+import { first } from '../../db/query';
 import { INSTITUTE_SETTINGS_ID, instituteSettings, users } from '../../db/schema';
 import packageJson from '../../../../package.json' with { type: 'json' };
 
@@ -28,18 +29,18 @@ function elapsedMs(start: number): number {
 async function checkDatabase(): Promise<DependencyHealth> {
   const start = performance.now();
   try {
-    await client.execute('select 1');
+    await pool.query('select 1');
     return { name: 'database', status: 'ok', latencyMs: elapsedMs(start), detail: 'Database responding' };
   } catch {
     // The error itself is logged by the caller; never echo driver messages,
-    // which can include file system paths.
+    // which can include connection details.
     return { name: 'database', status: 'down', latencyMs: null, detail: 'Database is unreachable' };
   }
 }
 
 async function checkMigrations(): Promise<DependencyHealth> {
   const start = performance.now();
-  const status = await getMigrationStatus(client);
+  const status = await getMigrationStatus(pool);
   const latencyMs = elapsedMs(start);
 
   if (status.available === 0) {
@@ -69,11 +70,12 @@ async function checkMigrations(): Promise<DependencyHealth> {
 async function checkSettings(): Promise<{ health: DependencyHealth; timezone: string | null }> {
   const start = performance.now();
   try {
-    const row = await db
-      .select({ timezone: instituteSettings.timezone })
-      .from(instituteSettings)
-      .where(eq(instituteSettings.id, INSTITUTE_SETTINGS_ID))
-      .get();
+    const row = first(
+      await db
+        .select({ timezone: instituteSettings.timezone })
+        .from(instituteSettings)
+        .where(eq(instituteSettings.id, INSTITUTE_SETTINGS_ID)),
+    );
 
     if (!row) {
       return {
@@ -108,11 +110,12 @@ async function checkAccounts(): Promise<DependencyHealth> {
   const start = performance.now();
   try {
     const owners =
-      (await db
-        .select({ n: count() })
-        .from(users)
-        .where(and(eq(users.role, 'owner'), eq(users.isActive, true)))
-        .get())?.n ?? 0;
+      first(
+        await db
+          .select({ n: count() })
+          .from(users)
+          .where(and(eq(users.role, 'owner'), eq(users.isActive, true))),
+      )?.n ?? 0;
     return owners > 0
       ? { name: 'accounts', status: 'ok', latencyMs: elapsedMs(start), detail: 'An active owner account exists' }
       : {

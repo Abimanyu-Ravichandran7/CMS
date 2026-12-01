@@ -10,10 +10,12 @@
 import {
   ASSESSMENT_STATUSES,
   CANDIDATE_ASSESSMENT_STATUSES,
+  INTERVIEW_ATTENDANCE_STATUSES,
   INTERVIEW_MODES,
   INTERVIEW_RESULTS,
   type AssessmentStatus,
   type CandidateAssessmentStatus,
+  type InterviewAttendanceStatus,
   type InterviewMode,
   type InterviewResult,
 } from '@ims/shared';
@@ -36,6 +38,10 @@ export const hiringInterviews = table(
     location: str('location'),
     interviewerId: ref('interviewer_id').references(() => users.id),
     result: enumStr('result', INTERVIEW_RESULTS).$type<InterviewResult>().notNull().default('scheduled'),
+    attendanceStatus: enumStr('attendance_status', INTERVIEW_ATTENDANCE_STATUSES)
+      .$type<InterviewAttendanceStatus>()
+      .notNull()
+      .default('interview_scheduled'),
     /** 1 (weak) to 5 (excellent), given with the feedback. */
     rating: int('rating'),
     feedback: str('feedback'),
@@ -45,8 +51,10 @@ export const hiringInterviews = table(
   (t) => [
     index('hiring_interviews_application_idx').on(t.applicationId, t.roundNumber),
     index('hiring_interviews_scheduled_idx').on(t.scheduledAt),
+    index('hiring_interviews_attendance_idx').on(t.attendanceStatus),
     check('hiring_interviews_mode_check', inList(t.mode, INTERVIEW_MODES)),
     check('hiring_interviews_result_check', inList(t.result, INTERVIEW_RESULTS)),
+    check('hiring_interviews_attendance_check', inList(t.attendanceStatus, INTERVIEW_ATTENDANCE_STATUSES)),
     check('hiring_interviews_round_positive', sql`${t.roundNumber} > 0`),
     check('hiring_interviews_rating_range', sql`${t.rating} is null or ${t.rating} between 1 and 5`),
   ],

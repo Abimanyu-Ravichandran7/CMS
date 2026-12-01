@@ -22,7 +22,7 @@ import {
   type documentListQuerySchema,
 } from '@ims/shared';
 import { and, count, desc, eq, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
-import { alias } from 'drizzle-orm/sqlite-core';
+import { alias } from '../../db/dialect';
 import type { z } from 'zod';
 import { db } from '../../db';
 import { admissions, documents, expenses, loans, placementApplications, students, users, type DocumentRow } from '../../db/schema';
@@ -31,6 +31,7 @@ import { newKey, readStoredFile, saveFile } from '../../services/storage';
 import { ApiError } from '../../utils/ApiError';
 import type { RequestContext } from '../../utils/context';
 import { containsText, pageWindow, paginated } from '../../utils/pagination';
+import { first, one, rawAll } from '../../db/query';
 
 export interface FileType {
   mime: string;
@@ -97,7 +98,7 @@ function effectiveAccess(ownerType: DocumentOwnerType, kind: string, requested: 
 async function ownerExists(ownerType: DocumentOwnerType, ownerId: string): Promise<boolean> {
   const table = { student: students, admission: admissions, loan: loans, expense: expenses, placement_application: placementApplications }[ownerType as Exclude<DocumentOwnerType, 'institute'>];
   if (!table) return true;
-  return Boolean(await db.select({ id: table.id }).from(table).where(eq(table.id, ownerId)).get());
+  return Boolean(first(await db.select({ id: table.id }).from(table).where(eq(table.id, ownerId))));
 }
 
 /** "Priya Sharma (STU-2026-00012)" etc., for lists that mix owners. */
@@ -107,15 +108,15 @@ async function ownerLabels(rows: DocumentRow[]): Promise<Map<string, string>> {
   const put = (list: { id: string; label: string }[]) => list.forEach((r) => labels.set(r.id, r.label));
   const inList = (column: SQL, values: string[]) => sql`${column} in (${sql.join(values.map((v) => sql`${v}`), sql`, `)})`;
   const s = ids('student');
-  if (s.length) put(await db.all<{ id: string; label: string }>(sql`select id, full_name || ' (' || student_code || ')' as label from students where ${inList(sql`id`, s)}`));
+  if (s.length) put(await rawAll<{ id: string; label: string }>(db, sql`select id::text as id, full_name || ' (' || student_code || ')' as label from students where ${inList(sql`id::text`, s)}`));
   const a = ids('admission');
-  if (a.length) put(await db.all<{ id: string; label: string }>(sql`select a.id, s.full_name || ' · ' || a.admission_number as label from admissions a join students s on s.id = a.student_id where ${inList(sql`a.id`, a)}`));
+  if (a.length) put(await rawAll<{ id: string; label: string }>(db, sql`select a.id::text as id, s.full_name || ' · ' || a.admission_number as label from admissions a join students s on s.id = a.student_id where ${inList(sql`a.id::text`, a)}`));
   const l = ids('loan');
-  if (l.length) put(await db.all<{ id: string; label: string }>(sql`select l.id, s.full_name || ' · ' || l.provider_name as label from loans l join students s on s.id = l.student_id where ${inList(sql`l.id`, l)}`));
+  if (l.length) put(await rawAll<{ id: string; label: string }>(db, sql`select l.id::text as id, s.full_name || ' · ' || l.provider_name as label from loans l join students s on s.id = l.student_id where ${inList(sql`l.id::text`, l)}`));
   const e = ids('expense');
-  if (e.length) put(await db.all<{ id: string; label: string }>(sql`select id, expense_code || ' · ' || description as label from expenses where ${inList(sql`id`, e)}`));
+  if (e.length) put(await rawAll<{ id: string; label: string }>(db, sql`select id::text as id, expense_code || ' · ' || description as label from expenses where ${inList(sql`id::text`, e)}`));
   const p = ids('placement_application');
-  if (p.length) put(await db.all<{ id: string; label: string }>(sql`select pa.id, s.full_name || ' · ' || c.name as label from placement_applications pa join students s on s.id = pa.student_id join companies c on c.id = pa.company_id where ${inList(sql`pa.id`, p)}`));
+  if (p.length) put(await rawAll<{ id: string; label: string }>(db, sql`select pa.id::text as id, s.full_name || ' · ' || c.name as label from placement_applications pa join students s on s.id = pa.student_id join companies c on c.id = pa.company_id where ${inList(sql`pa.id::text`, p)}`));
   return labels;
 }
 
@@ -173,7 +174,7 @@ export async function listDocuments(ctx: RequestContext, q: z.output<typeof docu
   if (q.accessLevel) conditions.push(eq(documents.accessLevel, q.accessLevel));
   if (q.q) conditions.push(or(containsText(documents.title, q.q), containsText(documents.fileName, q.q), containsText(documents.kind, q.q)));
   const where = and(...conditions);
-  const total = (await db.select({ n: count() }).from(documents).where(where).get())?.n ?? 0;
+  const total = (first(await db.select({ n: count() }).from(documents).where(where)))?.n ?? 0;
   const { limit, offset } = pageWindow(q.page, q.limit);
   const rows = await db
     .select({ d: documents, uploadedByName: uploader.name })
@@ -183,7 +184,7 @@ export async function listDocuments(ctx: RequestContext, q: z.output<typeof docu
     .orderBy(desc(documents.createdAt), desc(documents.id))
     .limit(limit)
     .offset(offset)
-    .all();
+    ;
   return paginated(await toDtos(rows), total, q.page, q.limit);
 }
 
@@ -206,12 +207,12 @@ export async function studentDocuments(ctx: RequestContext, studentId: string): 
       ),
     )
     .orderBy(desc(documents.createdAt))
-    .all();
+    ;
   return await toDtos(rows);
 }
 
 async function getRow(ctx: RequestContext, id: string): Promise<DocumentRow> {
-  const row = await db.select().from(documents).where(and(eq(documents.id, id), isNull(documents.deletedAt))).get();
+  const row = first(await db.select().from(documents).where(and(eq(documents.id, id), isNull(documents.deletedAt))));
   // A document the user may not see is "not found": they may not know it exists.
   if (!row || !canSee(ctx, row)) throw ApiError.notFound('Document');
   return row;
@@ -219,7 +220,7 @@ async function getRow(ctx: RequestContext, id: string): Promise<DocumentRow> {
 
 export async function getDocument(ctx: RequestContext, id: string): Promise<DocumentDto> {
   const row = await getRow(ctx, id);
-  const uploadedByName = row.uploadedById ? ((await db.select({ name: users.name }).from(users).where(eq(users.id, row.uploadedById)).get())?.name ?? null) : null;
+  const uploadedByName = row.uploadedById ? ((first(await db.select({ name: users.name }).from(users).where(eq(users.id, row.uploadedById))))?.name ?? null) : null;
   return (await toDtos([{ d: row, uploadedByName }]))[0]!;
 }
 
@@ -240,14 +241,13 @@ export async function uploadDocument(ctx: RequestContext, file: UploadedFile | u
   await saveFile(key, file!.buffer);
   const safeName = file!.originalname.replace(/[\\/\r\n\t"]/g, '_').slice(0, 200);
   const id = await db.transaction(async (tx) => {
-    const doc = await tx
+    const doc = one(await tx
       .insert(documents)
       .values({ ownerType: input.ownerType, ownerId, kind: input.kind, title: input.title, fileName: safeName, mimeType: mime, sizeBytes: file!.size, storageKey: key, accessLevel, uploadedById: ctx.actorId })
-      .returning()
-      .get();
+      .returning());
     // An expense receipt is linked to its expense for the expenses screen.
     if (input.ownerType === 'expense' && /receipt|invoice|bill/i.test(input.kind)) {
-      await tx.update(expenses).set({ receiptDocumentId: doc.id }).where(eq(expenses.id, ownerId)).run();
+      await tx.update(expenses).set({ receiptDocumentId: doc.id }).where(eq(expenses.id, ownerId));
     }
     await recordAudit(tx, ctx, { action: 'create', entityType: 'document', entityId: doc.id, summary: `Uploaded ${input.kind.toLowerCase()} "${input.title}" (${accessLevel}) to ${input.ownerType.replace(/_/g, ' ')}`, after: { ownerType: input.ownerType, ownerId, kind: input.kind, title: input.title, fileName: safeName, sizeBytes: file!.size, accessLevel } });
     return doc.id;
@@ -269,8 +269,8 @@ export async function deleteDocument(ctx: RequestContext, id: string, raw: unkno
   const { reason } = documentDeleteSchema.parse(raw);
   const row = await getRow(ctx, id);
   await db.transaction(async (tx) => {
-    await tx.update(documents).set({ deletedAt: new Date(), deletedById: ctx.actorId }).where(eq(documents.id, id)).run();
-    await tx.update(expenses).set({ receiptDocumentId: null }).where(eq(expenses.receiptDocumentId, id)).run();
+    await tx.update(documents).set({ deletedAt: new Date(), deletedById: ctx.actorId }).where(eq(documents.id, id));
+    await tx.update(expenses).set({ receiptDocumentId: null }).where(eq(expenses.receiptDocumentId, id));
     await recordAudit(tx, ctx, { action: 'delete', entityType: 'document', entityId: id, summary: `Removed document "${row.title}": ${reason} (file retained)`, before: { title: row.title, fileName: row.fileName, ownerType: row.ownerType, ownerId: row.ownerId } });
   });
 }

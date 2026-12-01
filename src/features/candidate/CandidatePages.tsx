@@ -6,9 +6,10 @@
  */
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarClock, CheckCircle2, ClipboardCheck, FileText, MapPin, Timer } from 'lucide-react';
+import { CalendarClock, CheckCircle2, ClipboardCheck, FileText, LogOut, MapPin, Timer } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
+import { useAuth } from '@/auth/AuthProvider';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
@@ -82,6 +83,7 @@ function AssessmentCard({ a }: { a: CandidateAssessment }) {
 }
 
 export function CandidateOverviewPage() {
+  const auth = useAuth();
   const overview = useOverview();
   if (overview.isPending) return <LoadingBlock />;
   if (overview.isError) return <ErrorState error={overview.error} onRetry={() => void overview.refetch()} />;
@@ -90,7 +92,20 @@ export function CandidateOverviewPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Candidate portal" description="Your applications, interviews and assessments. Our team will contact you about the outcome." />
+      <PageHeader
+        title="Candidate portal"
+        description="Your applications, interviews and assessments. Our team will contact you about the outcome."
+        actions={
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => void auth.signOut().then(() => window.location.assign('/'))}
+          >
+            <LogOut aria-hidden className="size-4" />
+            Sign out
+          </Button>
+        }
+      />
 
       {assessments.some((a) => a.status === 'invited' || a.status === 'in_progress') && (
         <Card>
@@ -174,6 +189,7 @@ function clock(ms: number): string {
 /** Taking one assessment: instructions, then the timed paper. */
 export function CandidateTestPage() {
   const { id = '' } = useParams();
+  const auth = useAuth();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const overview = useOverview();
@@ -266,7 +282,13 @@ export function CandidateTestPage() {
           <CheckCircle2 aria-hidden className="mx-auto size-10 text-success" />
           <h1 className="text-xl font-semibold text-fg">Thank you, your answers are in.</h1>
           <p className="text-sm text-fg-muted">Our team will review your assessment with your application and contact you.</p>
-          <Button variant="secondary" onClick={() => navigate('/candidate')}>Back to the portal</Button>
+          <div className="flex flex-wrap justify-center gap-2 pt-2">
+            <Button variant="secondary" onClick={() => navigate('/candidate')}>Back to the portal</Button>
+            <Button variant="danger" onClick={() => void auth.signOut().then(() => window.location.assign('/'))}>
+              <LogOut aria-hidden className="size-4" />
+              Sign out
+            </Button>
+          </div>
         </CardContent>
       </Card>
     );

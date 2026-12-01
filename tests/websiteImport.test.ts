@@ -15,6 +15,7 @@ import { db } from '../src/server/db';
 import { leads, users } from '../src/server/db/schema';
 import { importLegacyWebsite, type LegacyExport } from '../src/server/modules/website/legacyImport';
 import { bootstrap, ownerClient, type Client } from './support';
+import { first as firstRow } from '../src/server/db/query';
 
 let app: Awaited<ReturnType<typeof bootstrap>>;
 let owner: Client;
@@ -52,7 +53,7 @@ describe('importing the old website', () => {
   it('brings content, messages, applications and admins across once', async () => {
     const resumes = mkdtempSync(join(tmpdir(), 'resumes-'));
     writeFileSync(join(resumes, 'cv-123.pdf'), '%PDF-1.4\n%%EOF\n');
-    const leadsBefore = (await db.select().from(leads).all()).length;
+    const leadsBefore = (await db.select().from(leads)).length;
 
     const first = await importLegacyWebsite(sample('cv-123.pdf'), { resumeDir: resumes });
     expect(first.jobpostings).toMatchObject({ imported: 2, skipped: 0 });
@@ -80,7 +81,7 @@ describe('importing the old website', () => {
     // Old enquiries keep their status and remarks, and create no new leads.
     const [message] = (await owner.get('/api/v1/cms/messages?search=old@example.com').expect(200)).body.data.messages;
     expect(message).toMatchObject({ status: 'resolved', remarks: 'Done', leadId: null });
-    expect((await db.select().from(leads).all()).length).toBe(leadsBefore);
+    expect((await db.select().from(leads)).length).toBe(leadsBefore);
 
     // The application keeps its stage, its vacancy and its resume.
     const [application] = (await owner.get('/api/v1/cms/applications?search=oa@example.com').expect(200)).body.data.applications;
@@ -88,7 +89,7 @@ describe('importing the old website', () => {
     await owner.get(`/api/v1/cms/applications/${application._id}/resume`).expect(200);
 
     // The old admin is an inactive content manager that cannot sign in.
-    const admin = await db.select().from(users).where(eq(users.email, 'old.admin@example.com')).get();
+    const admin = firstRow(await db.select().from(users).where(eq(users.email, 'old.admin@example.com')));
     expect(admin).toMatchObject({ isActive: false, jobRole: 'content_manager', mustChangePassword: true });
     expect(admin!.passwordHash).not.toContain('not-carried-over');
   });

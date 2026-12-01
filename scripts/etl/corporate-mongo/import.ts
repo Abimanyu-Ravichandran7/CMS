@@ -9,10 +9,9 @@
  *   --resumes  the old website's uploads/resumes folder, to bring the resume
  *              files across with their applications (optional).
  *
- * It writes to the database in DATABASE_URL (default: the local development
- * database, ./data/institute.db) and the file store in STORAGE_DRIVER, exactly
- * as the server would. Run it against production only deliberately, with the
- * production variables set, after a backup (npm run db:backup).
+ * It writes to the PostgreSQL database in DATABASE_URL and the file store in
+ * STORAGE_DRIVER, exactly as the server would. Run it against production only
+ * deliberately, with the production variables set, after a backup (npm run db:backup).
  *
  * Safe to run more than once: records already imported are skipped. What is
  * imported, and what deliberately is not, is described in
@@ -88,9 +87,9 @@ try {
     console.log(`${name.padEnd(18)} imported ${String(t.imported).padStart(3)}   already there ${String(t.skipped).padStart(3)}${t.problems.length ? `   notes ${t.problems.length}` : ''}`);
     for (const p of t.problems) console.log(`    - ${p}`);
   }
-  closeDatabase();
+  await closeDatabase();
 } catch (error) {
   console.error(`Import failed: ${error instanceof Error ? error.message : String(error)}`);
-  closeDatabase();
+  await closeDatabase();
   process.exitCode = 1;
 }

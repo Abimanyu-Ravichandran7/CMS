@@ -519,9 +519,6 @@ export default function Home() {
         </Container>
       </section>
 
-      {/* Live from Google, shown only when configured (docs/GOOGLE_REVIEWS.md). */}
-      <GoogleReviews />
-
       {/* ========== FAQ ========== */}
       <section className="page-section" style={{ paddingTop: 0 }}>
         <Container style={{ maxWidth: '820px' }}>
@@ -542,6 +539,9 @@ export default function Home() {
           </div>
         </Container>
       </section>
+
+      {/* Live 5-star Google reviews for Qaroo India Private Limited, placed after FAQ. */}
+      <GoogleReviews heading="What Students & Clients Say About Us on Google" />
 
       {/* ========== FINAL CTA ========== */}
       <div style={{ background: 'var(--eduact-black)', color: '#fff', padding: '80px 0' }}>

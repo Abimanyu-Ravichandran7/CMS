@@ -34,6 +34,7 @@ import { contextFrom } from '../../utils/context';
 import { created, ok } from '../../utils/respond';
 import { paramId, parseBody } from '../../utils/validate';
 import { toInstituteInfo } from '../users/serialize';
+import { first, one } from '../../db/query';
 
 export const settingsRouter = Router();
 
@@ -47,12 +48,12 @@ settingsRouter.patch('/', requirePermission('settings:write'), async (req, res) 
   const before = getSettings();
 
   const updated = await db.transaction(async (tx) => {
-    const row = await tx
+    const row = one(await tx
       .update(instituteSettings)
       .set({ ...input, updatedById: ctx.actorId })
       .where(eq(instituteSettings.id, INSTITUTE_SETTINGS_ID))
       .returning()
-      .get();
+      );
     await recordAudit(tx, ctx, {
       action: 'update',
       entityType: 'settings',
@@ -134,7 +135,7 @@ for (const lookup of LOOKUPS) {
       .from(t)
       .where(includeInactive === 'true' ? undefined : eq(t.isActive, true))
       .orderBy(asc(t.sortOrder), asc(t.name))
-      .all();
+      ;
     ok(res, rows as LookupItem[]);
   });
 
@@ -143,20 +144,20 @@ for (const lookup of LOOKUPS) {
     const input = schema.parse(req.body ?? {}) as z.infer<typeof lookupCreateSchema> & { track?: string };
     const ctx = contextFrom(req);
 
-    const duplicate = await db
+    const duplicate = first(await db
       .select({ id: t.id })
       .from(t)
       .where(sql`lower(${t.name}) = lower(${input.name})`)
-      .get();
+      );
     if (duplicate) throw ApiError.conflict(`A ${lookup.label} named "${input.name}" already exists.`);
 
     const row = await db.transaction(async (tx) => {
-      const maxOrder = (await tx.select({ max: sql<number>`coalesce(max(${t.sortOrder}), 0)` }).from(t).get())?.max ?? 0;
-      const inserted = await tx
+      const maxOrder = (first(await tx.select({ max: sql<number>`coalesce(max(${t.sortOrder}), 0)` }).from(t)))?.max ?? 0;
+      const inserted = one(await tx
         .insert(t)
         .values({ ...input, sortOrder: maxOrder + 1 } as never)
         .returning()
-        .get();
+        );
       await recordAudit(tx, ctx, {
         action: 'create',
         entityType: lookup.path,
@@ -173,20 +174,20 @@ for (const lookup of LOOKUPS) {
     const id = paramId(req);
     const input = parseBody(lookupUpdateSchema, req);
     const ctx = contextFrom(req);
-    const existing = await db.select().from(t).where(eq(t.id, id)).get();
+    const existing = first(await db.select().from(t).where(eq(t.id, id)));
     if (!existing) throw ApiError.notFound(lookup.label);
 
     if (input.name) {
-      const clash = await db
+      const clash = first(await db
         .select({ id: t.id })
         .from(t)
         .where(and(sql`lower(${t.name}) = lower(${input.name})`, sql`${t.id} <> ${id}`))
-        .get();
+        );
       if (clash) throw ApiError.conflict(`A ${lookup.label} named "${input.name}" already exists.`);
     }
 
     const row = await db.transaction(async (tx) => {
-      const updated = await tx.update(t).set(input).where(eq(t.id, id)).returning().get();
+      const updated = one(await tx.update(t).set(input).where(eq(t.id, id)).returning());
       await recordAudit(tx, ctx, {
         action: 'update',
         entityType: lookup.path,
@@ -203,7 +204,7 @@ for (const lookup of LOOKUPS) {
     const { ids } = parseBody(reorderSchema, req);
     await db.transaction(async (tx) => {
       for (const [index, id] of ids.entries()) {
-        await tx.update(t).set({ sortOrder: index + 1 }).where(eq(t.id, id)).run();
+        await tx.update(t).set({ sortOrder: index + 1 }).where(eq(t.id, id));
       }
     });
     ok(res, { reordered: ids.length });

@@ -1,4 +1,4 @@
-import { LEAD_PRIORITIES, LEAD_STATUSES, type LeadDetail, type LeadDto } from '@ims/shared';
+import { BATCH_TIMINGS, getPassingYearOptions, LEAD_PRIORITIES, LEAD_STATUSES, type CompletedAssessmentCandidateDto, type LeadDetail, type LeadDto } from '@ims/shared';
 import { useMutation } from '@tanstack/react-query';
 import { CalendarDays, Columns3 as BoardIcon, Download, FileUp, List, Megaphone, Plus, UserPlus } from 'lucide-react';
 import { useCallback, useState } from 'react';
@@ -26,13 +26,14 @@ import { date, getFormatConfig, humanize } from '@/utils/format';
 import { todayInZone } from '@ims/shared';
 import { toOptions, useActionParam, useCourses, useLeadSources, useUserOptions } from '../shared/hooks';
 import { useAssignLeads, useLeads } from './api';
+import { CompletedCandidatesDialog } from './CompletedCandidatesDialog';
 import { FollowUpCalendar } from './FollowUpCalendar';
 import { LeadBoard } from './LeadBoard';
 import { LeadDetailDrawer } from './LeadDetailDrawer';
 import { LeadFormDrawer } from './LeadFormDrawer';
 
 type View = 'list' | 'board' | 'calendar';
-const FILTERS = ['status', 'sourceId', 'courseId', 'counsellorId', 'priority', 'followUp', 'from', 'to'] as const;
+const FILTERS = ['status', 'sourceId', 'courseId', 'counsellorId', 'priority', 'yearOfPassing', 'batchTiming', 'followUp', 'from', 'to'] as const;
 
 const VIEWS: { key: View; label: string; icon: typeof List }[] = [
   { key: 'list', label: 'List', icon: List },
@@ -53,6 +54,8 @@ export function LeadsPage() {
   const assign = useAssignLeads();
 
   const [formOpen, setFormOpen] = useState(false);
+  const [candidatePickerOpen, setCandidatePickerOpen] = useState(false);
+  const [selectedCandidate, setSelectedCandidate] = useState<CompletedAssessmentCandidateDto | null>(null);
   const [editing, setEditing] = useState<LeadDto | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [assignOpen, setAssignOpen] = useState(false);
@@ -86,7 +89,8 @@ export function LeadsPage() {
 
   const openNew = useCallback(() => {
     setEditing(null);
-    setFormOpen(true);
+    setSelectedCandidate(null);
+    setCandidatePickerOpen(true);
   }, []);
   useActionParam('new', openNew);
 
@@ -109,6 +113,8 @@ export function LeadsPage() {
     { id: 'status', header: 'Status', sortKey: 'status', cell: (l) => <StatusBadge status={l.status} /> },
     { id: 'source', header: 'Source', cell: (l) => <span className="text-fg-muted">{l.sourceName}</span> },
     { id: 'course', header: 'Course', cell: (l) => <span className="text-fg-muted">{l.courseName ?? '—'}</span> },
+    { id: 'yearOfPassing', header: 'Year of passing', cell: (l) => <span className="text-fg-muted tabular-nums">{l.yearOfPassing ?? '—'}</span> },
+    { id: 'batchTiming', header: 'Batch timing', cell: (l) => <span className="text-fg-muted">{l.batchTiming ?? '—'}</span> },
     { id: 'counsellor', header: 'Counsellor', cell: (l) => <span className="text-fg-muted">{l.counsellorName ?? 'Unassigned'}</span> },
     {
       id: 'followUp',
@@ -171,12 +177,24 @@ export function LeadsPage() {
       </SegmentedList>
 
       <Toolbar>
-        <SearchInput value={list.q} onChange={list.setQ} placeholder="Search name, phone, email or code" />
+        <SearchInput value={list.q} onChange={list.setQ} placeholder="Search name, phone, email, year or code" />
         {view === 'list' && (
           <FilterSelect label="Status" value={list.filters.status} onChange={(v) => list.setFilter('status', v)} options={LEAD_STATUSES.map((s) => ({ value: s, label: humanize(s) }))} />
         )}
         <FilterSelect label="Source" value={list.filters.sourceId} onChange={(v) => list.setFilter('sourceId', v)} options={toOptions(sources.data)} />
         <FilterSelect label="Course" value={list.filters.courseId} onChange={(v) => list.setFilter('courseId', v)} options={toOptions(courses.data)} />
+        <FilterSelect
+          label="Year of passing"
+          value={list.filters.yearOfPassing}
+          onChange={(v) => list.setFilter('yearOfPassing', v)}
+          options={getPassingYearOptions().map((y) => ({ value: String(y), label: String(y) }))}
+        />
+        <FilterSelect
+          label="Batch timing"
+          value={list.filters.batchTiming}
+          onChange={(v) => list.setFilter('batchTiming', v)}
+          options={BATCH_TIMINGS.map((t) => ({ value: t, label: t }))}
+        />
         <FilterSelect
           label="Counsellor"
           value={list.filters.counsellorId}
@@ -250,10 +268,37 @@ export function LeadsPage() {
         onOpenChange={(open) => !open && openLead(null)}
         onEdit={(lead: LeadDetail) => {
           setEditing(lead);
+          setSelectedCandidate(null);
           setFormOpen(true);
         }}
       />
-      <LeadFormDrawer lead={editing} open={formOpen} onOpenChange={setFormOpen} onSaved={(lead) => !editing && openLead(lead.id)} />
+      <CompletedCandidatesDialog
+        open={candidatePickerOpen}
+        onOpenChange={setCandidatePickerOpen}
+        onSelect={(candidate) => {
+          setCandidatePickerOpen(false);
+          setEditing(null);
+          setSelectedCandidate(candidate);
+          setFormOpen(true);
+        }}
+        onSkipManual={() => {
+          setCandidatePickerOpen(false);
+          setEditing(null);
+          setSelectedCandidate(null);
+          setFormOpen(true);
+        }}
+      />
+      <LeadFormDrawer
+        lead={editing}
+        candidate={selectedCandidate}
+        open={formOpen}
+        onOpenChange={setFormOpen}
+        onChangeCandidate={() => {
+          setFormOpen(false);
+          setCandidatePickerOpen(true);
+        }}
+        onSaved={(lead) => !editing && openLead(lead.id)}
+      />
 
       <DialogRoot open={assignOpen} onOpenChange={setAssignOpen}>
         <DialogContent

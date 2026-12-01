@@ -2,6 +2,7 @@ export * from './money';
 export * from './id';
 export * from './dates';
 export * from './words';
+export * from './receiptTerms';
 export * from './dto';
 export * from './dto-campus';
 export * from './constants/index';

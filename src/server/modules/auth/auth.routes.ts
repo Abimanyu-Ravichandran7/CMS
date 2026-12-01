@@ -64,6 +64,7 @@ async function sessionBody(req: Request, res: Response, session: IssuedSession):
     user: await toSessionUser(session.user),
     institute: toInstituteInfo(getSettings()),
     csrfToken: ensureCsrfToken(req, res),
+    ...(session.selectedAssessmentId !== undefined ? { selectedAssessmentId: session.selectedAssessmentId } : {}),
   };
 }
 

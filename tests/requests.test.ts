@@ -23,7 +23,7 @@ async function open(c: Client, body: Record<string, unknown>) {
 
 async function candidateClient(): Promise<Client> {
   const u = await createTestUser();
-  await db.update(users).set({ accountType: 'candidate' }).where(eq(users.id, u.id)).run();
+  await db.update(users).set({ accountType: 'candidate' }).where(eq(users.id, u.id));
   return await signIn(app, { ...u, accountType: 'candidate' });
 }
 
@@ -118,9 +118,9 @@ describe('permission requests', () => {
     const access = (await owner.get(`/api/v1/access/users/${staff.user.id}`).expect(200)).body.data;
     expect(access.permissions).toContain('students:read');
 
-    const audit = await db.select().from(auditLogs).where(and(eq(auditLogs.entityType, 'request'), eq(auditLogs.entityId, created.id))).all();
+    const audit = await db.select().from(auditLogs).where(and(eq(auditLogs.entityType, 'request'), eq(auditLogs.entityId, created.id)));
     expect(audit.map((a) => a.action)).toContain('approve');
-    const accessAudit = await db.select().from(auditLogs).where(and(eq(auditLogs.entityType, 'user_access'), eq(auditLogs.entityId, staff.user.id))).all();
+    const accessAudit = await db.select().from(auditLogs).where(and(eq(auditLogs.entityType, 'user_access'), eq(auditLogs.entityId, staff.user.id)));
     expect(accessAudit.length).toBeGreaterThan(0);
 
     // A decision is final: no second decision, no reopening; it can be closed.

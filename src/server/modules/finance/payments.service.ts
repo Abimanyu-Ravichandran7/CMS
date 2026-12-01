@@ -29,7 +29,7 @@ import {
   type ReceiptVerification,
 } from '@ims/shared';
 import { and, asc, count, desc, eq, inArray, isNull, or, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
-import { alias } from 'drizzle-orm/sqlite-core';
+import { alias } from '../../db/dialect';
 import type { z } from 'zod';
 import { db } from '../../db';
 import { admissions, courses, feeAdjustments, instalments, paymentAllocations, payments, students, users, type Payment } from '../../db/schema';
@@ -45,6 +45,7 @@ import { env } from '../../config/env';
 import { toInstituteInfo } from '../users/serialize';
 import { openInstalments } from './feePlans.service';
 import { paymentHooks } from './hooks';
+import { first, one } from '../../db/query';
 
 const recorder = alias(users, 'recorder');
 const reverser = alias(users, 'reverser');
@@ -75,7 +76,7 @@ export function paymentQuery(database: DbLike = db) {
     .leftJoin(reverser, eq(reverser.id, payments.reversedById));
 }
 
-type PaymentRow = Awaited<ReturnType<ReturnType<typeof paymentQuery>['all']>>[number];
+type PaymentRow = Awaited<ReturnType<typeof paymentQuery>>[number];
 
 export async function withAllocations(rows: PaymentRow[], database: DbLike = db): Promise<PaymentDto[]> {
   if (rows.length === 0) return [];
@@ -85,7 +86,7 @@ export async function withAllocations(rows: PaymentRow[], database: DbLike = db)
     .leftJoin(instalments, eq(instalments.id, paymentAllocations.instalmentId))
     .where(inArray(paymentAllocations.paymentId, rows.map((r) => r.payment.id)))
     .orderBy(asc(instalments.dueDate))
-    .all();
+    ;
 
   return rows.map(({ payment: p, ...row }) => ({
     id: p.id,
@@ -125,13 +126,13 @@ export async function withAllocations(rows: PaymentRow[], database: DbLike = db)
 }
 
 export async function getPayment(id: string, database: DbLike = db): Promise<PaymentDto> {
-  const row = await paymentQuery(database).where(eq(payments.id, id)).get();
+  const row = first(await paymentQuery(database).where(eq(payments.id, id)));
   if (!row) throw ApiError.notFound('Payment');
   return (await withAllocations([row], database))[0]!;
 }
 
 export async function paymentsForAdmission(admissionId: string): Promise<PaymentDto[]> {
-  return await withAllocations(await paymentQuery().where(eq(payments.admissionId, admissionId)).orderBy(desc(payments.paymentDate), desc(payments.createdAt)).all());
+  return await withAllocations(await paymentQuery().where(eq(payments.admissionId, admissionId)).orderBy(desc(payments.paymentDate), desc(payments.createdAt)));
 }
 
 type ListQuery = z.output<typeof paymentListQuerySchema>;
@@ -155,6 +156,7 @@ function listFilters(query: ListQuery): SQL[] {
   if (query.method?.length) conditions.push(inArray(payments.method, query.method));
   if (query.status?.length) conditions.push(inArray(payments.status, query.status));
   if (query.direction) conditions.push(eq(payments.direction, query.direction));
+  if (query.paymentType) conditions.push(eq(payments.paymentType, query.paymentType));
   if (query.courseId) conditions.push(eq(admissions.courseId, query.courseId));
   if (query.recordedById) conditions.push(eq(payments.recordedById, query.recordedById));
   if (query.admissionId) conditions.push(eq(payments.admissionId, query.admissionId));
@@ -173,7 +175,7 @@ export async function listPayments(query: ListQuery): Promise<PaymentList> {
   const where = and(...listFilters(query));
   // Totals over the whole filtered set (not just this page). Only succeeded
   // rows are money; reversed rows are counted separately for visibility.
-  const summary = (await db
+  const summary = (first(await db
     .select({
       count: count(),
       gross: sql<number>`coalesce(sum(case when ${payments.status} = 'succeeded' and ${payments.direction} = 'in' then ${payments.amountMinor} else 0 end), 0)`.mapWith(Number),
@@ -184,7 +186,7 @@ export async function listPayments(query: ListQuery): Promise<PaymentList> {
     .innerJoin(students, eq(students.id, payments.studentId))
     .innerJoin(admissions, eq(admissions.id, payments.admissionId))
     .where(where)
-    .get())!;
+    ))!;
 
   const sortColumn = SORTS[query.sort ?? 'paymentDate'] ?? payments.paymentDate;
   const { limit, offset } = pageWindow(query.page, query.limit);
@@ -193,7 +195,7 @@ export async function listPayments(query: ListQuery): Promise<PaymentList> {
     .orderBy(query.order === 'asc' ? asc(sortColumn) : desc(sortColumn), desc(payments.createdAt))
     .limit(limit)
     .offset(offset)
-    .all();
+    ;
 
   return {
     ...paginated(await withAllocations(rows), summary.count, query.page, query.limit),
@@ -205,6 +207,23 @@ export async function listPayments(query: ListQuery): Promise<PaymentList> {
       reversedCount: summary.reversed,
     },
   };
+}
+
+export async function paymentsForExport(query: ListQuery, cap = 10_000): Promise<{ rows: PaymentDto[]; total: number }> {
+  const where = and(...listFilters(query));
+  const total =
+    (first(await db
+      .select({ n: count() })
+      .from(payments)
+      .innerJoin(students, eq(students.id, payments.studentId))
+      .innerJoin(admissions, eq(admissions.id, payments.admissionId))
+      .where(where)))?.n ?? 0;
+  const sortColumn = SORTS[query.sort ?? 'paymentDate'] ?? payments.paymentDate;
+  const rows = await paymentQuery()
+    .where(where)
+    .orderBy(query.order === 'asc' ? asc(sortColumn) : desc(sortColumn), desc(payments.createdAt))
+    .limit(cap);
+  return { rows: await withAllocations(rows), total };
 }
 
 /* ------------------------------------------------------------------ *
@@ -227,10 +246,19 @@ interface Allocation {
   kind?: string;
 }
 
-function inferType(allocations: Allocation[], amountMinor: number, agreedFeeMinor: number, priorReceipts: number): Payment['paymentType'] {
+function inferType(
+  allocations: Allocation[],
+  amountMinor: number,
+  admission: { status: string; agreedFeeMinor: number; admissionFeeRequiredMinor: number },
+  netPaidBeforeMinor: number,
+  priorReceipts: number,
+): Payment['paymentType'] {
   if (allocations.some((a) => a.kind === 'loan_disbursement')) return 'loan_disbursement';
-  if (priorReceipts === 0 && amountMinor === agreedFeeMinor) return 'full_payment';
+  if (priorReceipts === 0 && amountMinor === admission.agreedFeeMinor) return 'full_payment';
   if (allocations.some((a) => a.kind === 'admission_fee')) return 'admission_fee';
+  if (admission.status === 'pending_payment' && admission.admissionFeeRequiredMinor > netPaidBeforeMinor) {
+    return 'admission_fee';
+  }
   if (allocations.some((a) => a.instalmentId)) return 'instalment';
   return 'part_payment';
 }
@@ -330,14 +358,14 @@ export async function insertPayment(
   }
 
   const priorReceipts =
-    (await tx
+    (first(await tx
       .select({ n: count() })
       .from(payments)
       .where(and(eq(payments.admissionId, admission.id), eq(payments.status, 'succeeded'), eq(payments.direction, 'in')))
-      .get())?.n ?? 0;
+      ))?.n ?? 0;
 
   const receiptNumber = await nextCode(tx, getSettings().receiptNumberPrefix, input.paymentDate);
-  const payment = await tx
+  const payment = one(await tx
     .insert(payments)
     .values({
       receiptNumber,
@@ -348,7 +376,7 @@ export async function insertPayment(
       paymentDate: input.paymentDate,
       amountMinor: input.amountMinor,
       direction: 'in',
-      paymentType: input.paymentType ?? inferType(allocations, input.amountMinor, admission.agreedFeeMinor, priorReceipts),
+      paymentType: input.paymentType ?? inferType(allocations, input.amountMinor, admission, finance.netPaidMinor, priorReceipts),
       method: input.method,
       referenceNumber: input.referenceNumber ?? null,
       notes: input.notes ?? null,
@@ -358,20 +386,20 @@ export async function insertPayment(
       ...receiptStamp(),
     })
     .returning()
-    .get();
+    );
 
   for (const allocation of allocations) {
     await tx.insert(paymentAllocations)
       .values({ paymentId: payment.id, admissionId: admission.id, instalmentId: allocation.instalmentId, amountMinor: allocation.amountMinor })
-      .run();
+      ;
   }
 
   // Invariant: a receipt is fully explained by its allocations, to the paisa.
-  const allocated = (await tx
+  const allocated = (first(await tx
     .select({ total: sql<number>`coalesce(sum(${paymentAllocations.amountMinor}), 0)`.mapWith(Number) })
     .from(paymentAllocations)
     .where(eq(paymentAllocations.paymentId, payment.id))
-    .get())!.total;
+    ))!.total;
   if (allocated !== payment.amountMinor) {
     throw new Error(`Allocation invariant violated for ${receiptNumber}: ${allocated} != ${payment.amountMinor}`);
   }
@@ -392,7 +420,7 @@ export async function recordPayment(ctx: RequestContext, raw: unknown, idempoten
   const hash = requestHash(input);
 
   if (idempotencyKey) {
-    const existing = await db.select().from(payments).where(eq(payments.idempotencyKey, idempotencyKey)).get();
+    const existing = first(await db.select().from(payments).where(eq(payments.idempotencyKey, idempotencyKey)));
     if (existing) {
       if (existing.requestHash !== hash) {
         throw ApiError.conflict('This idempotency key was already used for a different payment.', 'IDEMPOTENCY_KEY_REUSED');
@@ -413,7 +441,7 @@ export async function recordPayment(ctx: RequestContext, raw: unknown, idempoten
 export async function reversePayment(ctx: RequestContext, id: string, raw: unknown): Promise<PaymentDto> {
   const { reason } = reversalSchema.parse(raw);
   await db.transaction(async (tx) => {
-    const payment = await tx.select().from(payments).where(eq(payments.id, id)).get();
+    const payment = first(await tx.select().from(payments).where(eq(payments.id, id)));
     if (!payment) throw ApiError.notFound('Payment');
     if (payment.status !== 'succeeded') {
       throw ApiError.conflict(`Only a succeeded receipt can be reversed; this one is ${payment.status}.`, 'NOT_REVERSIBLE');
@@ -427,7 +455,7 @@ export async function reversePayment(ctx: RequestContext, id: string, raw: unkno
     await tx.update(payments)
       .set({ status: 'reversed', reversedAt: new Date(), reversedById: ctx.actorId || null, reversalReason: reason })
       .where(eq(payments.id, id))
-      .run();
+      ;
     await recordAudit(tx, ctx, {
       action: 'reverse',
       entityType: 'payment',
@@ -455,16 +483,16 @@ export async function refundPayment(ctx: RequestContext, admissionId: string, ra
       );
     }
     if (input.refundOfId) {
-      const original = await tx.select().from(payments).where(eq(payments.id, input.refundOfId)).get();
+      const original = first(await tx.select().from(payments).where(eq(payments.id, input.refundOfId)));
       if (!original || original.admissionId !== admissionId || original.direction !== 'in' || original.status !== 'succeeded') {
         throw ApiError.validation([{ path: 'refundOfId', message: 'Choose a succeeded receipt of this admission' }]);
       }
       const alreadyRefunded =
-        (await tx
+        (first(await tx
           .select({ total: sql<number>`coalesce(sum(${payments.amountMinor}), 0)`.mapWith(Number) })
           .from(payments)
           .where(and(eq(payments.refundOfId, original.id), eq(payments.status, 'succeeded')))
-          .get())?.total ?? 0;
+          ))?.total ?? 0;
       if (alreadyRefunded + input.amountMinor > original.amountMinor) {
         throw ApiError.unprocessable(
           `Receipt ${original.receiptNumber} has ${formatMoney(original.amountMinor - alreadyRefunded)} left to refund.`,
@@ -473,7 +501,7 @@ export async function refundPayment(ctx: RequestContext, admissionId: string, ra
       }
     }
 
-    const refund = await tx
+    const refund = one(await tx
       .insert(payments)
       .values({
         receiptNumber: await nextCode(tx, REFUND_PREFIX, input.paymentDate),
@@ -492,8 +520,8 @@ export async function refundPayment(ctx: RequestContext, admissionId: string, ra
         ...receiptStamp(),
       })
       .returning()
-      .get();
-    await tx.insert(paymentAllocations).values({ paymentId: refund.id, admissionId, instalmentId: null, amountMinor: input.amountMinor }).run();
+      );
+    await tx.insert(paymentAllocations).values({ paymentId: refund.id, admissionId, instalmentId: null, amountMinor: input.amountMinor });
     await recordAudit(tx, ctx, {
       action: 'refund',
       entityType: 'payment',
@@ -518,19 +546,19 @@ export async function getReceipt(id: string): Promise<ReceiptDto> {
     .select()
     .from(payments)
     .where(and(eq(payments.admissionId, payment.admissionId), eq(payments.status, 'succeeded')))
-    .all())
+    )
     // Everything recorded up to and including this receipt.
     .filter((p) => p.paymentDate < payment.paymentDate || (p.paymentDate === payment.paymentDate && p.createdAt.toISOString() <= payment.createdAt));
   const received = ledger.reduce((sum, p) => sum + (p.direction === 'in' ? p.amountMinor : -p.amountMinor), 0);
   // Adjustments in force on the receipt date, so a reprint shows the balance as it stood then.
   const adjustments =
-    (await db
+    (first(await db
       .select({ total: sql<number>`coalesce(sum(${feeAdjustments.amountMinor}), 0)`.mapWith(Number) })
       .from(feeAdjustments)
       .where(and(eq(feeAdjustments.admissionId, payment.admissionId), isNull(feeAdjustments.voidedAt), sql`${feeAdjustments.effectiveDate} <= ${payment.paymentDate}`))
-      .get())?.total ?? 0;
+      ))?.total ?? 0;
 
-  const stored = (await db.select({ issuer: payments.issuer }).from(payments).where(eq(payments.id, id)).get())?.issuer;
+  const stored = (first(await db.select({ issuer: payments.issuer }).from(payments).where(eq(payments.id, id))))?.issuer;
   return {
     payment,
     institute: toInstituteInfo(getSettings()),
@@ -562,12 +590,12 @@ export function maskName(name: string): string {
  * same "no match", whether the number exists or not.
  */
 export async function verifyReceipt(receiptNumber: string, code: string): Promise<ReceiptVerification> {
-  const row = await db
+  const row = first(await db
     .select({ payment: payments, studentName: students.fullName })
     .from(payments)
     .innerJoin(students, eq(students.id, payments.studentId))
     .where(eq(payments.receiptNumber, receiptNumber.toUpperCase()))
-    .get();
+    );
   const expected = Buffer.from(row?.payment.verifyCode ?? '0'.repeat(10));
   const given = Buffer.from(code.toLowerCase().padEnd(10, '_').slice(0, 10));
   if (!row || !row.payment.verifyCode || !timingSafeEqual(expected, given)) return { valid: false, receiptNumber };

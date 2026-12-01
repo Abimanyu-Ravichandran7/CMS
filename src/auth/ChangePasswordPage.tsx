@@ -105,7 +105,11 @@ export function ChangePasswordPage() {
           Welcome, {auth.user?.name}. You signed in with a temporary password, so set your own before continuing.
         </p>
         <ChangePasswordForm />
-        <button type="button" onClick={() => void auth.signOut()} className="mt-5 text-xs text-fg-subtle underline-offset-2 hover:text-fg hover:underline">
+        <button
+          type="button"
+          onClick={() => void auth.signOut().then(() => window.location.assign('/'))}
+          className="mt-5 text-xs text-fg-subtle underline-offset-2 hover:text-fg hover:underline"
+        >
           Sign out instead
         </button>
       </div>

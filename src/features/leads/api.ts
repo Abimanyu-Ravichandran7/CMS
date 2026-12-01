@@ -1,4 +1,4 @@
-import type { DuplicateMatch, LeadBoardColumn, LeadDetail, LeadDto, Paginated } from '@ims/shared';
+import type { CompletedAssessmentCandidateDto, DuplicateMatch, LeadBoardColumn, LeadDetail, LeadDto, Paginated } from '@ims/shared';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
@@ -35,6 +35,14 @@ export function useLead(id: string | null) {
     queryKey: leadKeys.detail(id ?? ''),
     queryFn: () => api.get<LeadDetail>(`/leads/${id}`),
     enabled: !!id,
+  });
+}
+
+export function useCompletedAssessmentCandidates(q: string, enabled = true) {
+  return useQuery({
+    queryKey: ['recruitment', 'completed-candidates', q],
+    queryFn: () => api.get<CompletedAssessmentCandidateDto[]>(`/recruitment/completed-candidates${toQuery({ q: q || undefined })}`),
+    enabled,
   });
 }
 

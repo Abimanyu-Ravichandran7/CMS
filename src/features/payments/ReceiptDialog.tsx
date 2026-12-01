@@ -1,4 +1,4 @@
-import { FEE_HEAD_LABELS, type FeeHead } from '@ims/shared';
+import { DEFAULT_RECEIPT_TERMS, FEE_HEAD_LABELS, parseTerms, splitTermsIntoColumns, type FeeHead } from '@ims/shared';
 import { Download, Printer } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/Button';
@@ -121,6 +121,28 @@ export function ReceiptDialog({ paymentId, onOpenChange }: { paymentId: string |
               <div><dt className="text-xs text-slate-500">Balance due</dt><dd className="font-semibold tabular-nums">{money(r.balanceAfterMinor)}</dd></div>
             </dl>
             {r.issuer.receiptNote && r.payment.direction !== 'refund' && <p className="text-xs font-semibold">{r.issuer.receiptNote}</p>}
+            {r.payment.direction !== 'refund' && (() => {
+              const [leftTerms, rightTerms] = splitTermsIntoColumns(parseTerms(r.issuer.receiptTerms?.trim() || DEFAULT_RECEIPT_TERMS));
+              if (leftTerms.length + rightTerms.length === 0) return null;
+              return (
+                <div className="grid gap-4 rounded border border-slate-200 bg-slate-50/70 p-3 text-[11px] leading-snug text-slate-700 sm:grid-cols-2">
+                  {[leftTerms, rightTerms].map((col, ci) => (
+                    <div key={ci} className="space-y-1">
+                      {col.map((entry, ei) =>
+                        entry.kind === 'heading' ? (
+                          <p key={ei} className="pt-1 font-bold tracking-wide text-[#8b0000] first:pt-0">{entry.text}</p>
+                        ) : (
+                          <p key={ei} className="flex gap-1.5">
+                            {entry.number && <span className="font-semibold text-slate-900">{entry.number}.</span>}
+                            <span>{entry.text}</span>
+                          </p>
+                        ),
+                      )}
+                    </div>
+                  ))}
+                </div>
+              );
+            })()}
             {r.payment.verifyCode && (
               <p className="text-xs text-slate-500">
                 Check code <span className="font-mono">{r.payment.verifyCode}</span> — anyone holding this receipt can confirm it is genuine on the institute's receipt check page.

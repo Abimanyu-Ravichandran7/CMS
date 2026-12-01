@@ -32,7 +32,8 @@ const EMPTY = {
  * is created. The resume is a file upload; the server stores it and only an
  * admin with the right permission can download it.
  */
-export default function ApplyForm({ jobSlug, jobTitle }) {
+export default function ApplyForm({ jobSlug, jobTitle, jobs = [] }) {
+  const [selectedSlug, setSelectedSlug] = useState(jobSlug || '');
   const [form, setForm] = useState(EMPTY);
   const [declared, setDeclared] = useState(false);
   const [file, setFile] = useState(null);
@@ -40,6 +41,10 @@ export default function ApplyForm({ jobSlug, jobTitle }) {
   const [error, setError] = useState('');
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
+  const [submittedEmail, setSubmittedEmail] = useState('');
+
+  const activeSlug = jobSlug || selectedSlug || undefined;
+  const activeTitle = jobTitle || jobs.find((j) => j.slug === selectedSlug)?.title || '';
 
   const change = (e) => setForm((f) => ({ ...f, [e.target.name]: e.target.value }));
 
@@ -82,7 +87,9 @@ export default function ApplyForm({ jobSlug, jobTitle }) {
 
     setSending(true);
     try {
-      await applicationApi.submit({ ...form, jobSlug, declaration: true }, file);
+      const emailUsed = form.email.trim();
+      await applicationApi.submit({ ...form, ...(activeSlug ? { jobSlug: activeSlug } : {}), declaration: true }, file);
+      setSubmittedEmail(emailUsed);
       setSent(true);
       setForm(EMPTY);
       setDeclared(false);
@@ -95,20 +102,23 @@ export default function ApplyForm({ jobSlug, jobTitle }) {
   };
 
   if (sent) {
+    const loginHref = submittedEmail
+      ? `/app/interview/login?email=${encodeURIComponent(submittedEmail)}`
+      : '/app/interview/login';
     return (
       <div className="apply-done" role="status">
         <Icon name="check-circle" size={34} strokeWidth={1.6} />
         <h3>Application received</h3>
         <p>
-          Thank you for applying{jobTitle ? ` for ${jobTitle}` : ''}. Our team will review your
+          Thank you for applying{activeTitle ? ` for ${activeTitle}` : ''}. Our team will review your
           application and get back to you.
         </p>
         <p>
-          Follow your application and take any assessment in the <strong>Interview Portal</strong>:
-          sign in with your <strong>email address</strong>, and your <strong>mobile number</strong> as the password.
+          Login to the <strong>Interview Portal</strong> using your <strong>email address</strong> and your{' '}
+          <strong>mobile number</strong> as the password, then select your assessment module (up to 2 sign-ins per credential).
         </p>
-        <a href="/app/interview/login?next=%2Fcandidate" className="btn-eduact" style={{ marginRight: '10px' }}>
-          Open the Interview Portal
+        <a href={loginHref} className="btn-eduact" style={{ marginRight: '10px' }}>
+          Login to Interview Portal
         </a>
         <button type="button" className="btn-eduact-outline" onClick={() => setSent(false)}>
           Submit another application
@@ -120,6 +130,19 @@ export default function ApplyForm({ jobSlug, jobTitle }) {
   return (
     <form className="apply-form" onSubmit={submit} noValidate>
       <Row className="g-3">
+        {!jobSlug && jobs.length > 0 && (
+          <Col xs={12}>
+            <Form.Group controlId="apply-role">
+              <Form.Label>Role applying for (optional)</Form.Label>
+              <Form.Select value={selectedSlug} onChange={(e) => setSelectedSlug(e.target.value)}>
+                <option value="">General application / Any open role</option>
+                {jobs.map((j) => (
+                  <option key={j.slug} value={j.slug}>{j.pageName || j.title}</option>
+                ))}
+              </Form.Select>
+            </Form.Group>
+          </Col>
+        )}
         <Col md={6}>
           <Form.Group controlId="apply-name">
             <Form.Label>

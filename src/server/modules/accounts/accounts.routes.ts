@@ -23,6 +23,7 @@ import { sendDownload } from '../../utils/sendFile';
 import { paramId } from '../../utils/validate';
 import { checkFile } from '../documents/documents.service';
 import { grantFacultyLogin, grantStudentPortal, revokePortalLogin } from './accounts.service';
+import { first } from '../../db/query';
 
 export const portalAccessRouter = Router();
 
@@ -49,7 +50,7 @@ const uploadPhoto = multer({ storage: multer.memoryStorage(), limits: { fileSize
 export const photoRouter = Router();
 
 photoRouter.get('/:id/photo', async (req, res) => {
-  const user = await db.select({ photoKey: users.photoKey, photoMime: users.photoMime, name: users.name }).from(users).where(eq(users.id, paramId(req))).get();
+  const user = first(await db.select({ photoKey: users.photoKey, photoMime: users.photoMime, name: users.name }).from(users).where(eq(users.id, paramId(req))));
   const buffer = user?.photoKey ? await readStoredFile(user.photoKey) : null;
   if (!user || !buffer) throw ApiError.notFound('Photo');
   res.setHeader('Content-Security-Policy', "default-src 'none'");
@@ -60,14 +61,14 @@ photoRouter.post('/:id/photo', uploadPhoto, async (req, res) => {
   const ctx = contextFrom(req);
   const id = paramId(req);
   if (id !== ctx.actorId && !hasPermission(ctx.permissions, 'users:write')) throw ApiError.forbidden('You can only change your own photo.');
-  const target = await db.select().from(users).where(eq(users.id, id)).get();
+  const target = first(await db.select().from(users).where(eq(users.id, id)));
   if (!target) throw ApiError.notFound('User');
   const { ext, mime } = checkFile(req.file);
   if (!PHOTO_TYPES.has(ext)) throw ApiError.validation([{ path: 'file', message: 'Use a PNG, JPG or WEBP image' }]);
   const key = newKey('photos', ext);
   await saveFile(key, req.file!.buffer);
   await db.transaction(async (tx) => {
-    await tx.update(users).set({ photoKey: key, photoMime: mime }).where(eq(users.id, id)).run();
+    await tx.update(users).set({ photoKey: key, photoMime: mime }).where(eq(users.id, id));
     await recordAudit(tx, ctx, { action: 'update', entityType: 'user', entityId: id, summary: `Updated the profile photo of ${target.name}` });
   });
   ok(res, { hasPhoto: true });

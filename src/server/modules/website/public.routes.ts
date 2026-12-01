@@ -83,9 +83,12 @@ publicRouter.get('/content/:page', async (req, res) => {
  * Live Google rating and reviews (Places API). Never cached or stored, as
  * Google's terms require; { enabled: false } until the key and place ID are set.
  */
-publicRouter.get('/google-reviews', googleReviewsLimiter, async (_req, res) => {
+publicRouter.get('/google-reviews', googleReviewsLimiter, async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
-  ok(res, await googleReviews());
+  const rawMin = typeof req.query.minRating === 'string' ? Number(req.query.minRating) : undefined;
+  const minRating = rawMin && Number.isFinite(rawMin) ? Math.max(1, Math.min(5, Math.floor(rawMin))) : undefined;
+  const newestFirst = req.query.sort === 'newest';
+  ok(res, await googleReviews({ minRating, newestFirst }));
 });
 
 publicRouter.get('/stats', async (_req, res) => {

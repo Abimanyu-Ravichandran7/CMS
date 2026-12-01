@@ -27,23 +27,28 @@ import { dateOnlySchema, instalmentListQuerySchema, loanListQuerySchema, payment
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
+import { db } from '../../db';
+import { env } from '../../config/env';
 import { requireAnyPermission, requirePermission } from '../../middleware/auth';
 import { renderReceiptPdf } from '../../pdf/receipt';
-import { env } from '../../config/env';
+import { recordAudit } from '../../services/audit';
+import { instituteToday } from '../../services/clock';
 import { receiptImages } from '../../services/receiptImages';
 import { getSettings } from '../../services/settings';
+import { buildExportFile } from '../../services/tabular';
 import { ApiError } from '../../utils/ApiError';
 import { contextFrom } from '../../utils/context';
 import { created, ok } from '../../utils/respond';
+import { sendDownload } from '../../utils/sendFile';
 import { paramId, parseBody, parseQuery } from '../../utils/validate';
 import { getAdmission } from '../admissions/admissions.service';
 import { addAdjustment, adjustmentsForAdmission, voidAdjustment } from './adjustments.service';
 import { createFeePlan, plansForAdmission, restructureFeePlan } from './feePlans.service';
-import { listInstalments } from './instalments.service';
+import { instalmentsForExport, listInstalments } from './instalments.service';
 import { changeLoanStatus, createLoan, getLoan, listLoans, loanSummary, loansForAdmission, markDisbursementReceived, recordDisbursement, updateLoan } from './loans.service';
 import { verifyBill } from '../bills/bills.service';
 import { listLegacyReceipts } from './legacyReceipts.service';
-import { getPayment, getReceipt, listPayments, paymentsForAdmission, recordPayment, refundPayment, reversePayment, verifyReceipt } from './payments.service';
+import { getPayment, getReceipt, listPayments, paymentsForAdmission, paymentsForExport, recordPayment, refundPayment, reversePayment, verifyReceipt } from './payments.service';
 
 const idempotencyKey = z
   .string()
@@ -97,6 +102,52 @@ paymentsRouter.get('/', requirePermission('payments:read'), async (req, res) => 
   ok(res, await listPayments(parseQuery(paymentListQuerySchema, req)));
 });
 
+paymentsRouter.get('/export', requirePermission('payments:read'), async (req, res) => {
+  const format = req.query.format === 'csv' ? 'csv' : 'xlsx';
+  const query = parseQuery(paymentListQuerySchema, req);
+  const { rows, total } = await paymentsForExport(query);
+  const ctx = contextFrom(req);
+  const headers = [
+    'Receipt number',
+    'Payment date',
+    'Student code',
+    'Student name',
+    'Admission number',
+    'Course',
+    'Type',
+    'Direction',
+    'Method',
+    'Amount (Rs)',
+    'Status',
+    'Reference number',
+    'Recorded by',
+    'Reversal reason',
+    'Notes',
+  ];
+  const values = rows.map((p) => [
+    p.receiptNumber,
+    p.paymentDate,
+    p.studentCode,
+    p.studentName,
+    p.admissionNumber,
+    p.courseName,
+    p.paymentType.replace(/_/g, ' '),
+    p.direction,
+    p.method.replace(/_/g, ' '),
+    Number((((p.direction === 'refund' ? -1 : 1) * p.amountMinor) / 100).toFixed(2)),
+    p.status,
+    p.referenceNumber,
+    p.recordedByName,
+    p.reversalReason,
+    p.notes,
+  ]);
+  await recordAudit(db, ctx, { action: 'export', entityType: 'payment', summary: `Exported ${rows.length} of ${total} payments as ${format.toUpperCase()}`, after: { ...req.query } });
+  sendDownload(
+    res,
+    await buildExportFile({ format, sheetName: 'Payments', fileBase: 'payments', stamp: instituteToday(), headers, rows: values, totalRows: total, entityLabel: 'payments' }),
+  );
+});
+
 paymentsRouter.get('/:id', requirePermission('payments:read'), async (req, res) => {
   ok(res, await getPayment(paramId(req)));
 });
@@ -137,6 +188,47 @@ adjustmentsRouter.post('/:id/void', requirePermission('discounts:approve'), asyn
 export const instalmentsRouter = Router();
 instalmentsRouter.get('/', requirePermission('feePlans:read'), async (req, res) => {
   ok(res, await listInstalments(parseQuery(instalmentListQuerySchema, req)));
+});
+
+instalmentsRouter.get('/export', requirePermission('feePlans:read'), async (req, res) => {
+  const format = req.query.format === 'csv' ? 'csv' : 'xlsx';
+  const query = parseQuery(instalmentListQuerySchema, req);
+  const { rows, total } = await instalmentsForExport(query);
+  const ctx = contextFrom(req);
+  const headers = [
+    'Admission number',
+    'Student code',
+    'Student name',
+    'Phone',
+    'Course',
+    'Instalment #',
+    'Kind',
+    'Due date',
+    'Status',
+    'Amount (Rs)',
+    'Paid (Rs)',
+    'Remaining (Rs)',
+  ];
+  const rs = (minor: number) => Number((minor / 100).toFixed(2));
+  const values = rows.map((r) => [
+    r.admissionNumber,
+    r.studentCode,
+    r.studentName,
+    r.studentPhone,
+    r.courseName,
+    r.sequence,
+    r.kind.replace(/_/g, ' '),
+    r.dueDate,
+    r.status.replace(/_/g, ' '),
+    rs(r.amountMinor),
+    rs(r.paidMinor),
+    rs(r.remainingMinor),
+  ]);
+  await recordAudit(db, ctx, { action: 'export', entityType: 'instalment', summary: `Exported ${rows.length} of ${total} instalments as ${format.toUpperCase()}`, after: { ...req.query } });
+  sendDownload(
+    res,
+    await buildExportFile({ format, sheetName: 'Instalments', fileBase: 'instalments', stamp: instituteToday(), headers, rows: values, totalRows: total, entityLabel: 'instalments' }),
+  );
 });
 
 export const loansRouter = Router();

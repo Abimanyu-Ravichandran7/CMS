@@ -208,7 +208,7 @@ export const examOptions = table(
   (t) => [
     index('exam_options_question_idx').on(t.questionId, t.position),
     // Exactly-one-correct is checked on publish; at-most-one is guaranteed here.
-    uniqueIndex('exam_options_one_correct').on(t.questionId).where(sql`is_correct = 1`),
+    uniqueIndex('exam_options_one_correct').on(t.questionId).where(sql`is_correct = true`),
   ],
 );
 

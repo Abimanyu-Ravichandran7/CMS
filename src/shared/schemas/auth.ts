@@ -22,12 +22,19 @@ export const passwordSchema = z
 export const LOGIN_PORTALS = ['crm', 'interview', 'super-admin'] as const;
 export type LoginPortal = (typeof LOGIN_PORTALS)[number];
 
+/** Optional ID sent when signing in from the Interview Portal to open a specific assessment module. */
+const optionalAssessmentId = z
+  .union([z.literal(''), z.null(), z.string().trim().min(1).max(64)])
+  .optional()
+  .transform((v) => (v ? v : undefined));
+
 export const loginSchema = z.object({
   email: emailSchema,
   password: z.string().min(1, 'Password is required').max(256),
   portal: z.enum(LOGIN_PORTALS).optional(),
+  assessmentId: optionalAssessmentId,
 });
-export type LoginInput = z.infer<typeof loginSchema>;
+export type LoginInput = z.input<typeof loginSchema>;
 
 export const changePasswordSchema = z.object({
   currentPassword: z.string().optional().default(''),

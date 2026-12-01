@@ -90,7 +90,7 @@ export function BatchDetailPage() {
         <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <div><p className="text-xs text-fg-subtle">Course</p><p className="text-sm text-fg">{b.courseName}</p></div>
           <div><p className="text-xs text-fg-subtle">Dates</p><p className="text-sm text-fg">{date(b.startDate)} – {b.endDate ? date(b.endDate) : 'open'}</p></div>
-          <div><p className="text-xs text-fg-subtle">Trainer · schedule</p><p className="text-sm text-fg">{b.trainerName ?? 'Not assigned'}{b.schedule ? ` · ${b.schedule}` : ''}</p></div>
+          <div><p className="text-xs text-fg-subtle">Trainer · timing</p><p className="text-sm text-fg">{[b.trainerName ?? 'Not assigned', b.batchTiming, b.schedule].filter(Boolean).join(' · ')}</p></div>
           <div className="space-y-1"><StatusBadge status={b.status} /><CapacityMeter enrolled={b.enrolled} capacity={b.capacity} /></div>
         </CardContent>
       </Card>

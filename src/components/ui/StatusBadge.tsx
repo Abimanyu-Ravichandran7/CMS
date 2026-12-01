@@ -1,3 +1,4 @@
+import { INTERVIEW_ATTENDANCE_LABELS } from '@ims/shared';
 import { humanize } from '@/utils/format';
 import { Badge, type BadgeTone } from './Badge';
 
@@ -22,6 +23,7 @@ const TONES: Record<string, BadgeTone> = {
   assigned: 'success',
   sent: 'success',
   present: 'success',
+  interview_attended: 'success',
   published: 'success',
   issued: 'success',
   open: 'success',
@@ -61,6 +63,7 @@ const TONES: Record<string, BadgeTone> = {
   waiting_for_next_batch: 'warning',
   not_assigned: 'warning',
   late: 'warning',
+  interview_rescheduled: 'warning',
   repair: 'warning',
   high: 'warning',
   transferred: 'violet',
@@ -79,6 +82,8 @@ const TONES: Record<string, BadgeTone> = {
   dropped: 'danger',
   offer_declined: 'danger',
   no_show: 'danger',
+  interview_not_attended: 'danger',
+  interview_cancelled: 'danger',
   absent: 'danger',
   blocked: 'danger',
   urgent: 'danger',
@@ -106,6 +111,7 @@ const LABELS: Record<string, string> = {
   counselling_scheduled: 'Counselling scheduled',
   not_seeking: 'Not seeking placement',
   offer_received: 'Offer received',
+  ...INTERVIEW_ATTENDANCE_LABELS,
 };
 
 export function statusTone(status: string): BadgeTone {

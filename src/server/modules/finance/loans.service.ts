@@ -24,7 +24,7 @@ import {
   type LoanSummary,
 } from '@ims/shared';
 import { and, asc, count, desc, eq, inArray, or, sql, type SQL } from 'drizzle-orm';
-import { alias } from 'drizzle-orm/sqlite-core';
+import { alias } from '../../db/dialect';
 import type { z } from 'zod';
 import { db } from '../../db';
 import { qualified } from '../../db/dialect';
@@ -37,6 +37,7 @@ import { containsText, pageWindow, paginated } from '../../utils/pagination';
 import { getAdmissionRow } from '../admissions/admissions.service';
 import { notifyPermission, safely } from '../notifications/notifications.service';
 import { insertPayment } from './payments.service';
+import { first, one } from '../../db/query';
 
 const L_ID = qualified('loans', 'id');
 /** Σ disbursements the lender reports. */
@@ -63,7 +64,7 @@ function loanQuery(database: DbLike = db) {
     .innerJoin(courses, eq(courses.id, admissions.courseId));
 }
 
-type LoanRow = Awaited<ReturnType<ReturnType<typeof loanQuery>['all']>>[number];
+type LoanRow = Awaited<ReturnType<typeof loanQuery>>[number];
 
 function toDto(row: LoanRow): LoanDto {
   const l = row.loan;
@@ -98,13 +99,13 @@ function toDto(row: LoanRow): LoanDto {
 }
 
 async function getLoanRow(id: string, database: DbLike = db): Promise<Loan> {
-  const loan = await database.select().from(loans).where(eq(loans.id, id)).get();
+  const loan = first(await database.select().from(loans).where(eq(loans.id, id)));
   if (!loan) throw ApiError.notFound('Loan');
   return loan;
 }
 
 export async function getLoan(id: string): Promise<LoanDetail> {
-  const row = await loanQuery().where(eq(loans.id, id)).get();
+  const row = first(await loanQuery().where(eq(loans.id, id)));
   if (!row) throw ApiError.notFound('Loan');
   const disbursements = await db
     .select({ d: loanDisbursements, receiptNumber: payments.receiptNumber, paymentStatus: payments.status })
@@ -112,14 +113,14 @@ export async function getLoan(id: string): Promise<LoanDetail> {
     .leftJoin(payments, eq(payments.id, loanDisbursements.paymentId))
     .where(eq(loanDisbursements.loanId, id))
     .orderBy(asc(loanDisbursements.disbursedOn))
-    .all();
+    ;
   const history = await db
     .select({ log: auditLogs, actorName: actor.name })
     .from(auditLogs)
     .leftJoin(actor, eq(actor.id, auditLogs.actorId))
     .where(and(eq(auditLogs.entityType, 'loan'), eq(auditLogs.entityId, id)))
     .orderBy(desc(auditLogs.occurredAt))
-    .all();
+    ;
   return {
     ...toDto(row),
     disbursements: disbursements.map(({ d, receiptNumber, paymentStatus }) => ({
@@ -165,29 +166,29 @@ function filters(query: Partial<ListQuery>): SQL[] {
 export async function listLoans(query: ListQuery) {
   const where = and(...filters(query));
   const total =
-    (await db
+    (first(await db
       .select({ n: count() })
       .from(loans)
       .innerJoin(admissions, eq(admissions.id, loans.admissionId))
       .innerJoin(students, eq(students.id, loans.studentId))
       .where(where)
-      .get())?.n ?? 0;
+      ))?.n ?? 0;
   const { limit, offset } = pageWindow(query.page, query.limit);
   const rows = await loanQuery()
     .where(where)
     .orderBy(query.order === 'asc' ? asc(loans.createdAt) : desc(loans.createdAt))
     .limit(limit)
     .offset(offset)
-    .all();
+    ;
   return paginated(rows.map(toDto), total, query.page, query.limit);
 }
 
 export async function loansForAdmission(admissionId: string): Promise<LoanDto[]> {
-  return (await loanQuery().where(eq(loans.admissionId, admissionId)).orderBy(desc(loans.createdAt)).all()).map(toDto);
+  return (await loanQuery().where(eq(loans.admissionId, admissionId)).orderBy(desc(loans.createdAt))).map(toDto);
 }
 
 export async function loanSummary(): Promise<LoanSummary> {
-  const rows = (await loanQuery().all()).map(toDto);
+  const rows = (await loanQuery()).map(toDto);
   const byStatus = new Map<string, { count: number; requestedMinor: number }>();
   const byProvider = new Map<string, { count: number; approvedMinor: number; receivedMinor: number }>();
   let requested = 0;
@@ -232,7 +233,7 @@ export async function createLoan(ctx: RequestContext, raw: unknown): Promise<Loa
     throw ApiError.validation([{ path: 'requestedMinor', message: `Cannot exceed the agreed fee of ${formatMoney(admission.agreedFeeMinor)}` }]);
   }
   const id = await db.transaction(async (tx) => {
-    const loan = await tx
+    const loan = one(await tx
       .insert(loans)
       .values({
         ...input,
@@ -242,7 +243,7 @@ export async function createLoan(ctx: RequestContext, raw: unknown): Promise<Loa
         createdById: ctx.actorId || null,
       })
       .returning()
-      .get();
+      );
     await recordAudit(tx, ctx, {
       action: 'create',
       entityType: 'loan',
@@ -263,12 +264,12 @@ export async function updateLoan(ctx: RequestContext, id: string, raw: unknown):
     throw ApiError.conflict('The requested amount cannot change after approval.');
   }
   await db.transaction(async (tx) => {
-    const updated = await tx
+    const updated = one(await tx
       .update(loans)
       .set({ ...input, applicationReference: input.applicationReference ?? null, notes: input.notes ?? null })
       .where(eq(loans.id, id))
       .returning()
-      .get();
+      );
     await recordAudit(tx, ctx, {
       action: 'update',
       entityType: 'loan',
@@ -307,7 +308,7 @@ export async function changeLoanStatus(ctx: RequestContext, id: string, raw: unk
     }
   }
   if (to === 'cancelled') {
-    const disbursed = (await db.select({ n: count() }).from(loanDisbursements).where(eq(loanDisbursements.loanId, id)).get())?.n ?? 0;
+    const disbursed = (first(await db.select({ n: count() }).from(loanDisbursements).where(eq(loanDisbursements.loanId, id))))?.n ?? 0;
     if (disbursed > 0) throw ApiError.conflict('Money has been disbursed on this loan; it cannot be cancelled.');
   }
 
@@ -321,7 +322,7 @@ export async function changeLoanStatus(ctx: RequestContext, id: string, raw: unk
         ...(to === 'rejected' && { rejectionReason: input.rejectionReason ?? null }),
       })
       .where(eq(loans.id, id))
-      .run();
+      ;
     await recordAudit(tx, ctx, {
       action: 'status_change',
       entityType: 'loan',
@@ -333,7 +334,7 @@ export async function changeLoanStatus(ctx: RequestContext, id: string, raw: unk
   });
   if (to === 'approved' || to === 'rejected' || to === 'under_review') {
     await safely('loan_status_change', async () => {
-      const student = await db.select({ name: students.fullName }).from(students).where(eq(students.id, loan.studentId)).get();
+      const student = first(await db.select({ name: students.fullName }).from(students).where(eq(students.id, loan.studentId)));
       await notifyPermission(
         'loans:read',
         {
@@ -364,11 +365,11 @@ export async function recordDisbursement(ctx: RequestContext, id: string, raw: u
       throw ApiError.unprocessable('Only an approved loan can be disbursed.', 'NOT_APPROVED');
     }
     const soFar =
-      (await tx
+      (first(await tx
         .select({ total: sql<number>`coalesce(sum(${loanDisbursements.amountMinor}), 0)`.mapWith(Number) })
         .from(loanDisbursements)
         .where(eq(loanDisbursements.loanId, id))
-        .get())?.total ?? 0;
+        ))?.total ?? 0;
     if (soFar + input.amountMinor > loan.approvedMinor) {
       throw ApiError.unprocessable(
         `Only ${formatMoney(loan.approvedMinor - soFar)} of the approved ${formatMoney(loan.approvedMinor)} remains to disburse.`,
@@ -394,7 +395,7 @@ export async function recordDisbursement(ctx: RequestContext, id: string, raw: u
         )
       : null;
 
-    const disbursement = await tx
+    const disbursement = one(await tx
       .insert(loanDisbursements)
       .values({
         loanId: id,
@@ -406,7 +407,7 @@ export async function recordDisbursement(ctx: RequestContext, id: string, raw: u
         recordedById: ctx.actorId || null,
       })
       .returning()
-      .get();
+      );
     await recordAudit(tx, ctx, {
       action: 'create',
       entityType: 'loan',
@@ -422,10 +423,10 @@ export async function recordDisbursement(ctx: RequestContext, id: string, raw: u
 export async function markDisbursementReceived(ctx: RequestContext, loanId: string, disbursementId: string, receivedOn: string): Promise<LoanDetail> {
   await db.transaction(async (tx) => {
     const loan = await getLoanRow(loanId, tx);
-    const d = await tx.select().from(loanDisbursements).where(and(eq(loanDisbursements.id, disbursementId), eq(loanDisbursements.loanId, loanId))).get();
+    const d = first(await tx.select().from(loanDisbursements).where(and(eq(loanDisbursements.id, disbursementId), eq(loanDisbursements.loanId, loanId))));
     if (!d) throw ApiError.notFound('Disbursement');
     if (d.paymentId) {
-      const linked = await tx.select({ status: payments.status }).from(payments).where(eq(payments.id, d.paymentId)).get();
+      const linked = first(await tx.select({ status: payments.status }).from(payments).where(eq(payments.id, d.paymentId)));
       if (linked?.status === 'succeeded') throw ApiError.conflict('This disbursement is already marked as received.');
     }
     const payment = await insertPayment(
@@ -434,7 +435,7 @@ export async function markDisbursementReceived(ctx: RequestContext, loanId: stri
       { admissionId: loan.admissionId, paymentDate: receivedOn, amountMinor: d.amountMinor, method: 'finance_disbursement', paymentType: 'loan_disbursement', referenceNumber: d.reference ?? undefined, notes: `Disbursement from ${loan.providerName}` },
       { summaryPrefix: 'Received loan disbursement' },
     );
-    await tx.update(loanDisbursements).set({ paymentId: payment.id }).where(eq(loanDisbursements.id, d.id)).run();
+    await tx.update(loanDisbursements).set({ paymentId: payment.id }).where(eq(loanDisbursements.id, d.id));
   });
   return await getLoan(loanId);
 }

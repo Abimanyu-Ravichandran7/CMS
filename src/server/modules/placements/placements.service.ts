@@ -35,10 +35,10 @@ import {
   type PlacementStage,
 } from '@ims/shared';
 import { and, asc, count, desc, eq, inArray, or, sql, type SQL } from 'drizzle-orm';
-import { alias } from 'drizzle-orm/sqlite-core';
 import type { z } from 'zod';
 import { db } from '../../db';
-import { qualified } from '../../db/dialect';
+import { alias, qualified } from '../../db/dialect';
+import { first, one, rawAll, rawOne } from '../../db/query';
 import {
   admissions,
   companies,
@@ -72,7 +72,7 @@ export async function advance(tx: DbLike, profile: PlacementProfile, to: Placeme
   const target = PROGRESSION.indexOf(to);
   // Off-path stages (on hold, withdrawn, not seeking, rejected) are a coordinator's call.
   if (from === -1 || target <= from) return;
-  await tx.update(placementProfiles).set({ stage: to, stageChangedAt: new Date() }).where(eq(placementProfiles.id, profile.id)).run();
+  await tx.update(placementProfiles).set({ stage: to, stageChangedAt: new Date() }).where(eq(placementProfiles.id, profile.id));
 }
 
 /* ------------------------------------------------------------------ *
@@ -90,8 +90,8 @@ function profileQuery(database: DbLike = db) {
       courseName: courses.name,
       coordinatorName: coordinator.name,
       applications: sql<number>`(select count(*) from placement_applications pa where pa.profile_id = ${P_ID})`.mapWith(Number),
-      interviewsUpcoming: sql<number>`(select count(*) from interviews i join placement_applications pa on pa.id = i.application_id where pa.profile_id = ${P_ID} and i.result = 'scheduled' and i.scheduled_at >= ${Date.now()})`.mapWith(Number),
-      placed: sql<number>`exists (select 1 from placement_applications pa where pa.profile_id = ${P_ID} and pa.outcome = 'joined')`.mapWith((v) => Boolean(Number(v))),
+      interviewsUpcoming: sql<number>`(select count(*) from interviews i join placement_applications pa on pa.id = i.application_id where pa.profile_id = ${P_ID} and i.result = 'scheduled' and i.scheduled_at >= ${new Date()})`.mapWith(Number),
+      placed: sql<boolean>`exists (select 1 from placement_applications pa where pa.profile_id = ${P_ID} and pa.outcome = 'joined')`.mapWith(Boolean),
     })
     .from(placementProfiles)
     .innerJoin(students, eq(students.id, placementProfiles.studentId))
@@ -100,7 +100,7 @@ function profileQuery(database: DbLike = db) {
     .leftJoin(coordinator, eq(coordinator.id, placementProfiles.coordinatorId));
 }
 
-type ProfileRow = Awaited<ReturnType<ReturnType<typeof profileQuery>['all']>>[number];
+type ProfileRow = Awaited<ReturnType<typeof profileQuery>>[number];
 
 function toProfileDto(r: ProfileRow): PlacementProfileDto {
   const p = r.p;
@@ -138,26 +138,26 @@ export async function listProfiles(q: z.output<typeof profileListQuerySchema>) {
   if (q.coordinatorId) conditions.push(eq(placementProfiles.coordinatorId, q.coordinatorId));
   if (q.studentId) conditions.push(eq(placementProfiles.studentId, q.studentId));
   const where = and(...conditions);
-  const total = (await db.select({ n: count() }).from(placementProfiles).innerJoin(students, eq(students.id, placementProfiles.studentId)).innerJoin(admissions, eq(admissions.id, placementProfiles.admissionId)).where(where).get())?.n ?? 0;
+  const total = (first(await db.select({ n: count() }).from(placementProfiles).innerJoin(students, eq(students.id, placementProfiles.studentId)).innerJoin(admissions, eq(admissions.id, placementProfiles.admissionId)).where(where)))?.n ?? 0;
   const { limit, offset } = pageWindow(q.page, q.limit);
-  const rows = await profileQuery().where(where).orderBy(desc(placementProfiles.updatedAt)).limit(limit).offset(offset).all();
+  const rows = await profileQuery().where(where).orderBy(desc(placementProfiles.updatedAt)).limit(limit).offset(offset);
   return paginated(rows.map(toProfileDto), total, q.page, q.limit);
 }
 
 export async function getProfileRow(id: string, database: DbLike = db): Promise<PlacementProfile> {
-  const row = await database.select().from(placementProfiles).where(eq(placementProfiles.id, id)).get();
+  const row = first(await database.select().from(placementProfiles).where(eq(placementProfiles.id, id)));
   if (!row) throw ApiError.notFound('Placement profile');
   return row;
 }
 
 export async function getProfile(id: string): Promise<PlacementProfileDetail> {
-  const row = await profileQuery().where(eq(placementProfiles.id, id)).get();
+  const row = first(await profileQuery().where(eq(placementProfiles.id, id)));
   if (!row) throw ApiError.notFound('Placement profile');
   return { ...toProfileDto(row), applicationsList: await applicationsWhere(eq(placementApplications.profileId, id)) };
 }
 
 async function trackFor(admission: Admission, requested?: 'technical' | 'non_technical'): Promise<'technical' | 'non_technical'> {
-  const course = (await db.select({ track: courses.placementTrack, name: courses.name }).from(courses).where(eq(courses.id, admission.courseId)).get())!;
+  const course = (first(await db.select({ track: courses.placementTrack, name: courses.name }).from(courses).where(eq(courses.id, admission.courseId))))!;
   if (!course.track) throw ApiError.unprocessable(`${course.name} has no placement support.`, 'NO_PLACEMENT_TRACK');
   if (course.track === 'both') return requested ?? 'technical';
   if (requested && requested !== course.track) {
@@ -168,19 +168,19 @@ async function trackFor(admission: Admission, requested?: 'technical' | 'non_tec
 
 export async function createProfile(ctx: RequestContext, raw: unknown): Promise<PlacementProfileDetail> {
   const input = placementProfileSchema.parse(raw);
-  const admission = await db.select().from(admissions).where(eq(admissions.id, input.admissionId)).get();
+  const admission = first(await db.select().from(admissions).where(eq(admissions.id, input.admissionId)));
   if (!admission) throw ApiError.notFound('Admission');
   if (['cancelled'].includes(admission.status)) throw ApiError.unprocessable('This admission is cancelled.', 'ADMISSION_CANCELLED');
-  if (await db.select({ id: placementProfiles.id }).from(placementProfiles).where(eq(placementProfiles.admissionId, admission.id)).get()) {
+  if (first(await db.select({ id: placementProfiles.id }).from(placementProfiles).where(eq(placementProfiles.admissionId, admission.id)))) {
     throw ApiError.conflict('This admission already has a placement profile.', 'PROFILE_EXISTS');
   }
   const track = await trackFor(admission, input.track);
   const id = await db.transaction(async (tx) => {
-    const row = await tx
+    const row = one(await tx
       .insert(placementProfiles)
       .values({ ...input, track, studentId: admission.studentId, notes: input.notes ?? null, eligibleOn: input.eligibleOn ?? admission.completedOn ?? null, stageChangedAt: new Date() })
       .returning()
-      .get();
+      );
     await recordAudit(tx, ctx, { action: 'create', entityType: 'placement_profile', entityId: row.id, summary: `Opened ${track.replace('_', '-')} placement profile for ${admission.admissionNumber}`, after: row });
     return row.id;
   });
@@ -190,10 +190,10 @@ export async function createProfile(ctx: RequestContext, raw: unknown): Promise<
 export async function updateProfile(ctx: RequestContext, id: string, raw: unknown): Promise<PlacementProfileDetail> {
   const input = placementProfileUpdateSchema.parse(raw);
   const existing = await getProfileRow(id);
-  const admission = (await db.select().from(admissions).where(eq(admissions.id, existing.admissionId)).get())!;
+  const admission = (first(await db.select().from(admissions).where(eq(admissions.id, existing.admissionId))))!;
   const track = await trackFor(admission, input.track);
   await db.transaction(async (tx) => {
-    const updated = await tx.update(placementProfiles).set({ ...input, track, notes: input.notes ?? null }).where(eq(placementProfiles.id, id)).returning().get();
+    const updated = first(await tx.update(placementProfiles).set({ ...input, track, notes: input.notes ?? null }).where(eq(placementProfiles.id, id)).returning());
     await recordAudit(tx, ctx, { action: 'update', entityType: 'placement_profile', entityId: id, summary: 'Updated placement profile', ...diff(existing as unknown as Record<string, unknown>, updated as unknown as Record<string, unknown>) });
   });
   return await getProfile(id);
@@ -203,11 +203,11 @@ export async function setStage(ctx: RequestContext, id: string, raw: unknown): P
   const input = profileStageSchema.parse(raw);
   const existing = await getProfileRow(id);
   if (input.stage === 'joined') {
-    const joined = await db.select({ id: placementApplications.id }).from(placementApplications).where(and(eq(placementApplications.profileId, id), eq(placementApplications.outcome, 'joined'))).get();
+    const joined = first(await db.select({ id: placementApplications.id }).from(placementApplications).where(and(eq(placementApplications.profileId, id), eq(placementApplications.outcome, 'joined'))));
     if (!joined) throw ApiError.unprocessable('Mark the application the student joined; "joined" comes from an application, not by hand.', 'JOIN_NEEDS_APPLICATION');
   }
   await db.transaction(async (tx) => {
-    await tx.update(placementProfiles).set({ stage: input.stage, stageChangedAt: new Date() }).where(eq(placementProfiles.id, id)).run();
+    await tx.update(placementProfiles).set({ stage: input.stage, stageChangedAt: new Date() }).where(eq(placementProfiles.id, id));
     await recordAudit(tx, ctx, { action: 'status_change', entityType: 'placement_profile', entityId: id, summary: `Placement stage: ${existing.stage.replace(/_/g, ' ')} → ${input.stage.replace(/_/g, ' ')}${input.note ? ` (${input.note})` : ''}`, before: { stage: existing.stage }, after: { stage: input.stage } });
   });
   return await getProfile(id);
@@ -227,30 +227,30 @@ export async function listCompanies(): Promise<CompanyDto[]> {
     })
     .from(companies)
     .orderBy(asc(companies.name))
-    .all())
+    )
     .map(({ c, applications, joined }) => ({ id: c.id, name: c.name, website: c.website, industry: c.industry, applications, joined }));
 }
 
 export async function ensureCompany(tx: Tx, ctx: RequestContext, companyId: string | null, companyName?: string): Promise<string> {
   if (companyId) {
-    if (!await tx.select({ id: companies.id }).from(companies).where(eq(companies.id, companyId)).get()) throw ApiError.validation([{ path: 'companyId', message: 'Unknown company' }]);
+    if (!first(await tx.select({ id: companies.id }).from(companies).where(eq(companies.id, companyId)))) throw ApiError.validation([{ path: 'companyId', message: 'Unknown company' }]);
     return companyId;
   }
   const name = companyName!.trim();
-  const existing = await tx.select({ id: companies.id }).from(companies).where(sql`lower(${companies.name}) = lower(${name})`).get();
+  const existing = first(await tx.select({ id: companies.id }).from(companies).where(sql`lower(${companies.name}) = lower(${name})`));
   if (existing) return existing.id;
-  const row = await tx.insert(companies).values({ name }).returning().get();
+  const row = one(await tx.insert(companies).values({ name }).returning());
   await recordAudit(tx, ctx, { action: 'create', entityType: 'company', entityId: row.id, summary: `Added company ${name}` });
   return row.id;
 }
 
 export async function createCompany(ctx: RequestContext, raw: unknown): Promise<CompanyDto[]> {
   const input = companySchema.parse(raw);
-  if (await db.select({ id: companies.id }).from(companies).where(sql`lower(${companies.name}) = lower(${input.name})`).get()) {
+  if (first(await db.select({ id: companies.id }).from(companies).where(sql`lower(${companies.name}) = lower(${input.name})`))) {
     throw ApiError.conflict(`${input.name} already exists.`);
   }
   await db.transaction(async (tx) => {
-    const row = await tx.insert(companies).values({ name: input.name, website: input.website ?? null, industry: input.industry ?? null, notes: input.notes ?? null }).returning().get();
+    const row = one(await tx.insert(companies).values({ name: input.name, website: input.website ?? null, industry: input.industry ?? null, notes: input.notes ?? null }).returning());
     await recordAudit(tx, ctx, { action: 'create', entityType: 'company', entityId: row.id, summary: `Added company ${row.name}` });
   });
   return await listCompanies();
@@ -263,7 +263,7 @@ async function interviewsFor(applicationIds: string[]): Promise<InterviewDto[]> 
     .from(interviews)
     .where(inArray(interviews.applicationId, applicationIds))
     .orderBy(asc(interviews.roundNumber), asc(interviews.scheduledAt))
-    .all())
+    )
     .map((i) => ({ id: i.id, applicationId: i.applicationId, roundNumber: i.roundNumber, roundName: i.roundName, scheduledAt: i.scheduledAt.toISOString(), mode: i.mode, result: i.result, feedback: i.feedback }));
 }
 
@@ -279,7 +279,7 @@ async function applicationsWhere(where: SQL | undefined, limit?: number, offset?
     .orderBy(desc(placementApplications.appliedOn), desc(placementApplications.createdAt))
     .$dynamic();
   if (limit !== undefined) query = query.limit(limit).offset(offset ?? 0);
-  const rows = await query.all();
+  const rows = await query;
   const all = await interviewsFor(rows.map((r) => r.a.id));
   return rows.map(({ a, companyName, categoryName, studentName, track }) => ({
     id: a.id,
@@ -317,20 +317,20 @@ export async function listApplications(q: z.output<typeof applicationListQuerySc
   if (q.to) conditions.push(sql`${placementApplications.appliedOn} <= ${q.to}`);
   const where = and(...conditions);
   const total =
-    (await db
+    (first(await db
       .select({ n: count() })
       .from(placementApplications)
       .innerJoin(companies, eq(companies.id, placementApplications.companyId))
       .innerJoin(students, eq(students.id, placementApplications.studentId))
       .innerJoin(placementProfiles, eq(placementProfiles.id, placementApplications.profileId))
       .where(where)
-      .get())?.n ?? 0;
+      ))?.n ?? 0;
   const { limit, offset } = pageWindow(q.page, q.limit);
   return paginated(await applicationsWhere(where, limit, offset), total, q.page, q.limit);
 }
 
 async function getApplicationRow(id: string, database: DbLike = db) {
-  const row = await database.select().from(placementApplications).where(eq(placementApplications.id, id)).get();
+  const row = first(await database.select().from(placementApplications).where(eq(placementApplications.id, id)));
   if (!row) throw ApiError.notFound('Application');
   return row;
 }
@@ -343,7 +343,7 @@ export async function createApplication(ctx: RequestContext, raw: unknown): Prom
   }
   await db.transaction(async (tx) => {
     const companyId = await ensureCompany(tx, ctx, input.companyId, input.companyName);
-    const row = await tx
+    const row = one(await tx
       .insert(placementApplications)
       .values({
         profileId: profile.id,
@@ -359,7 +359,7 @@ export async function createApplication(ctx: RequestContext, raw: unknown): Prom
         createdById: ctx.actorId || null,
       })
       .returning()
-      .get();
+      );
     await advance(tx, profile, 'applied');
     await recordAudit(tx, ctx, { action: 'create', entityType: 'placement_application', entityId: row.id, summary: `Applied for ${row.jobTitle}`, after: row });
   });
@@ -381,7 +381,7 @@ export async function setOutcome(ctx: RequestContext, applicationId: string, raw
         joiningOn: input.outcome === 'joined' ? input.joiningOn : app.joiningOn,
       })
       .where(eq(placementApplications.id, applicationId))
-      .run();
+      ;
     const profile = await getProfileRow(app.profileId, tx);
     const stageFor: Partial<Record<string, PlacementStage>> = { selected: 'selected', offer_received: 'offer_received', offer_declined: 'offer_received', joined: 'joined' };
     const target = stageFor[input.outcome];
@@ -391,7 +391,7 @@ export async function setOutcome(ctx: RequestContext, applicationId: string, raw
   const detail = await getProfile(app.profileId);
   if ((input.outcome === 'offer_received' || input.outcome === 'joined') && input.outcome !== app.outcome) {
     await safely('placement_offer', async () => {
-      const company = await db.select({ name: companies.name }).from(companies).where(eq(companies.id, app.companyId)).get();
+      const company = first(await db.select({ name: companies.name }).from(companies).where(eq(companies.id, app.companyId)));
       await notifyPermission(
         'placements:read',
         {
@@ -415,7 +415,7 @@ export async function addInterview(ctx: RequestContext, applicationId: string, r
   const input = interviewSchema.parse(raw);
   const app = await getApplicationRow(applicationId);
   await db.transaction(async (tx) => {
-    const row = await tx.insert(interviews).values({ ...input, applicationId, scheduledAt: new Date(input.scheduledAt), feedback: input.feedback ?? null }).returning().get();
+    const row = one(await tx.insert(interviews).values({ ...input, applicationId, scheduledAt: new Date(input.scheduledAt), feedback: input.feedback ?? null }).returning());
     await advance(tx, await getProfileRow(app.profileId, tx), input.result === 'scheduled' ? 'interview_scheduled' : 'interviewing');
     await recordAudit(tx, ctx, { action: 'create', entityType: 'placement_application', entityId: applicationId, summary: `Interview round ${row.roundNumber} (${row.roundName}) for ${app.jobTitle}` });
   });
@@ -424,11 +424,11 @@ export async function addInterview(ctx: RequestContext, applicationId: string, r
 
 export async function setInterviewResult(ctx: RequestContext, interviewId: string, raw: unknown): Promise<PlacementProfileDetail> {
   const input = interviewResultSchema.parse(raw);
-  const interview = await db.select().from(interviews).where(eq(interviews.id, interviewId)).get();
+  const interview = first(await db.select().from(interviews).where(eq(interviews.id, interviewId)));
   if (!interview) throw ApiError.notFound('Interview');
   const app = await getApplicationRow(interview.applicationId);
   await db.transaction(async (tx) => {
-    await tx.update(interviews).set({ result: input.result, feedback: input.feedback ?? interview.feedback }).where(eq(interviews.id, interviewId)).run();
+    await tx.update(interviews).set({ result: input.result, feedback: input.feedback ?? interview.feedback }).where(eq(interviews.id, interviewId));
     if (['passed', 'failed'].includes(input.result)) await advance(tx, await getProfileRow(app.profileId, tx), 'interviewing');
     await recordAudit(tx, ctx, { action: 'update', entityType: 'placement_application', entityId: app.id, summary: `Interview round ${interview.roundNumber}: ${input.result.replace(/_/g, ' ')}` });
   });
@@ -492,7 +492,7 @@ export async function placementAnalytics(raw: unknown): Promise<PlacementAnalyti
     .innerJoin(admissions, eq(admissions.id, placementProfiles.admissionId))
     .innerJoin(courses, eq(courses.id, admissions.courseId))
     .where(and(...conditions))
-    .all();
+    ;
 
   const byCourse = new Map<string, { courseName: string; rows: CohortRow[] }>();
   for (const row of cohort) {
@@ -507,16 +507,16 @@ export async function placementAnalytics(raw: unknown): Promise<PlacementAnalyti
   const appScope = sql`from placement_applications pa join placement_profiles pp on pp.id = pa.profile_id join admissions a on a.id = pp.admission_id where 1 = 1${trackFilter}${courseFilter}`;
   // Interview slots are instants; count those inside the institute's calendar days.
   const bounds = zonedDayBounds({ from: q.from, to: q.to }, getSettings().timezone);
-  const scalar = async (expr: SQL) => Number((await db.get<{ n: number }>(sql`select ${expr} as n`))?.n ?? 0);
+  const scalar = async (expr: SQL) => Number((await rawOne<{ n: number }>(db, sql`select ${expr} as n`))?.n ?? 0);
   const activity = {
     applications: await scalar(sql`(select count(*) ${appScope} and pa.applied_on between ${q.from} and ${q.to})`),
-    interviews: await scalar(sql`(select count(*) from interviews i join placement_applications pa on pa.id = i.application_id join placement_profiles pp on pp.id = pa.profile_id join admissions a on a.id = pp.admission_id where i.scheduled_at >= ${bounds.start.getTime()} and i.scheduled_at < ${bounds.end.getTime()}${trackFilter}${courseFilter})`),
+    interviews: await scalar(sql`(select count(*) from interviews i join placement_applications pa on pa.id = i.application_id join placement_profiles pp on pp.id = pa.profile_id join admissions a on a.id = pp.admission_id where i.scheduled_at >= ${bounds.start} and i.scheduled_at < ${bounds.end}${trackFilter}${courseFilter})`),
     offers: await scalar(sql`(select count(*) ${appScope} and pa.offer_on between ${q.from} and ${q.to})`),
     joined: await scalar(sql`(select count(distinct pa.student_id) ${appScope} and pa.outcome = 'joined' and pa.joining_on between ${q.from} and ${q.to})`),
   };
 
-  const companyRows = await db.all<{ companyId: string; companyName: string; applications: number; offers: number; joined: number }>(sql`
-    select c.id as companyId, c.name as companyName,
+  const companyRows = await rawAll<{ companyId: string; companyName: string; applications: number; offers: number; joined: number }>(db, sql`
+    select c.id as "companyId", c.name as "companyName",
            count(*) as applications,
            sum(case when pa.outcome in ('offer_received', 'offer_declined', 'joined') then 1 else 0 end) as offers,
            sum(case when pa.outcome = 'joined' then 1 else 0 end) as joined
@@ -529,7 +529,7 @@ export async function placementAnalytics(raw: unknown): Promise<PlacementAnalyti
     order by joined desc, offers desc, applications desc
     limit 20`);
 
-  const joins = await db.all<{ month: string; track: string; n: number }>(sql`
+  const joins = await rawAll<{ month: string; track: string; n: number }>(db, sql`
     select substr(pa.joining_on, 1, 7) as month, pp.track as track, count(distinct pa.student_id) as n
     from placement_applications pa
     join placement_profiles pp on pp.id = pa.profile_id
@@ -559,18 +559,18 @@ export async function placementAnalytics(raw: unknown): Promise<PlacementAnalyti
 
 admissionHooks.registerOnStatusChanged(async (tx, ctx, _before, after, date) => {
   if (after.status !== 'completed') return;
-  const course = await tx.select({ track: courses.placementTrack }).from(courses).where(eq(courses.id, after.courseId)).get();
+  const course = first(await tx.select({ track: courses.placementTrack }).from(courses).where(eq(courses.id, after.courseId)));
   if (!course?.track) return;
-  const existing = await tx.select().from(placementProfiles).where(eq(placementProfiles.admissionId, after.id)).get();
+  const existing = first(await tx.select().from(placementProfiles).where(eq(placementProfiles.admissionId, after.id)));
   if (existing) {
-    if (!existing.eligibleOn) await tx.update(placementProfiles).set({ eligibleOn: date }).where(eq(placementProfiles.id, existing.id)).run();
+    if (!existing.eligibleOn) await tx.update(placementProfiles).set({ eligibleOn: date }).where(eq(placementProfiles.id, existing.id));
     return;
   }
-  const row = await tx
+  const row = one(await tx
     .insert(placementProfiles)
     .values({ studentId: after.studentId, admissionId: after.id, track: course.track === 'both' ? 'technical' : course.track, stage: 'eligible', eligibleOn: date, stageChangedAt: new Date() })
     .returning()
-    .get();
+    );
   await recordAudit(tx, ctx, { action: 'create', entityType: 'placement_profile', entityId: row.id, summary: `Eligible for placement: completed ${after.admissionNumber}` });
 });
 

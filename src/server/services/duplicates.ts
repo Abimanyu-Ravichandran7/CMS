@@ -43,13 +43,13 @@ export async function findDuplicates(query: DuplicateQuery): Promise<DuplicateMa
     .from(leads)
     .where(and(or(...leadConditions), query.excludeLeadId ? ne(leads.id, query.excludeLeadId) : undefined))
     .limit(10)
-    .all();
+    ;
   const studentRows = await db
     .select()
     .from(students)
     .where(and(or(...studentConditions), query.excludeStudentId ? ne(students.id, query.excludeStudentId) : undefined))
     .limit(10)
-    .all();
+    ;
 
   return [
     ...studentRows.map<DuplicateMatch>((s) => ({

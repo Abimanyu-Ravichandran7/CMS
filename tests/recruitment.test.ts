@@ -60,18 +60,41 @@ describe('interview rounds', () => {
     const first = (await hr.post(`/api/v1/recruitment/applications/${id}/interviews`, { roundName: 'Technical', scheduledAt: '2026-12-01T05:00:00.000Z', mode: 'video', location: 'https://meet.example/abc', interviewerId: interviewer.user.id }).expect(201)).body.data;
     const second = (await hr.post(`/api/v1/recruitment/applications/${id}/interviews`, { roundName: 'HR', scheduledAt: '2026-12-02T05:00:00.000Z' }).expect(201)).body.data;
     expect([first.roundNumber, second.roundNumber]).toEqual([1, 2]);
+    expect(first.attendanceStatus).toBe('interview_scheduled');
+    expect(second.attendanceStatus).toBe('interview_scheduled');
 
     // Scheduling moves the application along; the interviewer hears about it.
     expect((await hr.get(`/api/v1/cms/applications/${id}`).expect(200)).body.data.application.status).toBe('scheduled');
     expect(JSON.stringify((await interviewer.get('/api/v1/notifications').expect(200)).body.data)).toContain('Interview: Candidate');
 
+    const rescheduled = (await hr.patch(`/api/v1/recruitment/interviews/${second.id}`, { attendanceStatus: 'interview_rescheduled' }).expect(200)).body.data;
+    expect(rescheduled.attendanceStatus).toBe('interview_rescheduled');
+
     const done = (await hr.patch(`/api/v1/recruitment/interviews/${first.id}`, { result: 'passed', rating: 4, feedback: 'Solid fundamentals' }).expect(200)).body.data;
-    expect(done).toMatchObject({ result: 'passed', rating: 4, feedback: 'Solid fundamentals' });
+    expect(done).toMatchObject({ result: 'passed', attendanceStatus: 'interview_attended', rating: 4, feedback: 'Solid fundamentals' });
     await hr.patch(`/api/v1/recruitment/interviews/${first.id}`, { rating: 9 }).expect(422);
 
     const view = (await hr.get(`/api/v1/recruitment/applications/${id}`).expect(200)).body.data;
     expect(view.interviews.map((i: { roundName: string }) => i.roundName)).toEqual(['Technical', 'HR']);
     expect(view.interviews[0].interviewerName).toBe(interviewer.user.name);
+  });
+
+  it('lists only submitted-assessment candidates for counsellors raising a new enquiry', async () => {
+    const paperId = await publishedPaper();
+    const submittedApp = await application();
+    const invitedOnlyApp = await application();
+
+    const submittedInvite = (await hr.post(`/api/v1/recruitment/applications/${submittedApp}/assessments`, { assessmentId: paperId, email: false }).expect(201)).body.data;
+    await hr.post(`/api/v1/recruitment/applications/${invitedOnlyApp}/assessments`, { assessmentId: paperId, email: false }).expect(201);
+
+    const token = String(submittedInvite.link).split('token=')[1] ?? '';
+    await candidate('start', { token }).expect(200);
+    await candidate('submit', { token }).expect(200);
+
+    const counsellor = await clientWith(app, { permissions: ['leads:read', 'leads:write'] });
+    const rows = (await counsellor.get('/api/v1/recruitment/completed-candidates').expect(200)).body.data as { applicationId: string }[];
+    expect(rows.some((r) => r.applicationId === submittedApp)).toBe(true);
+    expect(rows.some((r) => r.applicationId === invitedOnlyApp)).toBe(false);
   });
 
   it('is HR work: reading applications is not enough to schedule', async () => {
@@ -159,7 +182,7 @@ describe('assessments', () => {
     await candidate('open', { token: 'x'.repeat(32) }).expect(404);
 
     const late = new URL((await hr.post(`/api/v1/recruitment/applications/${id}/assessments`, { assessmentId, days: 1, email: false }).expect(201)).body.data.link).searchParams.get('t')!;
-    await db.update(candidateAssessments).set({ expiresAt: new Date(Date.now() - 1000) }).where(eq(candidateAssessments.status, 'invited')).run();
+    await db.update(candidateAssessments).set({ expiresAt: new Date(Date.now() - 1000) }).where(eq(candidateAssessments.status, 'invited'));
     expect((await candidate('open', { token: late }).expect(200)).body.data.status).toBe('expired');
     await candidate('start', { token: late }).expect(410);
   });

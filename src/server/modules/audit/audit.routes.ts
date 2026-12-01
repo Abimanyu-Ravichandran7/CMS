@@ -15,6 +15,7 @@ import { getSettings } from '../../services/settings';
 import { containsText, pageWindow, paginated } from '../../utils/pagination';
 import { ok } from '../../utils/respond';
 import { parseQuery } from '../../utils/validate';
+import { first } from '../../db/query';
 
 export const auditRouter = Router();
 
@@ -44,7 +45,7 @@ auditRouter.get('/', requirePermission('audit:read'), async (req, res) => {
   }
 
   const where = conditions.length ? and(...conditions) : undefined;
-  const total = (await db.select({ n: count() }).from(auditLogs).where(where).get())?.n ?? 0;
+  const total = (first(await db.select({ n: count() }).from(auditLogs).where(where)))?.n ?? 0;
   const { limit, offset } = pageWindow(query.page, query.limit);
 
   const rows = await db
@@ -55,7 +56,7 @@ auditRouter.get('/', requirePermission('audit:read'), async (req, res) => {
     .orderBy(desc(auditLogs.occurredAt), desc(auditLogs.id))
     .limit(limit)
     .offset(offset)
-    .all();
+    ;
 
   const items: AuditLogEntry[] = rows.map(({ log, actorName }) => ({
     id: log.id,

@@ -17,7 +17,7 @@ import {
   type ClassSessionDto,
   type scheduleQuerySchema,
 } from '@ims/shared';
-import { and, asc, eq, inArray, ne, sql, type SQL } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, lt, ne, sql, type SQL } from 'drizzle-orm';
 import type { z } from 'zod';
 import { db } from '../../db';
 import { attendanceSessions, batches, classSessions, courses, exams, students, trainers, users, type ClassSession } from '../../db/schema';
@@ -28,6 +28,7 @@ import type { RequestContext } from '../../utils/context';
 import { assertBatchInScope, batchScope } from '../../utils/scope';
 import { notifyUsers, safely } from '../notifications/notifications.service';
 import { mapSeries } from '../../utils/series';
+import { first, one } from '../../db/query';
 
 const MAX_REPEAT = 200;
 
@@ -49,7 +50,7 @@ function query() {
     .leftJoin(exams, eq(exams.id, classSessions.examId));
 }
 
-type Row = Awaited<ReturnType<ReturnType<typeof query>['all']>>[number];
+type Row = Awaited<ReturnType<typeof query>>[number];
 
 async function toDtos(rows: Row[]): Promise<ClassSessionDto[]> {
   const tz = getSettings().timezone;
@@ -58,7 +59,7 @@ async function toDtos(rows: Row[]): Promise<ClassSessionDto[]> {
   if (days.length) {
     const batchIds = [...new Set(days.map((d) => d.batchId))];
     const dates = [...new Set(days.map((d) => d.date))];
-    for (const a of await db.select({ batchId: attendanceSessions.batchId, date: attendanceSessions.date }).from(attendanceSessions).where(and(inArray(attendanceSessions.batchId, batchIds), inArray(attendanceSessions.date, dates))).all()) {
+    for (const a of await db.select({ batchId: attendanceSessions.batchId, date: attendanceSessions.date }).from(attendanceSessions).where(and(inArray(attendanceSessions.batchId, batchIds), inArray(attendanceSessions.date, dates)))) {
       taken.add(`${a.batchId}|${a.date}`);
     }
   }
@@ -92,16 +93,16 @@ export async function listSessions(ctx: RequestContext, q: z.output<typeof sched
   if (q.to < q.from) throw ApiError.validation([{ path: 'to', message: 'Must be on or after the start' }]);
   if (diffDays(q.from, q.to) > 400) throw ApiError.validation([{ path: 'to', message: 'Show at most 400 days at a time' }]);
   const { start, end } = zonedDayBounds({ from: q.from, to: q.to }, getSettings().timezone);
-  const conditions: (SQL | undefined)[] = [sql`${classSessions.startsAt} >= ${start.getTime()}`, sql`${classSessions.startsAt} < ${end.getTime()}`, await batchScope(ctx, classSessions.batchId), extra];
+  const conditions: (SQL | undefined)[] = [gte(classSessions.startsAt, start), lt(classSessions.startsAt, end), await batchScope(ctx, classSessions.batchId), extra];
   if (q.batchId) conditions.push(eq(classSessions.batchId, q.batchId));
   if (q.courseId) conditions.push(eq(batches.courseId, q.courseId));
   if (q.trainerId) conditions.push(eq(classSessions.trainerId, q.trainerId));
   if (q.status?.length) conditions.push(inArray(classSessions.status, q.status));
-  return await toDtos(await query().where(and(...conditions)).orderBy(asc(classSessions.startsAt)).limit(2000).all());
+  return await toDtos(await query().where(and(...conditions)).orderBy(asc(classSessions.startsAt)).limit(2000));
 }
 
 export async function getSession(ctx: RequestContext, id: string): Promise<ClassSessionDto> {
-  const row = await query().where(eq(classSessions.id, id)).get();
+  const row = first(await query().where(eq(classSessions.id, id)));
   if (!row) throw ApiError.notFound('Class');
   await assertBatchInScope(ctx, row.s.batchId, 'Class');
   return (await toDtos([row]))[0]!;
@@ -109,12 +110,12 @@ export async function getSession(ctx: RequestContext, id: string): Promise<Class
 
 /** The first class that would clash with [start, end) for this batch or trainer. */
 async function clash(batchId: string, trainerId: string | null, start: Date, minutes: number, excludeId?: string) {
-  const end = start.getTime() + minutes * 60_000;
-  const overlap = sql`${classSessions.startsAt} < ${end} and ${classSessions.startsAt} + ${classSessions.durationMinutes} * 60000 > ${start.getTime()}`;
+  const end = new Date(start.getTime() + minutes * 60_000);
+  const overlap = sql`${classSessions.startsAt} < ${end} and (${classSessions.startsAt} + ${classSessions.durationMinutes} * interval '1 minute') > ${start}`;
   const who = trainerId ? sql`(${classSessions.batchId} = ${batchId} or ${classSessions.trainerId} = ${trainerId})` : sql`${classSessions.batchId} = ${batchId}`;
-  return await query()
+  return first(await query()
     .where(and(overlap, who, ne(classSessions.status, 'cancelled'), excludeId ? ne(classSessions.id, excludeId) : undefined))
-    .get();
+    );
 }
 
 function describeClash(row: Row, sameBatch: boolean): string {
@@ -129,31 +130,31 @@ function localMinutes(instant: Date, tz: string): number {
 
 export async function createSessions(ctx: RequestContext, raw: unknown): Promise<ClassSessionDto[]> {
   const input = classSessionSchema.parse(raw);
-  const batch = await db.select().from(batches).where(eq(batches.id, input.batchId)).get();
+  const batch = first(await db.select().from(batches).where(eq(batches.id, input.batchId)));
   if (!batch) throw ApiError.validation([{ path: 'batchId', message: 'Choose a valid batch' }]);
   await assertBatchInScope(ctx, batch.id);
   if (batch.status === 'completed' || batch.status === 'cancelled') throw ApiError.unprocessable(`${batch.batchCode} is ${batch.status}; classes cannot be added.`, 'BATCH_CLOSED');
   const trainerId = input.trainerId ?? batch.trainerId ?? null;
   // Faculty schedule only themselves.
   if (ctx.accountType === 'faculty' && trainerId !== ctx.trainerId) throw ApiError.forbidden('You can only schedule your own classes.');
-  if (input.trainerId && !await db.select({ id: trainers.id }).from(trainers).where(and(eq(trainers.id, input.trainerId), eq(trainers.isActive, true))).get()) {
+  if (input.trainerId && !first(await db.select({ id: trainers.id }).from(trainers).where(and(eq(trainers.id, input.trainerId), eq(trainers.isActive, true))))) {
     throw ApiError.validation([{ path: 'trainerId', message: 'Choose an active trainer' }]);
   }
   if (input.examId) await assertExamFits(input.examId, batch.id, batch.courseId);
 
   const tz = getSettings().timezone;
-  const first = new Date(input.startsAt);
-  const starts: Date[] = [first];
+  const firstStart = new Date(input.startsAt);
+  const starts: Date[] = [firstStart];
   if (input.repeat) {
-    const firstDay = dateInZone(first, tz);
+    const firstDay = dateInZone(firstStart, tz);
     if (input.repeat.until < firstDay) throw ApiError.validation([{ path: 'repeat.until', message: 'Must be on or after the first class' }]);
     if (diffDays(firstDay, input.repeat.until) > 366) throw ApiError.validation([{ path: 'repeat.until', message: 'Repeat for at most a year' }]);
-    const minutes = localMinutes(first, tz);
+    const minutes = localMinutes(firstStart, tz);
     starts.length = 0;
     for (let day = firstDay; day <= input.repeat.until; day = addDays(day, 1)) {
       if (!input.repeat.weekdays.includes(new Date(`${day}T00:00:00Z`).getUTCDay())) continue;
       const at = new Date(zonedDayStart(day, tz).getTime() + minutes * 60_000);
-      if (at.getTime() >= first.getTime()) starts.push(at);
+      if (at.getTime() >= firstStart.getTime()) starts.push(at);
     }
     if (starts.length === 0) throw ApiError.validation([{ path: 'repeat.weekdays', message: 'No class falls on those days in that range' }]);
     if (starts.length > MAX_REPEAT) throw ApiError.validation([{ path: 'repeat.until', message: `That would create ${starts.length} classes; the limit is ${MAX_REPEAT}` }]);
@@ -167,7 +168,7 @@ export async function createSessions(ctx: RequestContext, raw: unknown): Promise
   const ids = await db.transaction(async (tx) => {
     const created = (await mapSeries(starts,
       async (at) =>
-        (await tx
+        (one(await tx
           .insert(classSessions)
           .values({
             batchId: batch.id,
@@ -183,7 +184,7 @@ export async function createSessions(ctx: RequestContext, raw: unknown): Promise
             createdById: ctx.actorId || null,
           })
           .returning({ id: classSessions.id })
-          .get()).id,
+          )).id,
     ));
     await recordAudit(tx, ctx, {
       action: 'create',
@@ -194,18 +195,18 @@ export async function createSessions(ctx: RequestContext, raw: unknown): Promise
     });
     return created;
   });
-  return await toDtos(await query().where(inArray(classSessions.id, ids)).orderBy(asc(classSessions.startsAt)).all());
+  return await toDtos(await query().where(inArray(classSessions.id, ids)).orderBy(asc(classSessions.startsAt)));
 }
 
 async function assertExamFits(examId: string, batchId: string, courseId: string): Promise<void> {
-  const exam = await db.select().from(exams).where(eq(exams.id, examId)).get();
+  const exam = first(await db.select().from(exams).where(eq(exams.id, examId)));
   if (!exam || (exam.batchId && exam.batchId !== batchId) || (exam.courseId && exam.courseId !== courseId)) {
     throw ApiError.validation([{ path: 'examId', message: 'Choose an exam for this batch or its course' }]);
   }
 }
 
 async function getRow(ctx: RequestContext, id: string): Promise<ClassSession> {
-  const row = await db.select().from(classSessions).where(eq(classSessions.id, id)).get();
+  const row = first(await db.select().from(classSessions).where(eq(classSessions.id, id)));
   if (!row) throw ApiError.notFound('Class');
   await assertBatchInScope(ctx, row.batchId, 'Class');
   if (ctx.accountType === 'faculty' && row.trainerId !== ctx.trainerId) throw ApiError.forbidden('You can only change your own classes.');
@@ -216,7 +217,7 @@ export async function updateSession(ctx: RequestContext, id: string, raw: unknow
   const existing = await getRow(ctx, id);
   if (existing.status !== 'scheduled') throw ApiError.conflict('Only scheduled classes can be edited.', 'NOT_EDITABLE');
   const input = classSessionUpdateSchema.parse(raw);
-  const batch = (await db.select().from(batches).where(eq(batches.id, existing.batchId)).get())!;
+  const batch = (first(await db.select().from(batches).where(eq(batches.id, existing.batchId))))!;
   const trainerId = input.trainerId ?? existing.trainerId;
   if (ctx.accountType === 'faculty' && trainerId !== ctx.trainerId) throw ApiError.forbidden('You can only schedule your own classes.');
   if (input.examId) await assertExamFits(input.examId, batch.id, batch.courseId);
@@ -227,7 +228,7 @@ export async function updateSession(ctx: RequestContext, id: string, raw: unknow
     await tx.update(classSessions)
       .set({ title: input.title, kind: input.kind, startsAt: at, durationMinutes: input.durationMinutes, location: input.location ?? null, meetingLink: input.meetingLink ?? null, description: input.description ?? null, trainerId, examId: input.examId ?? null })
       .where(eq(classSessions.id, id))
-      .run();
+      ;
     await recordAudit(tx, ctx, { action: 'update', entityType: 'class_session', entityId: id, summary: `Updated class "${input.title}" (${batch.batchCode})`, before: { startsAt: existing.startsAt, title: existing.title }, after: input });
   });
   return await getSession(ctx, id);
@@ -240,7 +241,7 @@ export async function batchStudentUserIds(batchId: string): Promise<string[]> {
     .from(students)
     .innerJoin(users, eq(users.id, students.userId))
     .where(and(eq(users.isActive, true), sql`${students.id} in (select ba.student_id from batch_assignments ba where ba.batch_id = ${batchId} and ba.status = 'active')`))
-    .all())
+    )
     .map((r) => r.userId!)
     .filter(Boolean);
 }
@@ -254,7 +255,7 @@ export async function setSessionStatus(ctx: RequestContext, id: string, raw: unk
     await tx.update(classSessions)
       .set({ status: input.status, cancelReason: input.status === 'cancelled' ? (input.cancelReason ?? null) : null })
       .where(eq(classSessions.id, id))
-      .run();
+      ;
     await recordAudit(tx, ctx, { action: 'status_change', entityType: 'class_session', entityId: id, summary: `Class "${existing.title}": ${existing.status} → ${input.status}${input.cancelReason ? ` (${input.cancelReason})` : ''}`, before: { status: existing.status }, after: input });
   });
   const dto = await getSession(ctx, id);

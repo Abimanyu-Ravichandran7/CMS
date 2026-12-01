@@ -7,7 +7,7 @@
  * server shows each person only their own rounds and checks every save.
  */
 
-import type { InterviewResult } from '@ims/shared';
+import { INTERVIEW_ATTENDANCE_LABELS, INTERVIEW_ATTENDANCE_STATUSES, type InterviewAttendanceStatus, type InterviewResult } from '@ims/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CalendarClock, Download, FileText, UserRoundSearch } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -34,6 +34,7 @@ export interface MyInterviewDto {
   mode: 'in_person' | 'phone' | 'video';
   location: string | null;
   result: InterviewResult;
+  attendanceStatus?: InterviewAttendanceStatus;
   rating: number | null;
   feedback: string | null;
   updatedAt: string;
@@ -70,11 +71,32 @@ function InterviewRow({ i, selected, onSelect }: { i: MyInterviewDto; selected: 
 
 function FeedbackForm({ interview }: { interview: MyInterviewDto }) {
   const queryClient = useQueryClient();
-  const [form, setForm] = useState({ result: interview.result, rating: interview.rating ? String(interview.rating) : '', feedback: interview.feedback ?? '' });
-  useEffect(() => setForm({ result: interview.result, rating: interview.rating ? String(interview.rating) : '', feedback: interview.feedback ?? '' }), [interview]);
-  const cancelled = interview.result === 'cancelled';
+  const [form, setForm] = useState({
+    result: interview.result,
+    attendanceStatus: interview.attendanceStatus ?? ('interview_scheduled' as InterviewAttendanceStatus),
+    rating: interview.rating ? String(interview.rating) : '',
+    feedback: interview.feedback ?? '',
+  });
+  useEffect(
+    () =>
+      setForm({
+        result: interview.result,
+        attendanceStatus: interview.attendanceStatus ?? 'interview_scheduled',
+        rating: interview.rating ? String(interview.rating) : '',
+        feedback: interview.feedback ?? '',
+      }),
+    [interview],
+  );
+  const cancelled = interview.result === 'cancelled' || interview.attendanceStatus === 'interview_cancelled';
+  const initialAttendance = interview.attendanceStatus ?? 'interview_scheduled';
   const save = useMutation({
-    mutationFn: () => api.patch<MyInterviewDto>(`/my-interviews/${interview.id}/feedback`, { result: form.result, rating: form.rating ? Number(form.rating) : null, feedback: form.feedback.trim() || null }),
+    mutationFn: () =>
+      api.patch<MyInterviewDto>(`/my-interviews/${interview.id}/feedback`, {
+        result: form.result,
+        ...(form.attendanceStatus !== initialAttendance ? { attendanceStatus: form.attendanceStatus } : {}),
+        rating: form.rating ? Number(form.rating) : null,
+        feedback: form.feedback.trim() || null,
+      }),
     onSuccess: (updated) => {
       queryClient.setQueryData(keys.one(interview.id), updated);
       void queryClient.invalidateQueries({ queryKey: keys.list });
@@ -91,6 +113,13 @@ function FeedbackForm({ interview }: { interview: MyInterviewDto }) {
         save.mutate();
       }}
     >
+      <Field label="Attendance status">
+        <Select
+          value={form.attendanceStatus}
+          onChange={(e) => setForm((f) => ({ ...f, attendanceStatus: e.target.value as InterviewAttendanceStatus }))}
+          options={INTERVIEW_ATTENDANCE_STATUSES.map((s) => ({ value: s, label: INTERVIEW_ATTENDANCE_LABELS[s] }))}
+        />
+      </Field>
       <Field label="Outcome">
         <Select value={form.result} onChange={(e) => setForm((f) => ({ ...f, result: e.target.value as InterviewResult }))} options={RESULT_CHOICES.map((r) => ({ value: r, label: RESULT[r] }))} />
       </Field>
@@ -136,7 +165,10 @@ function InterviewDetail({ id }: { id: string }) {
       <div className="space-y-2">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <h2 className="text-lg font-semibold text-fg">{c.name}</h2>
-          <StatusBadge status={i.result} label={RESULT[i.result]} />
+          <div className="flex flex-wrap gap-1.5">
+            <StatusBadge status={i.attendanceStatus ?? 'interview_scheduled'} />
+            <StatusBadge status={i.result} label={RESULT[i.result]} />
+          </div>
         </div>
         <p className="flex flex-wrap items-center gap-2 text-sm text-fg-muted">
           <CalendarClock aria-hidden className="size-4" /> Round {i.roundNumber}: {i.roundName} · {dateTime(i.scheduledAt)}

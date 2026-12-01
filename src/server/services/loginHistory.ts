@@ -34,11 +34,19 @@ export async function recordLoginEvent(e: LoginEventInput): Promise<void> {
         ip: e.ip?.slice(0, 64) ?? null,
         userAgent: e.userAgent?.slice(0, 300) ?? null,
       })
-      .run();
+      ;
     if (e.outcome === 'success') {
-      await db.delete(loginEvents).where(lt(loginEvents.occurredAt, new Date(Date.now() - KEEP_DAYS * 86_400_000))).run();
+      await pruneOldLoginEvents();
     }
   } catch (error) {
     logger.warn({ err: error }, 'Could not record a login event (the sign-in itself is unaffected)');
+  }
+}
+
+export async function pruneOldLoginEvents(): Promise<void> {
+  try {
+    await db.delete(loginEvents).where(lt(loginEvents.occurredAt, new Date(Date.now() - KEEP_DAYS * 86_400_000)));
+  } catch (error) {
+    logger.warn({ err: error }, 'Could not prune old login events');
   }
 }

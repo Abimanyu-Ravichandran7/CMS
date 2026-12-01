@@ -38,15 +38,17 @@ import { getFormatConfig, money } from '@/utils/format';
 import { useDuplicateCheck, useLead } from '../leads/api';
 import { DuplicateWarning } from '../leads/DuplicateWarning';
 import { newIdempotencyKey, toOptions, useCourses, useUserOptions } from '../shared/hooks';
-import { useStudents } from '../students/api';
+import { studentBasicRequiredSchema } from '../shared/requiredForms';
+import { useStudents, useStudentProfile } from '../students/api';
 import { StudentFields, studentDefaults } from '../students/StudentFormDrawer';
 import { FeePlanFields, feePlanPayload, useFeePlanState } from '../payments/FeePlanFields';
+import { EnquiryPickerDialog } from './EnquiryPickerDialog';
 
 const feesFormSchema = z
   .object({
     courseId: idSchema,
     admissionDate: dateOnlySchema,
-    counsellorId: z.string().optional(),
+    counsellorId: idSchema,
     notes: optionalString(4000),
     listFeeMinor: moneyFieldSchema,
     discountMinor: moneyFieldSchema,
@@ -124,9 +126,12 @@ function ExistingStudentPicker({ selected, onSelect }: { selected: StudentDto | 
 export function NewAdmissionPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const leadId = params.get('leadId');
+  const prefillStudentId = params.get('studentId');
+  const [enquiryPickerOpen, setEnquiryPickerOpen] = useState(false);
   const lead = useLead(leadId);
+  const prefillProfile = useStudentProfile(prefillStudentId ?? undefined);
   const courses = useCourses(true);
   const people = useUserOptions();
   const [idempotencyKey] = useState(newIdempotencyKey);
@@ -135,7 +140,9 @@ export function NewAdmissionPage() {
   const [existing, setExisting] = useState<StudentDto | null>(null);
   const [conflict, setConflict] = useState<DuplicateMatch[] | null>(null);
 
-  const studentForm = useZodForm(studentSchema, { defaultValues: studentDefaults() });
+  const studentForm = useZodForm(studentBasicRequiredSchema, { defaultValues: studentDefaults() }) as unknown as ReturnType<
+    typeof useZodForm<typeof studentSchema>
+  >;
   const feesForm = useZodForm(feesFormSchema, {
     defaultValues: {
       courseId: '',
@@ -152,10 +159,22 @@ export function NewAdmissionPage() {
   // Prefill from the enquiry being converted.
   useEffect(() => {
     if (!lead.data) return;
-    studentForm.reset({ ...studentDefaults(), fullName: lead.data.name, phone: lead.data.phone, email: lead.data.email ?? '' });
+    studentForm.reset({
+      ...studentDefaults(),
+      fullName: lead.data.name,
+      phone: lead.data.phone,
+      email: lead.data.email ?? '',
+      yearOfPassing: lead.data.yearOfPassing ?? undefined,
+    });
     if (lead.data.counsellorId) feesForm.setValue('counsellorId', lead.data.counsellorId);
     if (lead.data.interestedCourseId) feesForm.setValue('courseId', lead.data.interestedCourseId, { shouldValidate: false });
   }, [lead.data, studentForm, feesForm]);
+
+  useEffect(() => {
+    if (!prefillProfile.data?.student || leadId) return;
+    setMode('existing');
+    setExisting(prefillProfile.data.student);
+  }, [prefillProfile.data, leadId]);
 
   // Course choice fills the fee defaults (still editable per admission).
   const courseId = feesForm.watch('courseId');
@@ -206,7 +225,7 @@ export function NewAdmissionPage() {
     if (!feesOk || !studentOk || planError) return;
 
     const fees = feesFormSchema.parse(feesForm.getValues());
-    const student = mode === 'new' ? studentSchema.parse(studentForm.getValues()) : undefined;
+    const student = mode === 'new' ? studentBasicRequiredSchema.parse(studentForm.getValues()) : undefined;
     submit.mutate({
       leadId: leadId ?? undefined,
       studentId: mode === 'existing' ? existing!.id : undefined,
@@ -248,6 +267,16 @@ export function NewAdmissionPage() {
         )}
 
         <StepCard step={1} title="Student" description="Returning students get a new admission on their existing profile.">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-control border bg-surface-sunken px-3 py-2 text-xs">
+            <span className="text-fg-muted">
+              {lead.data
+                ? <>Pre-filled from enquiry <strong className="font-mono text-fg">{lead.data.leadCode}</strong> ({lead.data.name})</>
+                : 'Select an open enquiry to auto-fill student, course, and year of passing.'}
+            </span>
+            <Button type="button" size="sm" variant="secondary" onClick={() => setEnquiryPickerOpen(true)}>
+              {lead.data ? 'Change enquiry' : 'Select from enquiry list'}
+            </Button>
+          </div>
           <div role="radiogroup" aria-label="Student" className="grid gap-2 sm:grid-cols-2">
             {([
               ['new', 'New student', UserRoundPlus],
@@ -300,10 +329,10 @@ export function NewAdmissionPage() {
                 <Field label="Course fee" error={fe.listFeeMinor?.message} required>
                   <MoneyInput {...feesForm.register('listFeeMinor')} />
                 </Field>
-                <Field label="Discount" error={fe.discountMinor?.message}>
+                <Field label="Discount" error={fe.discountMinor?.message} required>
                   <MoneyInput {...feesForm.register('discountMinor')} />
                 </Field>
-                <Field label="Admission fee due" hint="Collected before the admission becomes active." error={fe.admissionFeeRequiredMinor?.message}>
+                <Field label="Admission fee due" hint="Collected before the admission becomes active." error={fe.admissionFeeRequiredMinor?.message} required>
                   <MoneyInput {...feesForm.register('admissionFeeRequiredMinor')} />
                 </Field>
               </div>
@@ -313,8 +342,8 @@ export function NewAdmissionPage() {
               </div>
             </FormSection>
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Counsellor">
-                <Select options={toOptions(people.data)} placeholder="Unassigned" {...feesForm.register('counsellorId')} />
+              <Field label="Counsellor" error={fe.counsellorId?.message} required>
+                <Select options={toOptions(people.data)} placeholder="Select counsellor…" {...feesForm.register('counsellorId')} />
               </Field>
             </div>
             <Field label="Notes" error={fe.notes?.message}>
@@ -340,6 +369,20 @@ export function NewAdmissionPage() {
           </Button>
         </div>
       </div>
+      <EnquiryPickerDialog
+        open={enquiryPickerOpen}
+        onOpenChange={setEnquiryPickerOpen}
+        onSelect={(picked) => {
+          setEnquiryPickerOpen(false);
+          setMode('new');
+          setExisting(null);
+          setParams((cur) => {
+            const next = new URLSearchParams(cur);
+            next.set('leadId', picked.id);
+            return next;
+          }, { replace: true });
+        }}
+      />
     </div>
   );
 }

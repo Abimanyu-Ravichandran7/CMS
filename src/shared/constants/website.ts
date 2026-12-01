@@ -8,7 +8,7 @@
  */
 
 /** Kinds of editable website records. */
-export const CMS_COLLECTIONS = ['learning', 'business', 'careers', 'mou', 'csr'] as const;
+export const CMS_COLLECTIONS = ['learning', 'business', 'careers', 'mou', 'csr', 'placement'] as const;
 export type CmsCollection = (typeof CMS_COLLECTIONS)[number];
 
 export const CMS_STATUSES = ['draft', 'published'] as const;
@@ -43,6 +43,17 @@ export const CSR_CATEGORIES = [
   'Vocational Training',
   'Women Empowerment',
 ] as const;
+
+export const PLACEMENT_TRACK_CATEGORIES = [
+  'Data & Analytics',
+  'Design & UI/UX',
+  'Development',
+  'Digital Marketing',
+  'Operations & Research',
+] as const;
+
+export const PLACEMENT_TEMPLATE_STYLES = ['poster', 'framed'] as const;
+export type PlacementTemplateStyle = (typeof PLACEMENT_TEMPLATE_STYLES)[number];
 
 /** schema.org employment types, as used in the vacancy markup. */
 export const JOB_EMPLOYMENT_TYPES = ['FULL_TIME', 'PART_TIME', 'CONTRACTOR', 'TEMPORARY', 'INTERN', 'OTHER'] as const;

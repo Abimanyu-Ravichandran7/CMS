@@ -15,7 +15,7 @@ import {
   studentSchema,
 } from '@ims/shared';
 import { and, asc, count, desc, eq, inArray, or, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
-import { alias } from 'drizzle-orm/sqlite-core';
+import { alias } from '../../db/dialect';
 import type { z } from 'zod';
 import { db } from '../../db';
 import {
@@ -46,6 +46,7 @@ import { containsText, pageWindow, paginated } from '../../utils/pagination';
 import { setRecordLoginPassword } from '../accounts/accounts.service';
 import { admissionQuery, toAdmissionDto } from '../admissions/admissions.service';
 import { leadsByIds } from '../leads/leads.service';
+import { first, one } from '../../db/query';
 
 const actor = alias(users, 'timeline_actor');
 
@@ -101,7 +102,7 @@ function toDto(row: { student: Student; admissionCount: number; latestCourseName
 }
 
 export async function getStudent(id: string): Promise<StudentDto> {
-  const row = await db.select(studentSelect).from(students).where(eq(students.id, id)).get();
+  const row = first(await db.select(studentSelect).from(students).where(eq(students.id, id)));
   if (!row) throw ApiError.notFound('Student');
   return toDto(row);
 }
@@ -115,7 +116,7 @@ const SORTS: Record<string, SQLWrapper> = {
   outstanding: studentOutstanding,
 };
 
-export async function listStudents(query: ListQuery) {
+function studentListFilters(query: ListQuery): SQL[] {
   const conditions: SQL[] = [];
   if (query.q) {
     const digits = query.q.replace(/\D/g, '');
@@ -129,9 +130,13 @@ export async function listStudents(query: ListQuery) {
   if (query.admissionStatus) {
     conditions.push(sql`exists (select 1 from admissions a2 where a2.student_id = ${S_ID} and a2.status = ${query.admissionStatus})`);
   }
+  return conditions;
+}
 
+export async function listStudents(query: ListQuery) {
+  const conditions = studentListFilters(query);
   const where = conditions.length ? and(...conditions) : undefined;
-  const total = (await db.select({ n: count() }).from(students).where(where).get())?.n ?? 0;
+  const total = (first(await db.select({ n: count() }).from(students).where(where)))?.n ?? 0;
   const sortColumn = SORTS[query.sort ?? 'createdAt'] ?? students.createdAt;
   const { limit, offset } = pageWindow(query.page, query.limit);
   const rows = await db
@@ -141,8 +146,22 @@ export async function listStudents(query: ListQuery) {
     .orderBy(query.order === 'asc' ? asc(sortColumn) : desc(sortColumn), desc(students.id))
     .limit(limit)
     .offset(offset)
-    .all();
+    ;
   return paginated(rows.map(toDto), total, query.page, query.limit);
+}
+
+export async function studentsForExport(query: ListQuery, cap = 10_000): Promise<{ rows: StudentDto[]; total: number }> {
+  const conditions = studentListFilters(query);
+  const where = conditions.length ? and(...conditions) : undefined;
+  const total = (first(await db.select({ n: count() }).from(students).where(where)))?.n ?? 0;
+  const sortColumn = SORTS[query.sort ?? 'createdAt'] ?? students.createdAt;
+  const rows = await db
+    .select(studentSelect)
+    .from(students)
+    .where(where)
+    .orderBy(query.order === 'asc' ? asc(sortColumn) : desc(sortColumn), desc(students.id))
+    .limit(cap);
+  return { rows: rows.map(toDto), total };
 }
 
 /* ------------------------------------------------------------------ *
@@ -177,11 +196,11 @@ async function timelineFor(studentId: string, admissionIds: string[], leadIds: s
   const ids = new Set<string>([studentId, ...admissionIds, ...leadIds]);
   if (admissionIds.length) {
     for (const table of [payments, loans, batchAssignments, placementProfiles] as const) {
-      (await db.select({ id: table.id }).from(table).where(inArray(table.admissionId, admissionIds)).all()).forEach((r) => ids.add(r.id));
+      (await db.select({ id: table.id }).from(table).where(inArray(table.admissionId, admissionIds))).forEach((r) => ids.add(r.id));
     }
   }
-  (await db.select({ id: placementApplications.id }).from(placementApplications).where(eq(placementApplications.studentId, studentId)).all()).forEach((r) => ids.add(r.id));
-  (await db.select({ id: documents.id }).from(documents).where(and(eq(documents.ownerType, 'student'), eq(documents.ownerId, studentId))).all()).forEach((r) => ids.add(r.id));
+  (await db.select({ id: placementApplications.id }).from(placementApplications).where(eq(placementApplications.studentId, studentId))).forEach((r) => ids.add(r.id));
+  (await db.select({ id: documents.id }).from(documents).where(and(eq(documents.ownerType, 'student'), eq(documents.ownerId, studentId)))).forEach((r) => ids.add(r.id));
 
   const audit = (await db
     .select({ log: auditLogs, actorName: actor.name })
@@ -190,7 +209,7 @@ async function timelineFor(studentId: string, admissionIds: string[], leadIds: s
     .where(inArray(auditLogs.entityId, [...ids]))
     .orderBy(desc(auditLogs.occurredAt))
     .limit(150)
-    .all())
+    )
     .map<TimelineEvent>(({ log, actorName }) => ({
       id: log.id,
       at: log.occurredAt.toISOString(),
@@ -209,7 +228,7 @@ async function timelineFor(studentId: string, admissionIds: string[], leadIds: s
         .where(and(inArray(leadActivities.leadId, leadIds), sql`${leadActivities.type} <> 'status_change'`))
         .orderBy(desc(leadActivities.occurredAt))
         .limit(100)
-        .all())
+        )
         .map<TimelineEvent>(({ activity, actorName }) => ({
           id: activity.id,
           at: activity.occurredAt.toISOString(),
@@ -226,11 +245,11 @@ async function timelineFor(studentId: string, admissionIds: string[], leadIds: s
 
 export async function getStudentProfile(id: string): Promise<StudentProfile> {
   const student = await getStudent(id);
-  const admissionRows = await admissionQuery().where(eq(admissions.studentId, id)).orderBy(desc(admissions.admissionDate)).all();
+  const admissionRows = await admissionQuery().where(eq(admissions.studentId, id)).orderBy(desc(admissions.admissionDate));
   const admissionDtos = admissionRows.map(toAdmissionDto);
 
   const leadIdSet = new Set<string>(
-    (await db.select({ id: leads.id }).from(leads).where(eq(leads.studentId, id)).all()).map((l) => l.id),
+    (await db.select({ id: leads.id }).from(leads).where(eq(leads.studentId, id))).map((l) => l.id),
   );
   admissionDtos.forEach((a) => a.leadId && leadIdSet.add(a.leadId));
   const leadIds = [...leadIdSet];
@@ -288,11 +307,11 @@ export async function createStudent(ctx: RequestContext, raw: unknown): Promise<
     }
   }
   const id = await db.transaction(async (tx) => {
-    const student = await tx
+    const student = one(await tx
       .insert(students)
       .values({ ...columnsFrom(input), studentCode: await nextCode(tx, getSettings().studentCodePrefix, instituteToday()), createdById: ctx.actorId })
       .returning()
-      .get();
+      );
     await recordAudit(tx, ctx, { action: 'create', entityType: 'student', entityId: student.id, summary: `Registered student ${student.studentCode} ${student.fullName}`, after: student });
 
     // A portal password from the form gives this student their OWN login,
@@ -310,10 +329,10 @@ export async function updateStudent(ctx: RequestContext, id: string, raw: unknow
   const body = (raw ?? {}) as { portalPassword?: string; temporaryPassword?: string };
   const input = studentSchema.parse(raw);
   const portalPassword = body.portalPassword || body.temporaryPassword;
-  const existing = await db.select().from(students).where(eq(students.id, id)).get();
+  const existing = first(await db.select().from(students).where(eq(students.id, id)));
   if (!existing) throw ApiError.notFound('Student');
   await db.transaction(async (tx) => {
-    const updated = await tx.update(students).set(columnsFrom(input)).where(eq(students.id, id)).returning().get();
+    const updated = one(await tx.update(students).set(columnsFrom(input)).where(eq(students.id, id)).returning());
     await recordAudit(tx, ctx, {
       action: 'update',
       entityType: 'student',

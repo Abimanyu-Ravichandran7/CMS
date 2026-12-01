@@ -14,7 +14,7 @@ import type { Server } from 'node:http';
 import { createApp } from './app';
 import { env } from './config/env';
 import { logger } from './config/logger';
-import { client, closeDatabase, databaseLocation, prepareDatabase } from './db';
+import { closeDatabase, databaseLocation, pool, prepareDatabase } from './db';
 import { getMigrationStatus } from './db/migrator';
 import { startBackgroundJobs } from './jobs';
 import { loadSettings } from './services/settings';
@@ -23,7 +23,7 @@ const SHUTDOWN_TIMEOUT_MS = 10_000;
 let stopJobs: () => void = () => {};
 
 async function warnOnPendingMigrations(): Promise<void> {
-  const status = await getMigrationStatus(client);
+  const status = await getMigrationStatus(pool);
   if (status.pending.length > 0 || status.applied === 0) {
     logger.warn(
       { pending: status.pending },
@@ -54,12 +54,11 @@ function start(): Server {
 
   server.on('error', (error: NodeJS.ErrnoException) => {
     if (error.code === 'EADDRINUSE') {
-      logger.fatal(`Port ${env.PORT} is already in use. Stop the other process or change PORT in server/.env.`);
+      logger.fatal(`Port ${env.PORT} is already in use. Stop the other process or change PORT in .env.`);
     } else {
       logger.fatal({ err: error }, 'HTTP server failed');
     }
-    closeDatabase();
-    process.exit(1);
+    void closeDatabase().finally(() => process.exit(1));
   });
 
   return server;
@@ -77,19 +76,19 @@ function shutdown(signal: string): void {
   // If open connections refuse to drain, exit anyway rather than hang a deploy.
   const forceExit = setTimeout(() => {
     logger.error('Graceful shutdown timed out, forcing exit');
-    closeDatabase();
-    process.exit(1);
+    void closeDatabase().finally(() => process.exit(1));
   }, SHUTDOWN_TIMEOUT_MS);
   forceExit.unref();
 
   server.close((error) => {
-    closeDatabase();
-    if (error) {
-      logger.error({ err: error }, 'Error while closing HTTP server');
-      process.exit(1);
-    }
-    logger.info('Shutdown complete');
-    process.exit(0);
+    void closeDatabase().finally(() => {
+      if (error) {
+        logger.error({ err: error }, 'Error while closing HTTP server');
+        process.exit(1);
+      }
+      logger.info('Shutdown complete');
+      process.exit(0);
+    });
   });
   // Let idle keep-alive sockets go immediately so close() can complete.
   server.closeIdleConnections();
@@ -107,6 +106,5 @@ process.on('unhandledRejection', (reason) => {
 
 process.on('uncaughtException', (error) => {
   logger.fatal({ err: error }, 'Uncaught exception');
-  closeDatabase();
-  process.exit(1);
+  void closeDatabase().finally(() => process.exit(1));
 });

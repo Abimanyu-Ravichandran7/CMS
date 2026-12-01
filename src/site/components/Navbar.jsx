@@ -38,8 +38,7 @@ const DEFAULT_NAVBAR = {
  * application (/app) and the website admin (/admin) are separate pages.
  */
 export const LOGIN_LINKS = [
-  { label: 'CRM Login', hint: 'Admin, staff, counsellors, faculty and students', href: '/app/login' },
-  { label: 'Interview Portal Login', hint: 'Candidates, interview admins and interviewers', href: '/app/interview/login' },
+  { label: 'Login', hint: 'Admin, staff, counsellors, faculty and students', href: '/app/login' },
 ];
 
 const splitHalf = (arr = []) => {
@@ -117,18 +116,38 @@ export default function NavigationBar() {
 
   useEffect(() => {
     closeAll();
-  }, [location.pathname]);
+  }, [location.pathname, location.hash]);
 
-  // Close menus when clicking outside the navbar
+  // Close menus on Escape key or clicks outside the navbar
   useEffect(() => {
     const handleOutsideClick = (e) => {
       if (!e.target.closest('.navbar')) {
         closeAll();
       }
     };
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') closeAll();
+    };
     document.addEventListener('click', handleOutsideClick);
-    return () => document.removeEventListener('click', handleOutsideClick);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('click', handleOutsideClick);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
   }, []);
+
+  // Lock background page scroll while mobile drawer is open
+  useEffect(() => {
+    if (typeof document === 'undefined' || typeof window === 'undefined') return undefined;
+    if (expanded && window.innerWidth < 992) {
+      const prev = document.body.style.overflow;
+      document.body.style.overflow = 'hidden';
+      return () => {
+        document.body.style.overflow = prev;
+      };
+    }
+    return undefined;
+  }, [expanded]);
 
   const isActive = (path) => location.pathname === path;
   const [bizCol1, bizCol2] = splitHalf(cfg.businessLinks);
@@ -263,14 +282,14 @@ export default function NavigationBar() {
                       {bizCol1.map((link) => (
                         <Link
                           key={link.label}
-                          className="dropdown-item"
+                          className={`dropdown-item${isActive(link.path) ? ' is-current' : ''}`}
                           to={link.path}
                           onClick={closeAll}
                           style={{
                             fontSize: '14px',
                             padding: '8px 12px',
                             borderRadius: '6px',
-                            color: 'var(--eduact-black)',
+                            color: isActive(link.path) ? 'var(--eduact-base)' : 'var(--eduact-black)',
                           }}
                         >
                           {link.label}
@@ -281,14 +300,14 @@ export default function NavigationBar() {
                       {bizCol2.map((link) => (
                         <Link
                           key={link.label}
-                          className="dropdown-item"
+                          className={`dropdown-item${isActive(link.path) ? ' is-current' : ''}`}
                           to={link.path}
                           onClick={closeAll}
                           style={{
                             fontSize: '14px',
                             padding: '8px 12px',
                             borderRadius: '6px',
-                            color: 'var(--eduact-black)',
+                            color: isActive(link.path) ? 'var(--eduact-base)' : 'var(--eduact-black)',
                           }}
                         >
                           {link.label}
@@ -310,14 +329,14 @@ export default function NavigationBar() {
                       {learnCol1.map((link) => (
                         <Link
                           key={link.label}
-                          className="dropdown-item"
+                          className={`dropdown-item${isActive(link.path) ? ' is-current' : ''}`}
                           to={link.path}
                           onClick={closeAll}
                           style={{
                             fontSize: '14px',
                             padding: '8px 12px',
                             borderRadius: '6px',
-                            color: 'var(--eduact-black)',
+                            color: isActive(link.path) ? 'var(--eduact-base)' : 'var(--eduact-black)',
                           }}
                         >
                           {link.label}
@@ -328,14 +347,14 @@ export default function NavigationBar() {
                       {learnCol2.map((link) => (
                         <Link
                           key={link.label}
-                          className="dropdown-item"
+                          className={`dropdown-item${isActive(link.path) ? ' is-current' : ''}`}
                           to={link.path}
                           onClick={closeAll}
                           style={{
                             fontSize: '14px',
                             padding: '8px 12px',
                             borderRadius: '6px',
-                            color: 'var(--eduact-black)',
+                            color: isActive(link.path) ? 'var(--eduact-base)' : 'var(--eduact-black)',
                           }}
                         >
                           {link.label}
@@ -392,19 +411,15 @@ export default function NavigationBar() {
             ))}
           </Nav>
 
-          <div className="d-flex align-items-center gap-3">
-            <Nav className="nav-login">
-              {renderDropdown('login', 'Login', '', (
-                <>
-                  {LOGIN_LINKS.map((l) => (
-                    <a key={l.href} href={l.href} className="dropdown-item" onClick={closeAll} style={{ padding: '10px 16px' }}>
-                      <span style={{ display: 'block', fontWeight: 700, fontSize: '14px', color: 'var(--eduact-black)' }}>{l.label}</span>
-                      <span style={{ display: 'block', fontSize: '12px', color: '#6b6b80' }}>{l.hint}</span>
-                    </a>
-                  ))}
-                </>
-              ))}
-            </Nav>
+          <div className="nav-actions d-flex align-items-center gap-2">
+            <a
+              href={LOGIN_LINKS[0].href}
+              onClick={closeAll}
+              className="nav-crm-link"
+              title={LOGIN_LINKS[0].hint}
+            >
+              {LOGIN_LINKS[0].label}
+            </a>
             <Link to={cfg.ctaPath} onClick={closeAll} className="btn-eduact" style={{
               fontSize: '13px',
               padding: '10px 20px',
@@ -436,10 +451,32 @@ export default function NavigationBar() {
           border-radius: 8px;
           transition: background-color 0.18s ease, color 0.18s ease, transform 0.18s ease;
         }
-        .dropdown-item:hover, .dropdown-item:focus {
+        .dropdown-item:hover, .dropdown-item:focus, .dropdown-item.is-current {
           background: rgba(179, 38, 45, 0.08);
-          color: var(--eduact-base);
+          color: var(--eduact-base) !important;
           transform: translateX(3px);
+        }
+        .dropdown-item.is-current {
+          font-weight: 700;
+        }
+        .nav-crm-link {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          padding: 9px 16px;
+          border-radius: 999px;
+          border: 1.5px solid rgba(23, 42, 70, 0.18);
+          color: var(--eduact-black);
+          font-weight: 700;
+          font-size: 13px;
+          text-decoration: none;
+          white-space: nowrap;
+          transition: border-color 0.2s ease, background-color 0.2s ease, color 0.2s ease;
+        }
+        .nav-crm-link:hover, .nav-crm-link:focus-visible {
+          border-color: var(--eduact-base);
+          background: rgba(179, 38, 45, 0.06);
+          color: var(--eduact-base);
         }
         .navbar .dropdown-toggle::after {
           vertical-align: middle;
@@ -516,6 +553,8 @@ export default function NavigationBar() {
             box-shadow: 0 20px 50px rgba(23, 42, 70, 0.15);
             padding: 12px;
             min-width: 220px;
+            max-height: 75vh;
+            overflow-y: auto;
             z-index: 1050;
             animation: desktopDropdownIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
           }
@@ -677,6 +716,17 @@ export default function NavigationBar() {
           .dropdown-item:hover, .dropdown-item:focus {
             transform: none !important;
           }
+          .navbar-collapse .nav-actions {
+            flex-direction: column;
+            align-items: stretch !important;
+            gap: 8px !important;
+            margin-top: 8px;
+          }
+          .navbar-collapse .nav-crm-link {
+            width: 100%;
+            padding: 11px 18px;
+            font-size: 14px;
+          }
           .navbar-collapse .btn-eduact {
             width: 100%;
             display: flex;
@@ -684,7 +734,7 @@ export default function NavigationBar() {
             justify-content: center;
             padding: 12px 20px;
             font-size: 14px;
-            margin-top: 6px;
+            margin-top: 0;
           }
         }
       `}</style>

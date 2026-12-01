@@ -27,6 +27,7 @@ import {
   CalendarDays,
   ClipboardCheck,
   ClipboardList,
+  FileSpreadsheet,
   FileStack,
   FileText,
   FolderOpen,
@@ -146,6 +147,7 @@ export const NAV_SECTIONS: NavSection[] = [
     label: 'Intelligence',
     items: [
       { label: 'Reports & analytics', to: '/reports', icon: LineChart, permission: 'reports:read', audience: TEAM, keywords: ['pdf', 'excel', 'email', 'daily', 'monthly'] },
+      { label: 'Import & export', to: '/data', icon: FileSpreadsheet, permission: 'data:import', audience: TEAM, keywords: ['excel', 'csv', 'bulk import', 'export', 'template'] },
       { label: 'Document center', to: '/documents', icon: FileStack, permission: 'documents:read', audience: TEAM, keywords: ['files', 'uploads'] },
     ],
   },

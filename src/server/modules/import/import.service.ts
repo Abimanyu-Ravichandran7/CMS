@@ -1,159 +1,384 @@
 /**
- * Bulk import of leads or students from CSV / Excel, in two steps:
+ * Bulk import across Enquiries (leads), Students, Courses, Admissions, and
+ * Expenses from CSV / Excel (.xlsx), in two safe steps:
  *
- *   1. preview -- parse, map columns, validate every row with the same
- *      schemas the forms use, and flag duplicates (existing records by phone
- *      or email, and repeats inside the file). Nothing is written.
- *   2. commit  -- the user confirms which rows to import; each row goes
- *      through the normal create path (codes, audit trail, duplicate rules).
- *
- * Previews are kept for 30 minutes, in the database so any server instance
- * can confirm them, and only for the user who made them. Dates with slashes
- * are read day-first (DD/MM/YYYY), as written in India.
+ *   1. preview -- parse sheet/headers, auto-map columns (with manual override +
+ *      fallback defaults), normalise Indian dates / batch timings / currency,
+ *      validate every row with the same schemas the CRM forms use, and flag
+ *      duplicates. Nothing is written.
+ *   2. commit  -- confirms only the checked valid rows through the standard
+ *      create services (sequential codes, ledger invariants, audit trail).
  */
 
 import { randomBytes } from 'node:crypto';
-import { leadSchema, normalisePhone, studentSchema, type ImportEntity, type ImportPreview, type ImportResult, type ImportRowResult, importCommitSchema } from '@ims/shared';
-import { and, eq, gt, lt } from 'drizzle-orm';
+import {
+  addDays,
+  admissionCreateSchema,
+  courseSchema,
+  expenseSchema,
+  FEE_PLAN_TYPES,
+  importCommitSchema,
+  leadSchema,
+  normalisePhone,
+  STUDENT_STATUSES,
+  studentSchema,
+  type ImportColumnInfo,
+  type ImportEntity,
+  type ImportFieldSpec,
+  type ImportPreview,
+  type ImportResult,
+  type ImportRowResult,
+} from '@ims/shared';
+import {
+  normaliseBatchTiming,
+  normaliseBoolean,
+  normaliseDate,
+  normaliseGender,
+  normaliseMoneyCell,
+  normalisePaymentMethod,
+  normalisePlanType,
+  normalisePriority,
+  normaliseTrack,
+} from './importNormalisers';
+export { normaliseBatchTiming, normaliseDate, normaliseMoneyCell };
+import { and, eq, gt, lt, ne } from 'drizzle-orm';
 import { db } from '../../db';
-import { courses, importPreviews, leadSources, users } from '../../db/schema';
+import { first } from '../../db/query';
+import { admissions, courses, expenseCategories, importPreviews, leadSources, students, users } from '../../db/schema';
 import { recordAudit } from '../../services/audit';
 import { instituteToday } from '../../services/clock';
 import { findDuplicates } from '../../services/duplicates';
 import { readTable } from '../../services/tabular';
 import { ApiError } from '../../utils/ApiError';
 import type { RequestContext } from '../../utils/context';
+import { mapSeries } from '../../utils/series';
+import { createAdmission } from '../admissions/admissions.service';
+import { createCourse } from '../courses/courses.routes';
+import type { UploadedFile } from '../documents/documents.service';
+import { createExpense } from '../expenses/expenses.routes';
 import { createLead } from '../leads/leads.service';
 import { createStudent } from '../students/students.service';
-import type { UploadedFile } from '../documents/documents.service';
-import { mapSeries } from '../../utils/series';
 
 export const MAX_IMPORT_ROWS = 2000;
 const TTL_MS = 30 * 60_000;
 
+export interface ImportOptions {
+  sheetName?: string;
+  /** Optional column-index -> CRM field key overrides from the UI mapper. */
+  mapping?: Record<string, string | null>;
+  /** Optional fallback defaults applied when a row leaves a field empty or unmapped. */
+  defaults?: {
+    sourceId?: string;
+    courseId?: string;
+    counsellorId?: string;
+    batchTiming?: string;
+    priority?: string;
+    categoryId?: string;
+    paymentMethod?: string;
+    planType?: string;
+  };
+}
+
+interface FieldDef {
+  key: string;
+  label: string;
+  required?: boolean;
+  hint?: string;
+  aliases: string[];
+}
+
+const ENTITY_FIELDS: Record<ImportEntity, FieldDef[]> = {
+  leads: [
+    { key: 'name', label: 'Name', required: true, aliases: ['name', 'fullname', 'leadname', 'studentname', 'candidatename', 'applicantname', 'enquiryname'] },
+    { key: 'phone', label: 'Phone', required: true, aliases: ['phone', 'mobile', 'phonenumber', 'mobilenumber', 'mobileno', 'mobno', 'mob', 'phoneno', 'phno', 'ph', 'tel', 'telephone', 'cell', 'contact', 'contactnumber', 'contactno', 'whatsapp', 'whatsappnumber'] },
+    { key: 'source', label: 'Lead source', required: true, hint: 'Required unless a default source is chosen below', aliases: ['source', 'leadsource', 'channel', 'enquirysource', 'referredby', 'howdidyouhear'] },
+    { key: 'email', label: 'Email', aliases: ['email', 'emailaddress', 'emailid', 'mail'] },
+    { key: 'enquiryDate', label: 'Enquiry date', aliases: ['enquirydate', 'inquirydate', 'date', 'enquiredon', 'createdon', 'timestamp', 'entrydate'] },
+    { key: 'course', label: 'Course', aliases: ['course', 'interestedcourse', 'program', 'programme', 'coursename', 'courseapplied', 'coursecode'] },
+    { key: 'yearOfPassing', label: 'Year of passing', aliases: ['yearofpassing', 'passingyear', 'passoutyear', 'graduationyear', 'yop', 'year'] },
+    { key: 'batchTiming', label: 'Batch timing', aliases: ['batchtiming', 'preferredtiming', 'timing', 'slot', 'batchslot', 'preferredslot'] },
+    { key: 'counsellor', label: 'Counsellor', aliases: ['counsellor', 'counselor', 'assignedto', 'owner', 'handledby'] },
+    { key: 'followUpDate', label: 'Follow-up date', aliases: ['followupdate', 'followup', 'nextfollowup', 'nextfollowupdate'] },
+    { key: 'priority', label: 'Priority', aliases: ['priority', 'urgency'] },
+    { key: 'campaignName', label: 'Campaign', aliases: ['campaign', 'campaignname'] },
+    { key: 'adReference', label: 'Ad reference', aliases: ['ad', 'adreference', 'adname', 'adid'] },
+    { key: 'utmSource', label: 'UTM source', aliases: ['utmsource'] },
+    { key: 'utmMedium', label: 'UTM medium', aliases: ['utmmedium'] },
+    { key: 'utmCampaign', label: 'UTM campaign', aliases: ['utmcampaign'] },
+    { key: 'utmTerm', label: 'UTM term', aliases: ['utmterm'] },
+    { key: 'utmContent', label: 'UTM content', aliases: ['utmcontent'] },
+    { key: 'notes', label: 'Notes', aliases: ['notes', 'note', 'remarks', 'comments', 'comment', 'feedback'] },
+  ],
+  students: [
+    { key: 'fullName', label: 'Full name', required: true, aliases: ['name', 'fullname', 'studentname', 'learnername'] },
+    { key: 'phone', label: 'Phone', required: true, aliases: ['phone', 'mobile', 'phonenumber', 'mobilenumber', 'mobileno', 'mobno', 'mob', 'phoneno', 'phno', 'ph', 'tel', 'telephone', 'cell', 'contact', 'contactnumber', 'contactno', 'whatsapp'] },
+    { key: 'email', label: 'Email', aliases: ['email', 'emailaddress', 'emailid', 'mail'] },
+    { key: 'gender', label: 'Gender', aliases: ['gender', 'sex'] },
+    { key: 'dateOfBirth', label: 'Date of birth', aliases: ['dateofbirth', 'dob', 'birthdate'] },
+    { key: 'qualification', label: 'Qualification', aliases: ['qualification', 'degree', 'education', 'highestqualification'] },
+    { key: 'yearOfPassing', label: 'Year of passing', aliases: ['yearofpassing', 'passingyear', 'passoutyear', 'graduationyear', 'yop'] },
+    { key: 'address', label: 'Address', aliases: ['address', 'streetaddress', 'residentialaddress'] },
+    { key: 'city', label: 'City', aliases: ['city', 'town', 'location'] },
+    { key: 'state', label: 'State', aliases: ['state', 'province'] },
+    { key: 'pincode', label: 'PIN code', aliases: ['pincode', 'pin', 'postalcode', 'zip', 'zipcode'] },
+    { key: 'guardianName', label: 'Guardian name', aliases: ['guardianname', 'parentname', 'fathername', 'mothername'] },
+    { key: 'guardianPhone', label: 'Guardian phone', aliases: ['guardianphone', 'parentphone', 'fatherphone', 'parentcontact'] },
+    { key: 'emergencyContactName', label: 'Emergency contact name', aliases: ['emergencycontactname', 'emergencycontact'] },
+    { key: 'emergencyContactPhone', label: 'Emergency contact phone', aliases: ['emergencycontactphone', 'emergencyphone'] },
+    { key: 'status', label: 'Status', aliases: ['status', 'studentstatus'] },
+    { key: 'notes', label: 'Notes', aliases: ['notes', 'note', 'remarks', 'comments', 'comment'] },
+  ],
+  courses: [
+    { key: 'code', label: 'Course code', required: true, aliases: ['code', 'coursecode', 'id'] },
+    { key: 'name', label: 'Course name', required: true, aliases: ['name', 'coursename', 'title', 'program', 'programme'] },
+    { key: 'standardFee', label: 'Standard fee (Rs)', required: true, aliases: ['fee', 'standardfee', 'coursefee', 'totalfee', 'fees', 'amount', 'listfee'] },
+    { key: 'defaultAdmissionFee', label: 'Default admission fee (Rs)', aliases: ['admissionfee', 'defaultadmissionfee', 'registrationfee', 'bookingfee'] },
+    { key: 'defaultInstalmentCount', label: 'Default instalments', aliases: ['instalmentcount', 'installmentcount', 'instalments', 'installments', 'defaultinstalmentcount', 'emis'] },
+    { key: 'durationWeeks', label: 'Duration (weeks)', aliases: ['duration', 'durationweeks', 'weeks'] },
+    { key: 'placementTrack', label: 'Placement track', aliases: ['track', 'placementtrack'] },
+    { key: 'modules', label: 'Modules (comma-separated)', aliases: ['modules', 'syllabus', 'topics'] },
+    { key: 'description', label: 'Description', aliases: ['description', 'details', 'summary'] },
+    { key: 'isActive', label: 'Active', aliases: ['active', 'isactive', 'status'] },
+  ],
+  admissions: [
+    { key: 'studentName', label: 'Student name', required: true, hint: 'Matched to an existing student by code or phone, or creates a new profile', aliases: ['studentname', 'fullname', 'name', 'learnername'] },
+    { key: 'phone', label: 'Phone', required: true, aliases: ['phone', 'mobile', 'phonenumber', 'mobilenumber', 'mobileno', 'mobno', 'mob', 'phoneno', 'phno', 'ph', 'tel', 'telephone', 'contact', 'contactnumber', 'contactno'] },
+    { key: 'course', label: 'Course', required: true, hint: 'Course name or code; can also set a default course below', aliases: ['course', 'coursename', 'coursecode', 'program', 'programme'] },
+    { key: 'studentCode', label: 'Existing student code', aliases: ['studentcode', 'rollno', 'regno'] },
+    { key: 'email', label: 'Email', aliases: ['email', 'emailaddress', 'emailid'] },
+    { key: 'admissionDate', label: 'Admission date', aliases: ['admissiondate', 'date', 'enrolledon', 'joiningdate'] },
+    { key: 'listFee', label: 'List / course fee (Rs)', aliases: ['listfee', 'coursefee', 'totalfee', 'fee', 'standardfee'] },
+    { key: 'discount', label: 'Discount (Rs)', aliases: ['discount', 'concession', 'scholarship'] },
+    { key: 'admissionFeeRequired', label: 'Admission fee required (Rs)', aliases: ['admissionfee', 'admissionfeerequired', 'registrationfee', 'upfrontfee'] },
+    { key: 'planType', label: 'Fee plan type', aliases: ['plantype', 'feeplan', 'paymentplan'] },
+    { key: 'instalmentCount', label: 'Instalment count', aliases: ['instalmentcount', 'installmentcount', 'instalments', 'emis'] },
+    { key: 'firstDueDate', label: 'First instalment due date', aliases: ['firstduedate', 'duedate', 'nextduedate'] },
+    { key: 'expectedDisbursementDate', label: 'Expected loan date', aliases: ['expecteddisbursementdate', 'loandate', 'disbursementdate'] },
+    { key: 'counsellor', label: 'Counsellor', aliases: ['counsellor', 'counselor', 'owner'] },
+    { key: 'city', label: 'City', aliases: ['city', 'town'] },
+    { key: 'state', label: 'State', aliases: ['state', 'province'] },
+    { key: 'qualification', label: 'Qualification', aliases: ['qualification', 'degree', 'education'] },
+    { key: 'yearOfPassing', label: 'Year of passing', aliases: ['yearofpassing', 'passingyear', 'passoutyear', 'yop'] },
+    { key: 'notes', label: 'Notes', aliases: ['notes', 'note', 'remarks', 'comments'] },
+  ],
+  expenses: [
+    { key: 'expenseDate', label: 'Expense date', aliases: ['date', 'expensedate', 'billdate', 'paidon'] },
+    { key: 'category', label: 'Category', required: true, hint: 'Must match an expense category in Settings (or choose a default below)', aliases: ['category', 'expensecategory', 'head', 'type'] },
+    { key: 'description', label: 'Description', required: true, aliases: ['description', 'particulars', 'details', 'item', 'purpose', 'notes', 'note'] },
+    { key: 'amount', label: 'Amount (Rs)', required: true, aliases: ['amount', 'total', 'expenseamount', 'cost', 'rs', 'inr'] },
+    { key: 'paymentMethod', label: 'Paid by (method)', aliases: ['method', 'paymentmethod', 'mode', 'paidby', 'paymentmode'] },
+    { key: 'payee', label: 'Payee / vendor', aliases: ['payee', 'vendor', 'paidto', 'supplier', 'party'] },
+    { key: 'referenceNumber', label: 'Reference / bill no', aliases: ['reference', 'referencenumber', 'refno', 'utr', 'billno', 'invoiceno'] },
+  ],
+};
+
 async function prune(now = new Date()) {
-  await db.delete(importPreviews).where(lt(importPreviews.expiresAt, now)).run();
+  await db.delete(importPreviews).where(lt(importPreviews.expiresAt, now));
 }
 
 const norm = (header: string) => header.toLowerCase().replace(/[^a-z0-9]/g, '');
 
-const LEAD_FIELDS: Record<string, string[]> = {
-  name: ['name', 'fullname', 'leadname', 'studentname', 'candidatename'],
-  phone: ['phone', 'mobile', 'phonenumber', 'mobilenumber', 'contact', 'contactnumber', 'whatsapp'],
-  email: ['email', 'emailaddress', 'emailid', 'mail'],
-  enquiryDate: ['enquirydate', 'inquirydate', 'date', 'enquiredon', 'createdon'],
-  source: ['source', 'leadsource', 'channel'],
-  course: ['course', 'interestedcourse', 'program', 'programme'],
-  counsellor: ['counsellor', 'counselor', 'assignedto', 'owner'],
-  followUpDate: ['followupdate', 'followup', 'nextfollowup', 'nextfollowupdate'],
-  priority: ['priority'],
-  campaignName: ['campaign', 'campaignname'],
-  adReference: ['ad', 'adreference', 'adname', 'adid'],
-  utmSource: ['utmsource'],
-  utmMedium: ['utmmedium'],
-  utmCampaign: ['utmcampaign'],
-  utmTerm: ['utmterm'],
-  utmContent: ['utmcontent'],
-  notes: ['notes', 'note', 'remarks', 'comments', 'comment'],
-};
-
-const STUDENT_FIELDS: Record<string, string[]> = {
-  fullName: ['name', 'fullname', 'studentname'],
-  phone: ['phone', 'mobile', 'phonenumber', 'mobilenumber', 'contact', 'contactnumber'],
-  email: ['email', 'emailaddress', 'emailid', 'mail'],
-  address: ['address'],
-  city: ['city', 'town'],
-  dateOfBirth: ['dateofbirth', 'dob', 'birthdate'],
-  emergencyContactName: ['emergencycontactname', 'guardianname', 'parentname', 'emergencycontact'],
-  emergencyContactPhone: ['emergencycontactphone', 'guardianphone', 'parentphone', 'emergencyphone'],
-  notes: ['notes', 'note', 'remarks', 'comments'],
-};
-
-/** 'YYYY-MM-DD', 'DD/MM/YYYY', 'DD-MM-YYYY' or 'DD.MM.YYYY' -> 'YYYY-MM-DD'; else unchanged (schema reports it). */
-export function normaliseDate(value: string): string {
-  const v = value.trim();
-  if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return v;
-  const m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(v);
-  if (m) return `${m[3]}-${m[2]!.padStart(2, '0')}-${m[1]!.padStart(2, '0')}`;
-  return v;
-}
-
-function mapColumns(headers: string[], fields: Record<string, string[]>): Map<number, string> {
+function resolveColumnMap(
+  headers: string[],
+  fields: FieldDef[],
+  override?: Record<string, string | null>,
+): Map<number, string> {
+  const allowedKeys = new Set(fields.map((f) => f.key));
   const map = new Map<number, string>();
+  const usedFields = new Set<string>();
+
+  if (override && Object.keys(override).length > 0) {
+    headers.forEach((_h, index) => {
+      const chosen = override[String(index)];
+      if (chosen && allowedKeys.has(chosen) && !usedFields.has(chosen)) {
+        map.set(index, chosen);
+        usedFields.add(chosen);
+      }
+    });
+    return map;
+  }
+
   headers.forEach((header, index) => {
     const key = norm(header);
-    const field = Object.entries(fields).find(([, aliases]) => aliases.includes(key))?.[0];
-    if (field && ![...map.values()].includes(field)) map.set(index, field);
+    const field = fields.find((f) => f.aliases.includes(key));
+    if (field && !usedFields.has(field.key)) {
+      map.set(index, field.key);
+      usedFields.add(field.key);
+    }
   });
   return map;
 }
 
-async function lookups() {
-  const sources = await db.select({ id: leadSources.id, name: leadSources.name, isActive: leadSources.isActive }).from(leadSources).all();
-  const courseRows = await db.select({ id: courses.id, name: courses.name, code: courses.code }).from(courses).all();
-  const people = await db.select({ id: users.id, name: users.name, email: users.email, isActive: users.isActive }).from(users).all();
-  const find = <T extends { name: string }>(list: T[], value: string, extra?: (item: T) => string[]) =>
+async function loadLookups() {
+  const [sources, courseRows, people, categoryRows, studentRows, existingAdmissions] = await Promise.all([
+    db.select({ id: leadSources.id, name: leadSources.name, isActive: leadSources.isActive }).from(leadSources),
+    db.select({ id: courses.id, name: courses.name, code: courses.code, isActive: courses.isActive, standardFeeMinor: courses.standardFeeMinor, defaultAdmissionFeeMinor: courses.defaultAdmissionFeeMinor, defaultInstalmentCount: courses.defaultInstalmentCount }).from(courses),
+    db.select({ id: users.id, name: users.name, email: users.email, isActive: users.isActive }).from(users),
+    db.select({ id: expenseCategories.id, name: expenseCategories.name, isActive: expenseCategories.isActive }).from(expenseCategories),
+    db.select({ id: students.id, studentCode: students.studentCode, fullName: students.fullName, phoneNormalized: students.phoneNormalized }).from(students),
+    db.select({ studentId: admissions.studentId, courseId: admissions.courseId, status: admissions.status }).from(admissions).where(ne(admissions.status, 'cancelled')),
+  ]);
+
+  const byName = <T extends { name: string }>(list: T[], value: string, extra?: (item: T) => string[]) =>
     list.find((item) => [item.name, ...(extra?.(item) ?? [])].some((v) => v.trim().toLowerCase() === value.trim().toLowerCase()));
+
+  const activeSources = sources.filter((s) => s.isActive);
+  const activePeople = people.filter((p) => p.isActive);
+  const activeCategories = categoryRows.filter((c) => c.isActive);
+
+  const studentsByCode = new Map(studentRows.map((s) => [s.studentCode.toLowerCase(), s]));
+  const studentsByPhone = new Map<string, (typeof studentRows)[number]>();
+  for (const s of studentRows) {
+    if (!studentsByPhone.has(s.phoneNormalized)) studentsByPhone.set(s.phoneNormalized, s);
+  }
+  const activeAdmissionKeys = new Set(existingAdmissions.map((a) => `${a.studentId}:${a.courseId}`));
+
   return {
-    source: (v: string) => find(sources.filter((s) => s.isActive), v),
-    course: (v: string) => find(courseRows, v, (c) => [c.code]),
-    counsellor: (v: string) => find(people.filter((p) => p.isActive), v, (p) => [p.email]),
+    source: (v: string) => byName(activeSources, v),
+    sourceById: (id: string) => activeSources.find((s) => s.id === id),
+    course: (v: string) => byName(courseRows, v, (c) => [c.code]),
+    courseById: (id: string) => courseRows.find((c) => c.id === id),
+    counsellor: (v: string) => byName(activePeople, v, (p) => [p.email]),
+    counsellorById: (id: string) => activePeople.find((p) => p.id === id),
+    category: (v: string) => byName(activeCategories, v),
+    categoryById: (id: string) => activeCategories.find((c) => c.id === id),
+    existingCourseCode: (code: string) => courseRows.find((c) => c.code.toUpperCase() === code.trim().toUpperCase()),
+    studentByCode: (code: string) => studentsByCode.get(code.trim().toLowerCase()),
+    studentByPhone: (phone: string) => studentsByPhone.get(normalisePhone(phone)),
+    hasAdmission: (studentId: string, courseId: string) => activeAdmissionKeys.has(`${studentId}:${courseId}`),
   };
 }
 
-export async function previewImport(ctx: RequestContext, entity: ImportEntity, file: UploadedFile | undefined): Promise<ImportPreview> {
+function pushSchemaIssues(
+  issues: { path: (string | number)[]; message: string }[],
+  errors: ImportRowResult['errors'],
+  fieldRename: Record<string, string> = {},
+) {
+  for (const issue of issues) {
+    const rawField = String(issue.path[0] ?? 'row');
+    const field = fieldRename[rawField] ?? rawField;
+    if (errors.some((e) => e.field === field && e.message === issue.message)) continue;
+    errors.push({ field, message: issue.message });
+  }
+}
+
+export async function previewImport(
+  ctx: RequestContext,
+  entity: ImportEntity,
+  file: UploadedFile | undefined,
+  options: ImportOptions = {},
+): Promise<ImportPreview> {
   if (!file) throw ApiError.validation([{ path: 'file', message: 'Choose a CSV or Excel (.xlsx) file' }]);
   const lower = file.originalname.toLowerCase();
-  if (!lower.endsWith('.csv') && !lower.endsWith('.xlsx')) throw ApiError.validation([{ path: 'file', message: 'Use a .csv or .xlsx file' }]);
+  if (!lower.endsWith('.csv') && !lower.endsWith('.xlsx') && !lower.endsWith('.xls')) {
+    throw ApiError.validation([{ path: 'file', message: 'Use a .csv or .xlsx file' }]);
+  }
+
   let table;
   try {
-    table = await readTable(file.buffer, file.originalname);
-  } catch {
-    throw ApiError.validation([{ path: 'file', message: 'The file could not be read. Save it again as CSV (UTF-8) or .xlsx.' }]);
+    table = await readTable(file.buffer, file.originalname, { sheetName: options.sheetName });
+  } catch (err) {
+    if (err instanceof ApiError) throw err;
+    throw ApiError.validation([{ path: 'file', message: 'The file could not be read. Save it again as Excel (.xlsx) or CSV (UTF-8).' }]);
   }
-  if (table.rows.length === 0) throw ApiError.validation([{ path: 'file', message: 'The file has a header row but no data rows' }]);
-  if (table.rows.length > MAX_IMPORT_ROWS) throw ApiError.validation([{ path: 'file', message: `At most ${MAX_IMPORT_ROWS} rows per import; this file has ${table.rows.length}` }]);
-
-  const fields = entity === 'leads' ? LEAD_FIELDS : STUDENT_FIELDS;
-  const columns = mapColumns(table.headers, fields);
-  const mapped = new Set(columns.values());
-  const required = entity === 'leads' ? ['name', 'phone', 'source'] : ['fullName', 'phone'];
-  const missing = required.filter((f) => !mapped.has(f));
-  if (missing.length) {
-    throw ApiError.validation([{ path: 'file', message: `Missing column(s): ${missing.join(', ')}. Found: ${table.headers.join(', ') || 'none'}` }]);
+  if (table.rows.length === 0) throw ApiError.validation([{ path: 'file', message: 'The selected sheet has headers but no data rows' }]);
+  if (table.rows.length > MAX_IMPORT_ROWS) {
+    throw ApiError.validation([{ path: 'file', message: `At most ${MAX_IMPORT_ROWS} rows per import; this file has ${table.rows.length}` }]);
   }
 
-  const find = await lookups();
+  const fields = ENTITY_FIELDS[entity];
+  const columns = resolveColumnMap(table.headers, fields, options.mapping);
+  const mappedFields = new Set(columns.values());
+  const defaults = options.defaults ?? {};
+
+  const requiredKeys = fields
+    .filter((f) => {
+      if (!f.required) return false;
+      if (entity === 'leads' && f.key === 'source' && defaults.sourceId) return false;
+      if (entity === 'admissions' && f.key === 'course' && defaults.courseId) return false;
+      if (entity === 'admissions' && f.key === 'studentName' && mappedFields.has('studentCode')) return false;
+      if (entity === 'admissions' && f.key === 'phone' && mappedFields.has('studentCode')) return false;
+      if (entity === 'expenses' && f.key === 'category' && defaults.categoryId) return false;
+      return true;
+    })
+    .map((f) => f.key);
+  const missingRequired = requiredKeys.filter((k) => !mappedFields.has(k));
+
+  const detectedColumns: ImportColumnInfo[] = table.headers.map((header, index) => {
+    const samples: string[] = [];
+    for (const row of table.rows) {
+      const val = (row[index] ?? '').trim();
+      if (val && !samples.includes(val)) samples.push(val);
+      if (samples.length >= 2) break;
+    }
+    return { index, header, mappedField: columns.get(index) ?? null, samples };
+  });
+
+  const availableFields: ImportFieldSpec[] = fields.map((f) => ({
+    key: f.key,
+    label: f.label,
+    required: Boolean(f.required),
+    hint: f.hint,
+  }));
+
+  const find = await loadLookups();
   const today = instituteToday();
   const seenPhones = new Map<string, number>();
   const seenEmails = new Map<string, number>();
+  const seenCourseCodes = new Map<string, number>();
+  const seenAdmissionKeys = new Map<string, number>();
 
-  const rows: ImportRowResult[] = (await mapSeries(table.rows, async (cells, index) => {
+  const defaultSource = defaults.sourceId ? find.sourceById(defaults.sourceId) : undefined;
+  const defaultCourse = defaults.courseId ? find.courseById(defaults.courseId) : undefined;
+  const defaultCounsellor = defaults.counsellorId ? find.counsellorById(defaults.counsellorId) : undefined;
+  const defaultCategory = defaults.categoryId ? find.categoryById(defaults.categoryId) : undefined;
+
+  const rows: ImportRowResult[] = await mapSeries(table.rows, async (cells, index) => {
     const rowNumber = index + 1;
     const raw: Record<string, string> = {};
     columns.forEach((field, col) => {
       raw[field] = (cells[col] ?? '').trim();
     });
+
     const errors: ImportRowResult['errors'] = [];
-    let data: Record<string, unknown>;
+    const duplicates: ImportRowResult['duplicates'] = [];
+    let data: Record<string, unknown> = {};
 
     if (entity === 'leads') {
-      const source = raw.source ? find.source(raw.source) : undefined;
+      const source = raw.source ? find.source(raw.source) : defaultSource;
       if (raw.source && !source) errors.push({ field: 'source', message: `Unknown lead source "${raw.source}"` });
-      const course = raw.course ? find.course(raw.course) : undefined;
+      if (!raw.source && !source) errors.push({ field: 'source', message: 'Lead source is required (add a Source column or choose a default above)' });
+
+      const course = raw.course ? find.course(raw.course) : defaultCourse;
       if (raw.course && !course) errors.push({ field: 'course', message: `Unknown course "${raw.course}"` });
-      const counsellor = raw.counsellor ? find.counsellor(raw.counsellor) : undefined;
+
+      const counsellor = raw.counsellor ? find.counsellor(raw.counsellor) : defaultCounsellor;
       if (raw.counsellor && !counsellor) errors.push({ field: 'counsellor', message: `No active staff member "${raw.counsellor}"` });
+
+      const batchTimingRaw = raw.batchTiming || defaults.batchTiming || '';
+      const batchTiming = batchTimingRaw ? normaliseBatchTiming(batchTimingRaw) : undefined;
+      if (batchTimingRaw && !batchTiming) {
+        errors.push({ field: 'batchTiming', message: `Unknown batch timing "${batchTimingRaw}". Use e.g. 9 AM – 10 AM` });
+      }
+
+      const yearRaw = raw.yearOfPassing?.trim();
+      const parsedYear = yearRaw ? Number(yearRaw) : undefined;
+      if (yearRaw && (!Number.isInteger(parsedYear) || parsedYear! < 1950 || parsedYear! > 2100)) {
+        errors.push({ field: 'yearOfPassing', message: `Invalid year of passing "${yearRaw}"` });
+      }
+
       data = {
-        name: raw.name,
-        phone: raw.phone,
+        name: raw.name ?? '',
+        phone: raw.phone ?? '',
         email: raw.email || undefined,
         enquiryDate: raw.enquiryDate ? normaliseDate(raw.enquiryDate) : today,
         leadSourceId: source?.id ?? '',
         interestedCourseId: course?.id,
         counsellorId: counsellor?.id,
         followUpDate: raw.followUpDate ? normaliseDate(raw.followUpDate) : undefined,
-        priority: raw.priority ? raw.priority.toLowerCase() : undefined,
+        yearOfPassing: parsedYear && Number.isInteger(parsedYear) ? parsedYear : undefined,
+        batchTiming,
+        priority: normalisePriority(raw.priority || defaults.priority || '') ?? 'medium',
         campaignName: raw.campaignName || undefined,
         adReference: raw.adReference || undefined,
         utmSource: raw.utmSource || undefined,
@@ -165,59 +390,305 @@ export async function previewImport(ctx: RequestContext, entity: ImportEntity, f
       };
       const parsed = leadSchema.safeParse(data);
       if (!parsed.success) {
-        for (const issue of parsed.error.issues) {
-          const field = String(issue.path[0] ?? 'row');
-          if (field === 'leadSourceId' && errors.some((e) => e.field === 'source')) continue;
-          errors.push({ field: field === 'leadSourceId' ? 'source' : field, message: issue.message });
-        }
-      } else data = parsed.data;
-      // Display names alongside ids for the preview table.
-      data = { ...data, sourceName: source?.name ?? raw.source, courseName: course?.name ?? (raw.course || null), counsellorName: counsellor?.name ?? (raw.counsellor || null) };
-    } else {
+        pushSchemaIssues(parsed.error.issues as { path: (string | number)[]; message: string }[], errors, {
+          leadSourceId: 'source',
+        });
+      } else {
+        data = parsed.data;
+      }
       data = {
-        fullName: raw.fullName,
-        phone: raw.phone,
+        ...data,
+        sourceName: source?.name ?? (raw.source || null),
+        courseName: course?.name ?? (raw.course || null),
+        counsellorName: counsellor?.name ?? (raw.counsellor || null),
+      };
+
+      const phone = raw.phone ? normalisePhone(raw.phone) : '';
+      const email = (raw.email ?? '').toLowerCase();
+      if (phone.length >= 7 || email) {
+        const matches = await findDuplicates({ phone: raw.phone, email: raw.email || undefined });
+        for (const m of matches.slice(0, 3)) {
+          duplicates.push({ kind: 'existing', label: `${m.kind === 'lead' ? 'Lead' : 'Student'} ${m.code} · ${m.name} (${m.matchedOn.join(' & ')})` });
+        }
+        const earlier = (phone.length >= 7 && seenPhones.get(phone)) || (email && seenEmails.get(email));
+        if (earlier) duplicates.push({ kind: 'in_file', label: `Same ${seenPhones.get(phone) === earlier ? 'phone' : 'email'} as row ${earlier}` });
+        if (phone.length >= 7 && !seenPhones.has(phone)) seenPhones.set(phone, rowNumber);
+        if (email && !seenEmails.has(email)) seenEmails.set(email, rowNumber);
+      }
+    } else if (entity === 'students') {
+      const yearRaw = raw.yearOfPassing?.trim();
+      const parsedYear = yearRaw ? Number(yearRaw) : undefined;
+      if (yearRaw && (!Number.isInteger(parsedYear) || parsedYear! < 1950 || parsedYear! > 2100)) {
+        errors.push({ field: 'yearOfPassing', message: `Invalid year of passing "${yearRaw}"` });
+      }
+      const statusRaw = raw.status?.trim().toLowerCase();
+      const status = statusRaw && (STUDENT_STATUSES as readonly string[]).includes(statusRaw) ? statusRaw : statusRaw || 'active';
+
+      data = {
+        fullName: raw.fullName ?? '',
+        phone: raw.phone ?? '',
         email: raw.email || undefined,
+        gender: normaliseGender(raw.gender ?? ''),
+        dateOfBirth: raw.dateOfBirth ? normaliseDate(raw.dateOfBirth) : undefined,
+        qualification: raw.qualification || undefined,
+        yearOfPassing: parsedYear && Number.isInteger(parsedYear) ? parsedYear : undefined,
         address: raw.address || undefined,
         city: raw.city || undefined,
-        dateOfBirth: raw.dateOfBirth ? normaliseDate(raw.dateOfBirth) : undefined,
+        state: raw.state || undefined,
+        pincode: raw.pincode || undefined,
+        guardianName: raw.guardianName || undefined,
+        guardianPhone: raw.guardianPhone || undefined,
         emergencyContactName: raw.emergencyContactName || undefined,
         emergencyContactPhone: raw.emergencyContactPhone || undefined,
+        status,
         notes: raw.notes || undefined,
       };
       const parsed = studentSchema.safeParse(data);
-      if (!parsed.success) for (const issue of parsed.error.issues) errors.push({ field: String(issue.path[0] ?? 'row'), message: issue.message });
-      else data = parsed.data;
+      if (!parsed.success) {
+        pushSchemaIssues(parsed.error.issues as { path: (string | number)[]; message: string }[], errors);
+      } else {
+        data = parsed.data;
+      }
+
+      const phone = raw.phone ? normalisePhone(raw.phone) : '';
+      const email = (raw.email ?? '').toLowerCase();
+      if (phone.length >= 7 || email) {
+        const matches = (await findDuplicates({ phone: raw.phone, email: raw.email || undefined })).filter((m) => m.kind === 'student');
+        for (const m of matches.slice(0, 3)) duplicates.push({ kind: 'existing', label: `Student ${m.code} · ${m.name} (${m.matchedOn.join(' & ')})` });
+        const earlier = (phone.length >= 7 && seenPhones.get(phone)) || (email && seenEmails.get(email));
+        if (earlier) duplicates.push({ kind: 'in_file', label: `Same ${seenPhones.get(phone) === earlier ? 'phone' : 'email'} as row ${earlier}` });
+        if (phone.length >= 7 && !seenPhones.has(phone)) seenPhones.set(phone, rowNumber);
+        if (email && !seenEmails.has(email)) seenEmails.set(email, rowNumber);
+      }
+    } else if (entity === 'courses') {
+      const code = (raw.code ?? '').trim().toUpperCase();
+      const feeRes = raw.standardFee ? normaliseMoneyCell(raw.standardFee, 'Standard fee') : { error: 'Standard fee is required' };
+      if (feeRes.error) errors.push({ field: 'standardFee', message: feeRes.error });
+
+      const admFeeRes = raw.defaultAdmissionFee ? normaliseMoneyCell(raw.defaultAdmissionFee, 'Admission fee') : {};
+      if (admFeeRes.error) errors.push({ field: 'defaultAdmissionFee', message: admFeeRes.error });
+
+      const modules = raw.modules
+        ? raw.modules.split(/[,;|]+/).map((m) => m.trim()).filter(Boolean)
+        : [];
+
+      const candidate = {
+        code,
+        name: raw.name ?? '',
+        description: raw.description || undefined,
+        durationWeeks: raw.durationWeeks || undefined,
+        standardFeeMinor: feeRes.minor ?? 0,
+        defaultAdmissionFeeMinor: admFeeRes.minor,
+        defaultInstalmentCount: raw.defaultInstalmentCount || undefined,
+        placementTrack: normaliseTrack(raw.placementTrack ?? '') ?? null,
+        modules,
+        isActive: normaliseBoolean(raw.isActive ?? '', true),
+      };
+      const parsed = courseSchema.safeParse(candidate);
+      if (!parsed.success) {
+        pushSchemaIssues(parsed.error.issues as { path: (string | number)[]; message: string }[], errors, {
+          standardFeeMinor: 'standardFee',
+          defaultAdmissionFeeMinor: 'defaultAdmissionFee',
+        });
+      }
+      data = {
+        ...(parsed.success ? parsed.data : candidate),
+        standardFeeDisplay: raw.standardFee || '',
+      };
+
+      if (code) {
+        const existing = find.existingCourseCode(code);
+        if (existing) duplicates.push({ kind: 'existing', label: `Course ${existing.code} · ${existing.name} already exists` });
+        const earlier = seenCourseCodes.get(code);
+        if (earlier) duplicates.push({ kind: 'in_file', label: `Same course code as row ${earlier}` });
+        else seenCourseCodes.set(code, rowNumber);
+      }
+    } else if (entity === 'admissions') {
+      const course = raw.course ? find.course(raw.course) : defaultCourse;
+      if (raw.course && !course) errors.push({ field: 'course', message: `Unknown course "${raw.course}"` });
+      if (!raw.course && !course) errors.push({ field: 'course', message: 'Course is required (map a Course column or pick a default above)' });
+      if (course && !course.isActive) errors.push({ field: 'course', message: `${course.name} is inactive` });
+
+      const matchedStudent =
+        (raw.studentCode ? find.studentByCode(raw.studentCode) : undefined) ??
+        (raw.phone && normalisePhone(raw.phone).length >= 7 ? find.studentByPhone(raw.phone) : undefined);
+      if (raw.studentCode && !matchedStudent) {
+        errors.push({ field: 'studentCode', message: `Student "${raw.studentCode}" not found` });
+      }
+
+      const counsellor = raw.counsellor ? find.counsellor(raw.counsellor) : defaultCounsellor;
+      if (raw.counsellor && !counsellor) errors.push({ field: 'counsellor', message: `No active staff member "${raw.counsellor}"` });
+
+      const admissionDate = raw.admissionDate ? normaliseDate(raw.admissionDate) : today;
+      const listFeeRes = raw.listFee
+        ? normaliseMoneyCell(raw.listFee, 'List fee')
+        : { minor: course?.standardFeeMinor ?? 0 };
+      if (listFeeRes.error) errors.push({ field: 'listFee', message: listFeeRes.error });
+
+      const discountRes = raw.discount ? normaliseMoneyCell(raw.discount, 'Discount') : { minor: 0 };
+      if (discountRes.error) errors.push({ field: 'discount', message: discountRes.error });
+
+      const listFeeMinor = listFeeRes.minor ?? 0;
+      const discountMinor = discountRes.minor ?? 0;
+      const agreedMinor = Math.max(0, listFeeMinor - discountMinor);
+
+      const planType = (normalisePlanType(raw.planType || defaults.planType || '') ?? 'full_payment') as (typeof FEE_PLAN_TYPES)[number];
+      const admFeeRes = raw.admissionFeeRequired
+        ? normaliseMoneyCell(raw.admissionFeeRequired, 'Admission fee')
+        : {
+            minor:
+              planType === 'full_payment'
+                ? agreedMinor
+                : Math.min(agreedMinor, course?.defaultAdmissionFeeMinor ?? 0),
+          };
+      if (admFeeRes.error) errors.push({ field: 'admissionFeeRequired', message: admFeeRes.error });
+      const admissionFeeRequiredMinor = admFeeRes.minor ?? 0;
+
+      const parsedInstCount = raw.instalmentCount ? Number(raw.instalmentCount) : (course?.defaultInstalmentCount ?? 3);
+      const isMonthly = planType === 'admission_plus_monthly' || planType === 'internal_financing';
+
+      let feePlan: Record<string, unknown> = { planType, startDate: admissionDate };
+      if (isMonthly) {
+        feePlan = {
+          planType,
+          startDate: admissionDate,
+          instalmentCount: Number.isInteger(parsedInstCount) && parsedInstCount >= 1 ? parsedInstCount : 3,
+          firstDueDate: raw.firstDueDate ? normaliseDate(raw.firstDueDate) : addDays(admissionDate, 30),
+        };
+      } else if (planType === 'external_financing') {
+        feePlan = {
+          planType,
+          startDate: admissionDate,
+          expectedDisbursementDate: raw.expectedDisbursementDate ? normaliseDate(raw.expectedDisbursementDate) : addDays(admissionDate, 14),
+        };
+      } else if (planType === 'admission_plus_flexible') {
+        const remaining = Math.max(0, agreedMinor - admissionFeeRequiredMinor);
+        feePlan = {
+          planType,
+          startDate: admissionDate,
+          schedule: remaining > 0 ? [{ dueDate: raw.firstDueDate ? normaliseDate(raw.firstDueDate) : addDays(admissionDate, 30), amountMinor: remaining }] : [],
+        };
+      }
+
+      const yearRaw = raw.yearOfPassing?.trim();
+      const parsedYear = yearRaw && Number.isInteger(Number(yearRaw)) ? Number(yearRaw) : undefined;
+
+      const payload: Record<string, unknown> = {
+        courseId: course?.id ?? '',
+        admissionDate,
+        listFeeMinor,
+        discountMinor,
+        admissionFeeRequiredMinor,
+        counsellorId: counsellor?.id,
+        feePlan,
+        notes: raw.notes || undefined,
+      };
+      if (matchedStudent) {
+        payload.studentId = matchedStudent.id;
+      } else {
+        payload.newStudent = {
+          fullName: raw.studentName ?? '',
+          phone: raw.phone ?? '',
+          email: raw.email || undefined,
+          city: raw.city || undefined,
+          state: raw.state || undefined,
+          qualification: raw.qualification || undefined,
+          yearOfPassing: parsedYear,
+        };
+      }
+
+      const parsed = admissionCreateSchema.safeParse(payload);
+      if (!parsed.success) {
+        pushSchemaIssues(parsed.error.issues as { path: (string | number)[]; message: string }[], errors, {
+          courseId: 'course',
+          newStudent: 'student',
+        });
+      }
+      data = {
+        ...(parsed.success ? parsed.data : payload),
+        studentName: matchedStudent ? `${matchedStudent.fullName} (${matchedStudent.studentCode})` : (raw.studentName || ''),
+        phone: raw.phone || '',
+        courseName: course?.name ?? (raw.course || ''),
+        agreedFeeDisplay: `Rs ${Math.round(agreedMinor / 100).toLocaleString('en-IN')}`,
+        planLabel: planType.replace(/_/g, ' '),
+      };
+
+      if (matchedStudent && course && find.hasAdmission(matchedStudent.id, course.id)) {
+        duplicates.push({ kind: 'existing', label: `${matchedStudent.fullName} already has an admission in ${course.code}` });
+      }
+      const dedupeKey = course ? `${matchedStudent?.id ?? normalisePhone(raw.phone ?? '')}:${course.id}` : '';
+      if (dedupeKey && seenAdmissionKeys.has(dedupeKey)) {
+        duplicates.push({ kind: 'in_file', label: `Same student + course as row ${seenAdmissionKeys.get(dedupeKey)}` });
+      } else if (dedupeKey) {
+        seenAdmissionKeys.set(dedupeKey, rowNumber);
+      }
+    } else if (entity === 'expenses') {
+      const category = raw.category ? find.category(raw.category) : defaultCategory;
+      if (raw.category && !category) errors.push({ field: 'category', message: `Unknown expense category "${raw.category}"` });
+      if (!raw.category && !category) errors.push({ field: 'category', message: 'Category is required (map a Category column or pick a default above)' });
+
+      const amtRes = raw.amount ? normaliseMoneyCell(raw.amount, 'Amount') : { error: 'Amount is required' };
+      if (amtRes.error) errors.push({ field: 'amount', message: amtRes.error });
+
+      const method = normalisePaymentMethod(raw.paymentMethod || defaults.paymentMethod || 'bank_transfer') ?? 'bank_transfer';
+      const candidate = {
+        expenseDate: raw.expenseDate ? normaliseDate(raw.expenseDate) : today,
+        categoryId: category?.id ?? '',
+        description: raw.description ?? '',
+        amountMinor: amtRes.minor ?? 0,
+        paymentMethod: method,
+        payee: raw.payee || undefined,
+        referenceNumber: raw.referenceNumber || undefined,
+      };
+      const parsed = expenseSchema.safeParse(candidate);
+      if (!parsed.success) {
+        pushSchemaIssues(parsed.error.issues as { path: (string | number)[]; message: string }[], errors, {
+          categoryId: 'category',
+          amountMinor: 'amount',
+        });
+      }
+      data = {
+        ...(parsed.success ? parsed.data : candidate),
+        categoryName: category?.name ?? (raw.category || ''),
+        amountDisplay: raw.amount || '',
+      };
     }
 
-    const duplicates: ImportRowResult['duplicates'] = [];
-    const phone = raw.phone ? normalisePhone(raw.phone) : '';
-    const email = (raw.email ?? '').toLowerCase();
-    if (phone.length >= 7 || email) {
-      const matches = (await findDuplicates({ phone: raw.phone, email: raw.email || undefined })).filter((m) => (entity === 'students' ? m.kind === 'student' : true));
-      for (const m of matches.slice(0, 3)) duplicates.push({ kind: 'existing', label: `${m.kind === 'lead' ? 'Lead' : 'Student'} ${m.code} · ${m.name} (${m.matchedOn.join(' & ')})` });
-      const earlier = (phone.length >= 7 && seenPhones.get(phone)) || (email && seenEmails.get(email));
-      if (earlier) duplicates.push({ kind: 'in_file', label: `Same ${seenPhones.get(phone) === earlier ? 'phone' : 'email'} as row ${earlier}` });
-      if (phone.length >= 7 && !seenPhones.has(phone)) seenPhones.set(phone, rowNumber);
-      if (email && !seenEmails.has(email)) seenEmails.set(email, rowNumber);
-    }
     return { row: rowNumber, data, errors, duplicates };
-  }));
+  });
 
   await prune();
   const token = randomBytes(18).toString('base64url');
   const expiresAt = Date.now() + TTL_MS;
-  await db.insert(importPreviews).values({ token, entity, userId: ctx.actorId, fileName: file.originalname, rows, expiresAt: new Date(expiresAt) }).run();
+  await db.insert(importPreviews).values({
+    token,
+    entity,
+    userId: ctx.actorId,
+    fileName: file.originalname,
+    rows,
+    expiresAt: new Date(expiresAt),
+  });
 
   const invalid = rows.filter((r) => r.errors.length > 0).length;
   return {
     token,
     entity,
     fileName: file.originalname,
+    sheetName: table.sheetName,
+    sheetNames: table.sheetNames,
+    headerRow: table.headerRow,
     expiresAt: new Date(expiresAt).toISOString(),
     columns: [...columns.values()],
+    detectedColumns,
+    availableFields,
+    missingRequired,
     rows,
-    summary: { total: rows.length, valid: rows.length - invalid, invalid, duplicates: rows.filter((r) => r.duplicates.length > 0).length },
+    summary: {
+      total: rows.length,
+      valid: rows.length - invalid,
+      invalid,
+      duplicates: rows.filter((r) => r.duplicates.length > 0).length,
+    },
   };
 }
 
@@ -226,17 +697,19 @@ export async function commitImport(ctx: RequestContext, entity: ImportEntity, ra
   await prune();
   // Claim and delete in one statement: one commit per preview, so a double
   // click (or two instances) cannot import twice.
-  const preview = await db
-    .delete(importPreviews)
-    .where(and(eq(importPreviews.token, input.token), eq(importPreviews.userId, ctx.actorId), eq(importPreviews.entity, entity), gt(importPreviews.expiresAt, new Date())))
-    .returning()
-    .get();
+  const preview = first(
+    await db
+      .delete(importPreviews)
+      .where(and(eq(importPreviews.token, input.token), eq(importPreviews.userId, ctx.actorId), eq(importPreviews.entity, entity), gt(importPreviews.expiresAt, new Date())))
+      .returning(),
+  );
   if (!preview) {
     throw ApiError.conflict('This preview has expired or belongs to someone else. Upload the file again.', 'PREVIEW_EXPIRED');
   }
 
   const wanted = new Set(input.rows);
   const result: ImportResult = { created: 0, skipped: 0, codes: [], failures: [] };
+
   for (const row of preview.rows) {
     if (!wanted.has(row.row)) continue;
     if (row.errors.length > 0) {
@@ -253,8 +726,18 @@ export async function commitImport(ctx: RequestContext, entity: ImportEntity, ra
       if (entity === 'leads') {
         const { sourceName: _s, courseName: _c, counsellorName: _n, ...data } = row.data;
         result.codes.push((await createLead(ctx, data)).leadCode);
-      } else {
+      } else if (entity === 'students') {
         result.codes.push((await createStudent(ctx, { ...row.data, allowDuplicate: input.allowDuplicates })).studentCode);
+      } else if (entity === 'courses') {
+        const { standardFeeDisplay: _f, ...data } = row.data;
+        result.codes.push((await createCourse(ctx, data)).code);
+      } else if (entity === 'admissions') {
+        const { studentName: _sn, phone: _ph, courseName: _cn, agreedFeeDisplay: _ag, planLabel: _pl, ...data } = row.data;
+        const createdAdm = await createAdmission(ctx, { ...data, allowDuplicate: input.allowDuplicates });
+        result.codes.push(createdAdm.admission.admissionNumber);
+      } else if (entity === 'expenses') {
+        const { categoryName: _cat, amountDisplay: _amt, ...data } = row.data;
+        result.codes.push((await createExpense(ctx, data)).expenseCode);
       }
       result.created += 1;
     } catch (error) {
@@ -262,9 +745,17 @@ export async function commitImport(ctx: RequestContext, entity: ImportEntity, ra
       result.failures.push({ row: row.row, message: error instanceof Error ? error.message : 'Could not be saved' });
     }
   }
+
+  const entityTypeMap: Record<ImportEntity, string> = {
+    leads: 'lead',
+    students: 'student',
+    courses: 'course',
+    admissions: 'admission',
+    expenses: 'expense',
+  };
   await recordAudit(db, ctx, {
     action: 'import',
-    entityType: entity === 'leads' ? 'lead' : 'student',
+    entityType: entityTypeMap[entity],
     summary: `Imported ${result.created} ${entity} from ${preview.fileName}${result.skipped ? ` (${result.skipped} skipped)` : ''}`,
     after: { fileName: preview.fileName, created: result.created, skipped: result.skipped, allowDuplicates: input.allowDuplicates },
   });

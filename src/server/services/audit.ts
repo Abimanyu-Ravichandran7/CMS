@@ -63,5 +63,5 @@ export async function recordAudit(database: DbLike, ctx: RequestContext, entry: 
       requestId: ctx.requestId ?? null,
       ip: ctx.ip ?? null,
     })
-    .run();
+    ;
 }

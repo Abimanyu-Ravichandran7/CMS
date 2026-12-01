@@ -20,6 +20,7 @@ import { cookieSecure, env } from '../../config/env';
 import { db } from '../../db';
 import { refreshTokens, type User } from '../../db/schema';
 import type { DbLike } from '../../db/types';
+import { first } from '../../db/query';
 
 export const ACCESS_COOKIE = 'ims_at';
 export const REFRESH_COOKIE = 'ims_rt';
@@ -117,7 +118,7 @@ export async function issueRefreshToken(
       userAgent: options.userAgent?.slice(0, 300) ?? null,
       ip: options.ip ?? null,
     })
-    .run();
+    ;
   return { token, id, expiresAt };
 }
 
@@ -131,13 +132,13 @@ export type RotationResult =
  */
 export async function rotateRefreshToken(presented: string, meta: IssueOptions = {}): Promise<RotationResult> {
   return await db.transaction(async (tx) => {
-    const row = await tx.select().from(refreshTokens).where(eq(refreshTokens.tokenHash, hashToken(presented))).get();
+    const row = first(await tx.select().from(refreshTokens).where(eq(refreshTokens.tokenHash, hashToken(presented))));
     if (!row) return { ok: false, reason: 'missing' } as const;
     if (row.revokedAt) return { ok: false, reason: 'revoked' } as const;
     if (row.expiresAt.getTime() <= Date.now()) return { ok: false, reason: 'expired' } as const;
 
     if (row.replacedById) {
-      const replacement = await tx.select().from(refreshTokens).where(eq(refreshTokens.id, row.replacedById)).get();
+      const replacement = first(await tx.select().from(refreshTokens).where(eq(refreshTokens.id, row.replacedById)));
       const withinGrace = replacement && Date.now() - replacement.createdAt.getTime() < ROTATION_GRACE_MS;
       if (!withinGrace) {
         // A token that was already exchanged is being replayed: assume theft
@@ -145,13 +146,13 @@ export async function rotateRefreshToken(presented: string, meta: IssueOptions =
         await tx.update(refreshTokens)
           .set({ revokedAt: new Date() })
           .where(and(eq(refreshTokens.familyId, row.familyId), isNull(refreshTokens.revokedAt)))
-          .run();
+          ;
         return { ok: false, reason: 'reused' } as const;
       }
     }
 
     const next = await issueRefreshToken(tx, row.userId, { ...meta, familyId: row.familyId });
-    await tx.update(refreshTokens).set({ replacedById: next.id }).where(eq(refreshTokens.id, row.id)).run();
+    await tx.update(refreshTokens).set({ replacedById: next.id }).where(eq(refreshTokens.id, row.id));
     return { ok: true, userId: row.userId, token: next.token, expiresAt: next.expiresAt } as const;
   });
 }
@@ -159,12 +160,12 @@ export async function rotateRefreshToken(presented: string, meta: IssueOptions =
 /** Revoke the family a presented token belongs to (logout). */
 /** Ends a session's refresh family; returns whose it was (for the login history). */
 export async function revokeRefreshFamily(presented: string): Promise<string | null> {
-  const row = await db.select().from(refreshTokens).where(eq(refreshTokens.tokenHash, hashToken(presented))).get();
+  const row = first(await db.select().from(refreshTokens).where(eq(refreshTokens.tokenHash, hashToken(presented))));
   if (!row) return null;
   await db.update(refreshTokens)
     .set({ revokedAt: new Date() })
     .where(and(eq(refreshTokens.familyId, row.familyId), isNull(refreshTokens.revokedAt)))
-    .run();
+    ;
   return row.userId;
 }
 
@@ -174,7 +175,7 @@ export async function revokeAllForUser(database: DbLike, userId: string): Promis
     .update(refreshTokens)
     .set({ revokedAt: new Date() })
     .where(and(eq(refreshTokens.userId, userId), isNull(refreshTokens.revokedAt)))
-    .run();
+    ;
 }
 
 /* ------------------------------------------------------------------ *

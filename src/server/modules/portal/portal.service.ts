@@ -8,6 +8,7 @@
 import { addDays, type PortalAdmission, type PortalAttendance, type PortalFees, type PortalInstalment, type PortalOverview, type PortalPayment, type PortalPlacement } from '@ims/shared';
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '../../db';
+import { first, rawAll, rawOne } from '../../db/query';
 import { admissions, attendanceRecords, attendanceSessions, batchAssignments, batches, certificates, classSessions, companies, courses, interviews, payments, placementApplications, placementProfiles, students, trainers } from '../../db/schema';
 import { instituteToday } from '../../services/clock';
 import { instalmentPaidSql } from '../../services/ledger';
@@ -21,7 +22,7 @@ import type { RequestContext } from '../../utils/context';
 
 
 async function studentRow(studentId: string) {
-  const s = await db.select().from(students).where(eq(students.id, studentId)).get();
+  const s = first(await db.select().from(students).where(eq(students.id, studentId)));
   if (!s) throw ApiError.notFound('Student');
   return s;
 }
@@ -36,7 +37,7 @@ async function currentBatches(admissionIds: string[]) {
     .leftJoin(trainers, eq(trainers.id, batches.trainerId))
     .where(inArray(batchAssignments.admissionId, admissionIds))
     .orderBy(desc(batchAssignments.assignedOn))
-    .all();
+    ;
   const map = new Map<string, PortalAdmission['batch']>();
   for (const r of rows) {
     const current = map.get(r.admissionId);
@@ -46,14 +47,14 @@ async function currentBatches(admissionIds: string[]) {
 }
 
 async function myAdmissions(studentId: string): Promise<PortalAdmission[]> {
-  const rows = await admissionQuery().where(and(eq(admissions.studentId, studentId), sql`${admissions.status} <> 'cancelled'`)).orderBy(desc(admissions.admissionDate)).all();
+  const rows = await admissionQuery().where(and(eq(admissions.studentId, studentId), sql`${admissions.status} <> 'cancelled'`)).orderBy(desc(admissions.admissionDate));
   const ids = rows.map((r) => r.admission.id);
   const batchMap = await currentBatches(ids);
   const attendance = await countsByAdmission({ admissionIds: ids });
   const today = instituteToday();
   const next = ids.length
-    ? await db.all<{ admissionId: string; dueDate: string; owed: number }>(sql`
-        select i.admission_id as admissionId, i.due_date as dueDate, max(0, i.amount_minor - ${instalmentPaidSql()}) as owed
+    ? await rawAll<{ admissionId: string; dueDate: string; owed: number }>(db, sql`
+        select i.admission_id as "admissionId", i.due_date as "dueDate", greatest(0, i.amount_minor - ${instalmentPaidSql()}) as owed
         from instalments i
         where i.state = 'active' and i.admission_id in (${sql.join(ids.map((id) => sql`${id}`), sql`, `)}) and i.due_date >= ${today}
         order by i.due_date`)
@@ -82,7 +83,7 @@ async function myAdmissions(studentId: string): Promise<PortalAdmission[]> {
 
 /** Batches the student belongs (or belonged) to. */
 async function myBatchIds(studentId: string): Promise<string[]> {
-  return (await db.select({ batchId: batchAssignments.batchId }).from(batchAssignments).where(eq(batchAssignments.studentId, studentId)).all()).map((r) => r.batchId);
+  return (await db.select({ batchId: batchAssignments.batchId }).from(batchAssignments).where(eq(batchAssignments.studentId, studentId))).map((r) => r.batchId);
 }
 
 export async function myClasses(ctx: RequestContext, studentId: string, from: string, to: string) {
@@ -97,12 +98,12 @@ export async function overview(ctx: RequestContext, studentId: string): Promise<
   const s = await studentRow(studentId);
   const today = instituteToday();
   const exams = await portalExams(studentId);
-  const recent = await db.get<{ n: number }>(sql`
+  const recent = await rawOne<{ n: number }>(db, sql`
     select count(*) as n from materials m
-    where m.is_published = 1 and m.deleted_at is null and m.created_at >= ${Date.now() - 14 * 86_400_000}
+    where m.is_published = true and m.deleted_at is null and m.created_at >= ${new Date(Date.now() - 14 * 86_400_000)}
       and m.course_id in (select a.course_id from admissions a where a.student_id = ${studentId} and a.status <> 'cancelled')
       and (m.batch_id is null or m.batch_id in (select ba.batch_id from batch_assignments ba where ba.student_id = ${studentId}))`);
-  const certs = await db.select({ status: certificates.status }).from(certificates).where(eq(certificates.studentId, studentId)).all();
+  const certs = await db.select({ status: certificates.status }).from(certificates).where(eq(certificates.studentId, studentId));
   return {
     student: { id: s.id, studentCode: s.studentCode, fullName: s.fullName, email: s.email, phone: s.phone },
     admissions: await myAdmissions(studentId),
@@ -118,8 +119,8 @@ export async function fees(studentId: string): Promise<PortalFees> {
   const ids = adm.map((a) => a.id);
   const today = instituteToday();
   const instalmentRows = ids.length
-    ? await db.all<{ admissionId: string; sequence: number; kind: string; dueDate: string; amountMinor: number; paid: number }>(sql`
-        select i.admission_id as admissionId, i.sequence, i.kind, i.due_date as dueDate, i.amount_minor as amountMinor, ${instalmentPaidSql()} as paid
+    ? await rawAll<{ admissionId: string; sequence: number; kind: string; dueDate: string; amountMinor: number; paid: number }>(db, sql`
+        select i.admission_id as "admissionId", i.sequence, i.kind, i.due_date as "dueDate", i.amount_minor as "amountMinor", ${instalmentPaidSql()} as paid
         from instalments i
         where i.state = 'active' and i.admission_id in (${sql.join(ids.map((id) => sql`${id}`), sql`, `)})
         order by i.due_date, i.sequence`)
@@ -138,7 +139,7 @@ export async function fees(studentId: string): Promise<PortalFees> {
         .innerJoin(courses, eq(courses.id, admissions.courseId))
         .where(and(inArray(payments.admissionId, ids), eq(payments.status, 'succeeded')))
         .orderBy(desc(payments.paymentDate), desc(payments.receiptNumber))
-        .all())
+        )
         .map(({ p, admissionNumber, courseName }) => ({ id: p.id, receiptNumber: p.receiptNumber, paymentDate: p.paymentDate, admissionNumber, courseName, direction: p.direction, method: p.method, amountMinor: p.amountMinor }))
     : [];
   return { admissions: adm, instalments, payments: paymentRows };
@@ -146,7 +147,7 @@ export async function fees(studentId: string): Promise<PortalFees> {
 
 /** A receipt may be downloaded only by the student it was issued to. */
 export async function assertOwnPayment(studentId: string, paymentId: string): Promise<void> {
-  const p = await db.select({ studentId: payments.studentId, status: payments.status }).from(payments).where(eq(payments.id, paymentId)).get();
+  const p = first(await db.select({ studentId: payments.studentId, status: payments.status }).from(payments).where(eq(payments.id, paymentId)));
   if (!p || p.studentId !== studentId) throw ApiError.notFound('Receipt');
 }
 
@@ -160,7 +161,7 @@ export async function attendance(studentId: string): Promise<PortalAttendance[]>
     .innerJoin(attendanceSessions, eq(attendanceSessions.id, attendanceRecords.attendanceSessionId))
     .where(eq(attendanceRecords.studentId, studentId))
     .orderBy(desc(attendanceSessions.date))
-    .all();
+    ;
   return adm.map((a) => {
     const c = counts.get(a.id) ?? { sessions: 0, present: 0, late: 0, onDuty: 0, absent: 0, holiday: 0 };
     return {
@@ -175,15 +176,15 @@ export async function attendance(studentId: string): Promise<PortalAttendance[]>
 }
 
 export async function placement(studentId: string): Promise<PortalPlacement> {
-  const profile = await db.select().from(placementProfiles).where(eq(placementProfiles.studentId, studentId)).orderBy(desc(placementProfiles.createdAt)).get();
+  const profile = first(await db.select().from(placementProfiles).where(eq(placementProfiles.studentId, studentId)).orderBy(desc(placementProfiles.createdAt)));
   const apps = await db
     .select({ a: placementApplications, companyName: companies.name })
     .from(placementApplications)
     .innerJoin(companies, eq(companies.id, placementApplications.companyId))
     .where(eq(placementApplications.studentId, studentId))
     .orderBy(desc(placementApplications.appliedOn))
-    .all();
-  const rounds = apps.length ? await db.select().from(interviews).where(inArray(interviews.applicationId, apps.map((x) => x.a.id))).orderBy(asc(interviews.scheduledAt)).all() : [];
+    ;
+  const rounds = apps.length ? await db.select().from(interviews).where(inArray(interviews.applicationId, apps.map((x) => x.a.id))).orderBy(asc(interviews.scheduledAt)) : [];
   return {
     profile: profile
       ? { id: profile.id, track: profile.track, stage: profile.stage, eligibleOn: profile.eligibleOn, resumeStatus: profile.resumeStatus, placed: apps.some((x) => x.a.outcome === 'joined') }

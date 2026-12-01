@@ -12,7 +12,7 @@
 
 import { driveApplicantsSchema, driveSchema, type DriveApplicantDto, type DriveDto, type driveListQuerySchema } from '@ims/shared';
 import { and, asc, count, desc, eq, inArray, or, sql, type SQL } from 'drizzle-orm';
-import { alias } from 'drizzle-orm/sqlite-core';
+import { alias } from '../../db/dialect';
 import type { z } from 'zod';
 import { db } from '../../db';
 import { admissions, batches, companies, courses, placementApplications, placementDriveBatches, placementDrives, placementProfiles, students, users, type PlacementProfile } from '../../db/schema';
@@ -24,6 +24,7 @@ import type { RequestContext } from '../../utils/context';
 import { containsText, pageWindow, paginated } from '../../utils/pagination';
 import { notifyUsers, safely } from '../notifications/notifications.service';
 import { advance, ensureCompany } from './placements.service';
+import { first, one } from '../../db/query';
 
 const coordinator = alias(users, 'coordinator');
 
@@ -43,7 +44,7 @@ function query() {
     .leftJoin(coordinator, eq(coordinator.id, placementDrives.coordinatorId));
 }
 
-type Row = Awaited<ReturnType<ReturnType<typeof query>['all']>>[number];
+type Row = Awaited<ReturnType<typeof query>>[number];
 
 async function batchesFor(driveIds: string[]) {
   if (driveIds.length === 0) return new Map<string, DriveDto['batches']>();
@@ -53,7 +54,7 @@ async function batchesFor(driveIds: string[]) {
     .innerJoin(batches, eq(batches.id, placementDriveBatches.batchId))
     .where(inArray(placementDriveBatches.driveId, driveIds))
     .orderBy(asc(batches.batchCode))
-    .all();
+    ;
   const map = new Map<string, DriveDto['batches']>();
   for (const r of rows) map.set(r.driveId, [...(map.get(r.driveId) ?? []), { id: r.id, batchCode: r.batchCode, name: r.name }]);
   return map;
@@ -91,13 +92,13 @@ export async function listDrives(q: z.output<typeof driveListQuerySchema>) {
   if (q.status?.length) conditions.push(inArray(placementDrives.status, q.status));
   if (q.track) conditions.push(eq(placementDrives.track, q.track));
   const where = and(...conditions);
-  const total = (await db.select({ n: count() }).from(placementDrives).innerJoin(companies, eq(companies.id, placementDrives.companyId)).where(where).get())?.n ?? 0;
+  const total = (first(await db.select({ n: count() }).from(placementDrives).innerJoin(companies, eq(companies.id, placementDrives.companyId)).where(where)))?.n ?? 0;
   const { limit, offset } = pageWindow(q.page, q.limit);
-  return paginated(await toDtos(await query().where(where).orderBy(desc(placementDrives.driveDate)).limit(limit).offset(offset).all()), total, q.page, q.limit);
+  return paginated(await toDtos(await query().where(where).orderBy(desc(placementDrives.driveDate)).limit(limit).offset(offset)), total, q.page, q.limit);
 }
 
 export async function getDrive(id: string): Promise<DriveDto> {
-  const row = await query().where(eq(placementDrives.id, id)).get();
+  const row = first(await query().where(eq(placementDrives.id, id)));
   if (!row) throw ApiError.notFound('Placement drive');
   return (await toDtos([row]))[0]!;
 }
@@ -105,11 +106,11 @@ export async function getDrive(id: string): Promise<DriveDto> {
 async function saveBatches(tx: Tx, driveId: string, batchIds: string[]): Promise<void> {
   const unique = [...new Set(batchIds)];
   if (unique.length) {
-    const found = await tx.select({ id: batches.id }).from(batches).where(inArray(batches.id, unique)).all();
+    const found = await tx.select({ id: batches.id }).from(batches).where(inArray(batches.id, unique));
     if (found.length !== unique.length) throw ApiError.validation([{ path: 'batchIds', message: 'One of the batches does not exist' }]);
   }
-  await tx.delete(placementDriveBatches).where(eq(placementDriveBatches.driveId, driveId)).run();
-  for (const batchId of unique) await tx.insert(placementDriveBatches).values({ driveId, batchId }).run();
+  await tx.delete(placementDriveBatches).where(eq(placementDriveBatches.driveId, driveId));
+  for (const batchId of unique) await tx.insert(placementDriveBatches).values({ driveId, batchId });
 }
 
 async function values(tx: Tx, ctx: RequestContext, input: z.output<typeof driveSchema>) {
@@ -133,7 +134,7 @@ async function values(tx: Tx, ctx: RequestContext, input: z.output<typeof driveS
 export async function createDrive(ctx: RequestContext, raw: unknown): Promise<DriveDto> {
   const input = driveSchema.parse(raw);
   const id = await db.transaction(async (tx) => {
-    const row = await tx.insert(placementDrives).values({ ...await values(tx, ctx, input), createdById: ctx.actorId || null }).returning().get();
+    const row = one(await tx.insert(placementDrives).values({ ...await values(tx, ctx, input), createdById: ctx.actorId || null }).returning());
     await saveBatches(tx, row.id, input.batchIds);
     await recordAudit(tx, ctx, { action: 'create', entityType: 'placement_drive', entityId: row.id, summary: `Created placement drive: ${input.roleTitle}`, after: input });
     return row.id;
@@ -143,14 +144,14 @@ export async function createDrive(ctx: RequestContext, raw: unknown): Promise<Dr
 }
 
 export async function updateDrive(ctx: RequestContext, id: string, raw: unknown): Promise<DriveDto> {
-  const existing = await db.select().from(placementDrives).where(eq(placementDrives.id, id)).get();
+  const existing = first(await db.select().from(placementDrives).where(eq(placementDrives.id, id)));
   if (!existing) throw ApiError.notFound('Placement drive');
   const input = driveSchema.parse(raw);
-  if (existing.track !== input.track && ((await db.select({ n: count() }).from(placementApplications).where(eq(placementApplications.driveId, id)).get())?.n ?? 0) > 0) {
+  if (existing.track !== input.track && ((first(await db.select({ n: count() }).from(placementApplications).where(eq(placementApplications.driveId, id))))?.n ?? 0) > 0) {
     throw ApiError.conflict('Students have applied, so the track cannot change.', 'HAS_APPLICANTS');
   }
   await db.transaction(async (tx) => {
-    await tx.update(placementDrives).set(await values(tx, ctx, input)).where(eq(placementDrives.id, id)).run();
+    await tx.update(placementDrives).set(await values(tx, ctx, input)).where(eq(placementDrives.id, id));
     await saveBatches(tx, id, input.batchIds);
     await recordAudit(tx, ctx, { action: 'update', entityType: 'placement_drive', entityId: id, summary: `Updated placement drive: ${input.roleTitle}${existing.status !== input.status ? ` (${existing.status} → ${input.status})` : ''}` });
   });
@@ -168,7 +169,7 @@ async function announce(driveId: string): Promise<void> {
       .from(students)
       .innerJoin(users, eq(users.id, students.userId))
       .where(and(eq(users.isActive, true), inArray(students.id, profiles.length ? profiles.map((p) => p.studentId) : ['-'])))
-      .all())
+      )
       .map((r) => r.userId!)
       .filter(Boolean);
     await notifyUsers(userIds, { type: 'drive_open', severity: 'success', title: `Placement drive: ${drive.companyName} is hiring a ${drive.roleTitle}`, body: drive.applyBy ? `Apply by ${drive.applyBy}` : null, link: '/portal/placements', entityType: 'placement_drive', entityId: driveId, dedupeKey: `drive_open:${driveId}` });
@@ -188,7 +189,7 @@ async function eligibleProfiles(drive: Pick<DriveDto, 'track' | 'batches'>, data
         batchIds.length ? sql`${placementProfiles.admissionId} in (select ba.admission_id from batch_assignments ba where ba.batch_id in (${sql.join(batchIds.map((b) => sql`${b}`), sql`, `)}))` : undefined,
       ),
     )
-    .all();
+    ;
 }
 
 /** Why this profile cannot apply to this drive now, or null when it can. */
@@ -205,13 +206,13 @@ export async function applyBlocker(drive: DriveDto, profile: PlacementProfile | 
 
 /** Create the drive application for one profile (inside a transaction). */
 async function applyProfile(tx: Tx, ctx: RequestContext, drive: DriveDto, profile: PlacementProfile, source: string): Promise<string | null> {
-  const existing = await tx.select({ id: placementApplications.id }).from(placementApplications).where(and(eq(placementApplications.driveId, drive.id), eq(placementApplications.profileId, profile.id))).get();
+  const existing = first(await tx.select({ id: placementApplications.id }).from(placementApplications).where(and(eq(placementApplications.driveId, drive.id), eq(placementApplications.profileId, profile.id))));
   if (existing) return null;
-  const row = await tx
+  const row = one(await tx
     .insert(placementApplications)
     .values({ driveId: drive.id, profileId: profile.id, studentId: profile.studentId, companyId: drive.companyId, jobTitle: drive.roleTitle, location: drive.location, appliedOn: instituteToday(), source, createdById: ctx.actorId || null })
     .returning()
-    .get();
+    );
   await advance(tx, profile, 'applied');
   await recordAudit(tx, ctx, { action: 'create', entityType: 'placement_application', entityId: row.id, summary: `Applied to the ${drive.companyName} drive (${drive.roleTitle})` });
   return row.id;
@@ -225,7 +226,7 @@ export async function addApplicants(ctx: RequestContext, driveId: string, raw: u
   let added = 0;
   await db.transaction(async (tx) => {
     for (const profileId of [...new Set(profileIds)]) {
-      const profile = await tx.select().from(placementProfiles).where(eq(placementProfiles.id, profileId)).get() ?? null;
+      const profile = first(await tx.select().from(placementProfiles).where(eq(placementProfiles.id, profileId))) ?? null;
       // Staff may add before the drive opens or after apply-by closes.
       const reason = await applyBlocker({ ...drive, status: 'open', applyBy: null }, profile, instituteToday(), tx);
       if (reason) {
@@ -242,7 +243,7 @@ export async function addApplicants(ctx: RequestContext, driveId: string, raw: u
 /** A student applies themselves. */
 export async function applyAsStudent(ctx: RequestContext, studentId: string, driveId: string): Promise<{ applicationId: string }> {
   const drive = await getDrive(driveId);
-  const profile = await db.select().from(placementProfiles).where(and(eq(placementProfiles.studentId, studentId), eq(placementProfiles.track, drive.track))).orderBy(desc(placementProfiles.createdAt)).get() ?? null;
+  const profile = first(await db.select().from(placementProfiles).where(and(eq(placementProfiles.studentId, studentId), eq(placementProfiles.track, drive.track))).orderBy(desc(placementProfiles.createdAt))) ?? null;
   const reason = await applyBlocker(drive, profile);
   if (reason) throw ApiError.unprocessable(reason, 'CANNOT_APPLY');
   const id = await db.transaction(async (tx) => await applyProfile(tx, ctx, drive, profile!, 'Placement drive (student)'));
@@ -268,20 +269,20 @@ export async function driveApplicants(driveId: string): Promise<DriveApplicantDt
     .innerJoin(courses, eq(courses.id, admissions.courseId))
     .where(eq(placementApplications.driveId, driveId))
     .orderBy(asc(students.fullName))
-    .all())
+    )
     .map((r) => ({ applicationId: r.a.id, profileId: r.a.profileId, studentId: r.a.studentId, studentName: r.studentName, studentCode: r.studentCode, courseName: r.courseName, appliedOn: r.a.appliedOn, outcome: r.a.outcome, interviews: r.interviews }));
 }
 
 /** Drives a student can see: open ones on their tracks (closed ones they applied to stay visible). */
 export async function drivesForStudent(studentId: string): Promise<(DriveDto & { applied: boolean; canApply: boolean; blockedReason: string | null })[]> {
-  const profiles = await db.select().from(placementProfiles).where(eq(placementProfiles.studentId, studentId)).all();
-  const applied = new Set((await db.select({ driveId: placementApplications.driveId }).from(placementApplications).where(and(eq(placementApplications.studentId, studentId), sql`${placementApplications.driveId} is not null`)).all()).map((r) => r.driveId!));
+  const profiles = await db.select().from(placementProfiles).where(eq(placementProfiles.studentId, studentId));
+  const applied = new Set((await db.select({ driveId: placementApplications.driveId }).from(placementApplications).where(and(eq(placementApplications.studentId, studentId), sql`${placementApplications.driveId} is not null`))).map((r) => r.driveId!));
   const tracks = [...new Set(profiles.map((p) => p.track))];
   if (tracks.length === 0 && applied.size === 0) return [];
   const visible: SQL[] = [];
   if (tracks.length) visible.push(and(eq(placementDrives.status, 'open'), inArray(placementDrives.track, tracks))!);
   if (applied.size) visible.push(inArray(placementDrives.id, [...applied]));
-  const rows = await query().where(or(...visible)).orderBy(asc(placementDrives.driveDate)).all();
+  const rows = await query().where(or(...visible)).orderBy(asc(placementDrives.driveDate));
   return (await Promise.all((await toDtos(rows)).map(async (d) => {
     const profile = profiles.filter((p) => p.track === d.track).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0] ?? null;
     const isApplied = applied.has(d.id);

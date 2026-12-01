@@ -6,6 +6,7 @@
 
 import type { AccountType, JobRole, Role } from './constants/roles';
 import type { DateRange } from './dates';
+import type { ImportEntity } from './schemas/system';
 
 export interface SessionUser {
   id: string;
@@ -64,6 +65,16 @@ export interface SessionResponse {
   user: SessionUser;
   institute: InstituteInfo;
   csrfToken: string;
+  /** Invitation id selected or created during Interview Portal candidate sign-in. */
+  selectedAssessmentId?: string | null;
+}
+
+export interface AssessmentModuleOption {
+  id: string;
+  title: string;
+  topic: string | null;
+  durationMinutes: number;
+  questionCount: number;
 }
 
 export interface UserSummary {
@@ -182,6 +193,8 @@ export interface LeadDto {
   counsellorId: string | null;
   counsellorName: string | null;
   followUpDate: string | null;
+  yearOfPassing: number | null;
+  batchTiming: string | null;
   priority: 'low' | 'medium' | 'high';
   status: string;
   lostReason: string | null;
@@ -588,6 +601,7 @@ export interface BatchDto {
   capacity: number;
   enrolled: number;
   seatsLeft: number;
+  batchTiming: string | null;
   schedule: string | null;
   status: string;
   notes: string | null;
@@ -708,6 +722,23 @@ export interface CompanyDto {
   joined: number;
 }
 
+export interface CompletedAssessmentCandidateDto {
+  applicationId: string;
+  candidateName: string;
+  email: string;
+  phone: string;
+  qualification: string | null;
+  experience: string | null;
+  jobTitle: string | null;
+  assessmentId: string;
+  assessmentTitle: string;
+  score: number | null;
+  totalMarks: number | null;
+  percent: number | null;
+  passed: boolean | null;
+  submittedAt: string;
+}
+
 export interface PlacementFunnel {
   /** Became eligible in the period (the cohort). */
   eligible: number;
@@ -753,6 +784,9 @@ export interface ReportFilterEcho {
   leadSourceName: string | null;
   counsellorId: string | null;
   counsellorName: string | null;
+  batchTiming: string | null;
+  yearOfPassing: number | null;
+  interviewStatus: string | null;
 }
 
 export interface ReportFinanceSummary {
@@ -899,12 +933,22 @@ export interface DashboardBatchProgress {
   name: string;
   courseName: string;
   status: string;
+  batchTiming: string | null;
   startDate: string;
   endDate: string | null;
   capacity: number;
   enrolled: number;
   /** Share of the calendar elapsed, 0..1; null without an end date. */
   progress: number | null;
+}
+
+export interface DashboardInterviewStats {
+  total: number;
+  scheduled: number;
+  attended: number;
+  notAttended: number;
+  rescheduled: number;
+  cancelled: number;
 }
 
 export interface DashboardData extends ReportDataset {
@@ -921,6 +965,8 @@ export interface DashboardData extends ReportDataset {
     pendingExpenseApprovals: number | null;
     activeLoans: number | null;
   };
+  /** Interview attendance statistics across the active dashboard filters. */
+  interviewStats: DashboardInterviewStats;
   /** The 12 months ending with the period. */
   monthly: { month: string; admissions: number; leads: number; netCollectedMinor: number | null }[];
   batches: DashboardBatchProgress[];
@@ -1022,12 +1068,36 @@ export interface ImportRowResult {
   duplicates: { kind: 'existing' | 'in_file'; label: string }[];
 }
 
+export interface ImportColumnInfo {
+  /** 0-based column index in the uploaded sheet. */
+  index: number;
+  /** Original header text from the spreadsheet. */
+  header: string;
+  /** CRM field key this column maps to, or null if skipped. */
+  mappedField: string | null;
+  /** Sample non-empty values from the column to help verify mapping. */
+  samples: string[];
+}
+
+export interface ImportFieldSpec {
+  key: string;
+  label: string;
+  required: boolean;
+  hint?: string;
+}
+
 export interface ImportPreview {
   token: string;
-  entity: 'leads' | 'students';
+  entity: ImportEntity;
   fileName: string;
+  sheetName: string | null;
+  sheetNames: string[];
+  headerRow: number;
   expiresAt: string;
   columns: string[];
+  detectedColumns: ImportColumnInfo[];
+  availableFields: ImportFieldSpec[];
+  missingRequired: string[];
   rows: ImportRowResult[];
   summary: { total: number; valid: number; invalid: number; duplicates: number };
 }

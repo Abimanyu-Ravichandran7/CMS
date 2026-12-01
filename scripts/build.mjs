@@ -4,7 +4,7 @@
  * Why bundle instead of running `tsc`: the @ims/shared workspace is consumed as
  * TypeScript source, which Node cannot execute. esbuild inlines it (and the
  * server's own modules) while leaving real npm dependencies external -- they
- * are installed in production as usual, and libSQL and Argon2 load native
+ * are installed in production as usual, and Argon2 loads native
  * binaries that must never be bundled.
  *
  * dist/vercel.js is the Vercel Function (see src/vercel.ts, index.js and

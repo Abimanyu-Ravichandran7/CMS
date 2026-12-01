@@ -1,9 +1,12 @@
 import { useState, useEffect } from 'react';
+import { Link } from 'react-router';
 import { contentApi } from '../api/contentApi.js';
+import { placementAdminApi } from '../api/placementApi.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { ShimmerPanel } from '../../components/ui/States';
 import { useToast } from '../../context/ToastContext';
 import PageHeader, { SECTION } from '../components/PageHeader.jsx';
+import PlacementQuickForm from '../components/forms/PlacementQuickForm.jsx';
 
 const DEFAULT_ABOUT_STATS = [
   { num: '20', label: 'MoUs signed' },
@@ -355,6 +358,15 @@ function PageEditor({ page, onBack }) {
 export default function ContentManagement() {
   const { hasPermission } = useAuth();
   const [editing, setEditing] = useState(null);
+  const [placementCount, setPlacementCount] = useState(null);
+
+  useEffect(() => {
+    if (!hasPermission('placement.read')) return;
+    placementAdminApi
+      .list()
+      .then((res) => setPlacementCount((res.data?.placements || []).length))
+      .catch(() => {});
+  }, [hasPermission]);
 
   const PERMS = {
     home: 'home.update', about: 'about.update', business: 'business.update',
@@ -399,6 +411,31 @@ export default function ContentManagement() {
           </a>
         ))}
       </div>
+
+      {hasPermission('placement.create') && (
+        <div className="admin-card" style={{ marginTop: '24px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap', marginBottom: '16px' }}>
+            <div>
+              <h3 style={{ margin: 0 }}>Add Upcoming Placement Photo</h3>
+              <p style={{ margin: '4px 0 0', fontSize: '13px', color: 'var(--admin-muted)' }}>
+                Upload a newly placed student photo or designed poster. Published entries appear automatically on Learnings → Explore All Programs
+                {placementCount !== null ? ` (${placementCount} currently saved)` : ''}.
+              </p>
+            </div>
+            <Link to="/admin/placements" className="admin-btn ghost">
+              Manage All Placements →
+            </Link>
+          </div>
+          <PlacementQuickForm
+            onSaved={() => {
+              placementAdminApi
+                .list()
+                .then((res) => setPlacementCount((res.data?.placements || []).length))
+                .catch(() => {});
+            }}
+          />
+        </div>
+      )}
         </>
       )}
     </div>

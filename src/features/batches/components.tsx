@@ -1,4 +1,4 @@
-import { BATCH_STATUSES, batchSchema, todayInZone, type BatchDto, type BatchInput, type QueueItem } from '@ims/shared';
+import { BATCH_STATUSES, BATCH_TIMINGS, todayInZone, type BatchDto, type BatchInput, type QueueItem } from '@ims/shared';
 import { TriangleAlert } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '@/auth/AuthProvider';
@@ -12,6 +12,7 @@ import { cn } from '@/lib/cn';
 import { handleFormError, useZodForm } from '@/lib/forms';
 import { getFormatConfig, humanize } from '@/utils/format';
 import { toOptions, useCourses } from '../shared/hooks';
+import { batchFormRequiredSchema } from '../shared/requiredForms';
 import { useBatchMutation, useTrainers } from './api';
 
 /** Capacity meter: fill carries severity, the words carry the meaning. */
@@ -41,11 +42,11 @@ export function BatchFormDrawer({ batch, open, onOpenChange }: { batch: BatchDto
   const defaults = useMemo<BatchInput>(
     () =>
       batch
-        ? { batchCode: batch.batchCode, name: batch.name, courseId: batch.courseId, trainerId: batch.trainerId ?? '', startDate: batch.startDate, endDate: batch.endDate ?? '', capacity: batch.capacity, schedule: batch.schedule ?? '', status: batch.status as BatchInput['status'], notes: batch.notes ?? '' }
-        : { batchCode: '', name: '', courseId: '', trainerId: '', startDate: todayInZone(getFormatConfig().timeZone), endDate: '', capacity: 25, schedule: '', status: 'planned', notes: '' },
+        ? { batchCode: batch.batchCode, name: batch.name, courseId: batch.courseId, trainerId: batch.trainerId ?? '', startDate: batch.startDate, endDate: batch.endDate ?? '', capacity: batch.capacity, batchTiming: (batch.batchTiming as BatchInput['batchTiming']) ?? '', schedule: batch.schedule ?? '', status: batch.status as BatchInput['status'], notes: batch.notes ?? '' }
+        : { batchCode: '', name: '', courseId: '', trainerId: '', startDate: todayInZone(getFormatConfig().timeZone), endDate: '', capacity: 25, batchTiming: '', schedule: '', status: 'planned', notes: '' },
     [batch],
   );
-  const form = useZodForm(batchSchema, { defaultValues: defaults });
+  const form = useZodForm(batchFormRequiredSchema, { defaultValues: defaults });
   useEffect(() => {
     if (open) form.reset(defaults);
   }, [open, defaults, form]);
@@ -71,13 +72,18 @@ export function BatchFormDrawer({ batch, open, onOpenChange }: { batch: BatchDto
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Course" error={errors.courseId?.message} required><Select placeholder="Select…" options={toOptions(courses.data)} {...form.register('courseId')} /></Field>
-            <Field label="Trainer" error={errors.trainerId?.message}><Select placeholder="Not assigned" options={toOptions(trainers.data?.filter((t) => t.isActive))} {...form.register('trainerId')} /></Field>
+            <Field label="Trainer" error={errors.trainerId?.message} required><Select placeholder="Select trainer…" options={toOptions(trainers.data?.filter((t) => t.isActive))} {...form.register('trainerId')} /></Field>
             <Field label="Starts" error={errors.startDate?.message} required><Input type="date" {...form.register('startDate')} /></Field>
             <Field label="Ends" error={errors.endDate?.message}><Input type="date" {...form.register('endDate')} /></Field>
             <Field label="Capacity" error={errors.capacity?.message} required><Input type="number" min={1} max={1000} {...form.register('capacity')} /></Field>
-            <Field label="Status" error={errors.status?.message}><Select options={BATCH_STATUSES.map((s) => ({ value: s, label: humanize(s) }))} {...form.register('status')} /></Field>
+            <Field label="Status" error={errors.status?.message} required><Select options={BATCH_STATUSES.map((s) => ({ value: s, label: humanize(s) }))} {...form.register('status')} /></Field>
           </div>
-          <Field label="Schedule" hint="e.g. Mon/Wed/Fri 7-9 PM" error={errors.schedule?.message}><Input {...form.register('schedule')} /></Field>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Batch timing" error={errors.batchTiming?.message} required>
+              <Select placeholder="Select time slot…" options={BATCH_TIMINGS.map((t) => ({ value: t, label: t }))} {...form.register('batchTiming')} />
+            </Field>
+            <Field label="Schedule days / notes" hint="e.g. Mon–Fri or Weekends" error={errors.schedule?.message} required><Input {...form.register('schedule')} /></Field>
+          </div>
           <Field label="Notes"><Textarea rows={2} {...form.register('notes')} /></Field>
         </form>
       </DrawerContent>

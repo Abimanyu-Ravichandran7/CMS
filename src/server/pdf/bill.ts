@@ -1,122 +1,298 @@
 /**
- * A bill from the bill generator, laid out like the institute's printed
- * receipts: logo and issuer, bill number and date, the payer, the fee heads
- * with the total in words, payment details, the note, the signature image
- * and signatory, the terms, and the link to check it.
+ * Formal A4 receipt PDF modeled on digital-receipt-generator/ReceiptDocument.tsx:
+ * crimson frame (#8b0000), centered institute header, RECEIPT pill, dotted
+ * payer fields, 6-row fee schedule, amount in words, payment details, 2-column
+ * Terms & Conditions / Refund of Fee, dual signatures, and crimson footer note.
  */
 
-import { FEE_HEAD_LABELS, formatDateOnly, formatMoney, type FeeHead, type InstituteInfo, type ReceiptIssuer } from '@ims/shared';
+import {
+  DEFAULT_RECEIPT_NOTE,
+  DEFAULT_RECEIPT_TERMS,
+  FEE_HEAD_LABELS,
+  FEE_HEADS,
+  formatDateOnly,
+  formatMoney,
+  parseTerms,
+  splitTermsIntoColumns,
+  type FeeHead,
+  type InstituteInfo,
+  type ReceiptIssuer,
+  type TermsEntry,
+} from '@ims/shared';
+import PDFDocument from 'pdfkit';
 import type { BillDto } from '../modules/bills/bills.service';
-import { createDocument, drawHeader, drawTable, PDF_COLORS, stampFooters, toBuffer } from './document';
+import { createDocument, getLogoBuffer, PDF_COLORS, toBuffer, type Doc } from './document';
+
+const CRIMSON = '#8b0000';
+const CRIMSON_SOFT = '#fbeeee';
+const CRIMSON_TINT = '#fdf7f7';
+const CRIMSON_RULE = '#e5d6d6';
+const GRID_RULE = '#9ca3af';
 
 const label = (value: string) => value.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
+
+function drawDottedField(doc: Doc, x: number, width: number, y: number, fieldLabel: string, value: string): number {
+  doc.font('Inter-SemiBold').fontSize(9.5).fillColor('#000000').text(`${fieldLabel}:`, x, y, { continued: false });
+  const labelW = doc.widthOfString(`${fieldLabel}:`) + 8;
+  const lineX = x + labelW;
+  const lineW = Math.max(40, width - labelW);
+  doc.font('Inter').fontSize(9.5).fillColor('#000000').text(value || '—', lineX + 3, y, { width: lineW - 6 });
+  const baseline = Math.max(y + 13, doc.y + 1);
+  doc.save().strokeColor('#000000').lineWidth(0.6).dash(1.5, { space: 2 }).moveTo(lineX, baseline).lineTo(x + width, baseline).stroke().undash().restore();
+  return baseline + 7;
+}
+
+function measureTermsColumn(doc: Doc, entries: TermsEntry[], colWidth: number): number {
+  let h = 0;
+  for (let i = 0; i < entries.length; i += 1) {
+    const entry = entries[i]!;
+    if (entry.kind === 'heading') {
+      if (i > 0) h += 4;
+      doc.font('Inter-SemiBold').fontSize(7.2);
+      h += doc.heightOfString(entry.text, { width: colWidth }) + 2;
+    } else {
+      doc.font('Inter').fontSize(6.6);
+      h += doc.heightOfString(entry.text, { width: colWidth - 13 }) + 1.5;
+    }
+  }
+  return h;
+}
+
+function drawTermsColumn(doc: Doc, entries: TermsEntry[], x: number, y: number, colWidth: number): void {
+  let cy = y;
+  for (let i = 0; i < entries.length; i += 1) {
+    const entry = entries[i]!;
+    if (entry.kind === 'heading') {
+      if (i > 0) cy += 4;
+      doc.font('Inter-SemiBold').fontSize(7.2).fillColor(CRIMSON).text(entry.text, x, cy, { width: colWidth });
+      cy = doc.y + 1.5;
+    } else {
+      doc.font('Inter-SemiBold').fontSize(6.6).fillColor('#000000').text(entry.number ? `${entry.number}.` : '', x, cy, { width: 12 });
+      doc.font('Inter').fontSize(6.6).fillColor('#000000').text(entry.text, x + 12, cy, { width: colWidth - 12 });
+      cy = doc.y + 1.5;
+    }
+  }
+}
 
 export async function renderBillPdf(
   bill: BillDto,
   issuer: ReceiptIssuer,
   institute: InstituteInfo,
   images: { logo: Buffer | null; signature: Buffer | null },
-  generatedAt: Date,
-  timeZone: string,
+  _generatedAt: Date,
+  _timeZone: string,
 ): Promise<Buffer> {
   const money = (minor: number) => formatMoney(minor, { currency: institute.currency, locale: institute.locale });
-  const doc = createDocument(`Bill ${bill.billNumber}`);
-  const left = doc.page.margins.left;
-  const width = doc.page.width - left - doc.page.margins.right;
+  const doc = createDocument(`Receipt ${bill.billNumber}`);
+  doc.page.margins = { top: 20, bottom: 20, left: 20, right: 20 };
 
-  drawHeader(
-    doc,
-    {
-      name: issuer.legalName || issuer.name,
-      logo: images.logo,
-      lines: [
-        issuer.address,
-        [issuer.phone, issuer.email, issuer.website].filter(Boolean).join(' · '),
-        [issuer.cin ? `CIN ${issuer.cin}` : null, issuer.taxId ? `GSTIN ${issuer.taxId}` : null].filter(Boolean).join(' · '),
-      ].filter((line): line is string => !!line),
-    },
-    'RECEIPT',
-    [`No. ${bill.billNumber}`, `Date ${formatDateOnly(bill.billDate, institute.locale)}`],
-  );
+  const pageW = doc.page.width;
+  const pageH = doc.page.height;
+  const frameX = 20;
+  const frameY = 20;
+  const frameW = pageW - 40;
+  const frameH = pageH - 40;
+  const innerX = frameX + 24;
+  const innerW = frameW - 48;
+
+  // Outer formal border + 5pt crimson top accent matching .rd-frame
+  doc.save().lineWidth(1.2).strokeColor(CRIMSON).rect(frameX, frameY, frameW, frameH).stroke().restore();
+  doc.save().fillColor(CRIMSON).rect(frameX, frameY, frameW, 5).fill().restore();
+
+  let y = frameY + 14;
+
+  const logo = images.logo ?? getLogoBuffer();
+  if (logo) {
+    try {
+      doc.image(logo, innerX + (innerW - 110) / 2, y, { fit: [110, 38], align: 'center' });
+      y += 42;
+    } catch {
+      // Skip unreadable logo buffer
+    }
+  }
+
+  const companyName = (issuer.legalName || issuer.name).toUpperCase();
+  doc.font('Inter-SemiBold').fontSize(15).fillColor(CRIMSON).text(companyName, innerX, y, { width: innerW, align: 'center' });
+  y = doc.y + 4;
+
+  // Solid crimson RECEIPT badge
+  const badgeW = 104;
+  const badgeH = 18;
+  const badgeX = innerX + (innerW - badgeW) / 2;
+  doc.save().fillColor(CRIMSON).rect(badgeX, y, badgeW, badgeH).fill().restore();
+  doc.font('Inter-SemiBold').fontSize(10).fillColor('#ffffff').text('RECEIPT', badgeX, y + 3.5, { width: badgeW, align: 'center' });
+  y += badgeH + 5;
+
+  if (issuer.address) {
+    doc.font('Inter').fontSize(8.2).fillColor('#000000').text(issuer.address.toUpperCase(), innerX, y, { width: innerW, align: 'center' });
+    y = doc.y + 2;
+  }
+  const registration = [issuer.cin ? `CIN: ${issuer.cin}` : null, issuer.taxId ? `GSTIN: ${issuer.taxId}` : null].filter(Boolean).join('   |   ');
+  if (registration) {
+    doc.font('Inter-SemiBold').fontSize(8).fillColor('#000000').text(registration, innerX, y, { width: innerW, align: 'center' });
+    y = doc.y + 2;
+  }
+  const contact = [issuer.phone ? `Ph: ${issuer.phone}` : null, issuer.email, issuer.website].filter(Boolean).join('  |  ');
+  if (contact) {
+    doc.font('Inter').fontSize(7.8).fillColor('#000000').text(contact, innerX, y, { width: innerW, align: 'center' });
+    y = doc.y + 3;
+  }
+
+  y += 4;
+  doc.save().lineWidth(1.5).strokeColor(CRIMSON).moveTo(innerX, y).lineTo(innerX + innerW, y).stroke().restore();
+  y += 10;
 
   if (bill.status === 'cancelled') {
     doc.save();
-    doc.rotate(-30, { origin: [doc.page.width / 2, doc.page.height / 2] });
-    doc.font('Inter-SemiBold').fontSize(80).fillColor(PDF_COLORS.danger).opacity(0.12);
-    doc.text('CANCELLED', 0, doc.page.height / 2 - 60, { width: doc.page.width, align: 'center' });
+    doc.rotate(-30, { origin: [pageW / 2, pageH / 2] });
+    doc.font('Inter-SemiBold').fontSize(76).fillColor(PDF_COLORS.danger).opacity(0.12);
+    doc.text('CANCELLED', 0, pageH / 2 - 55, { width: pageW, align: 'center' });
     doc.restore();
     doc.opacity(1);
   }
 
-  doc.font('Inter').fontSize(9).fillColor(PDF_COLORS.subtle).text('Received with thanks from', left, doc.y);
-  doc.font('Inter-SemiBold').fontSize(13).fillColor(PDF_COLORS.ink).text(bill.payerName);
-  const details = [bill.courseName, bill.address].filter(Boolean).join(' · ');
-  if (details) doc.font('Inter').fontSize(9).fillColor(PDF_COLORS.muted).text(details, { width });
-  doc.y += 12;
+  // Receipt No & Date row
+  doc.font('Inter-SemiBold').fontSize(9.5).fillColor('#000000').text('Receipt No:', innerX, y);
+  doc.font('Inter-SemiBold').fontSize(11.5).fillColor(CRIMSON).text(String(bill.billNumber ?? 'DRAFT'), innerX + 60, y - 1.5, { width: 92, align: 'center' });
+  doc.save().strokeColor('#000000').lineWidth(0.6).dash(1.5, { space: 2 }).moveTo(innerX + 60, y + 13).lineTo(innerX + 152, y + 13).stroke().undash().restore();
 
-  drawTable(
-    doc,
-    [
-      { header: 'Particulars', width: width * 0.7 },
-      { header: 'Amount', width: width * 0.3, align: 'right' },
-    ],
-    [...bill.feeHeads.map((l) => [FEE_HEAD_LABELS[l.head as FeeHead] ?? l.head, money(l.amountMinor)]), ['Total', money(bill.totalMinor)]],
-    { zebra: true, boldLastRow: true },
-  );
-  doc.font('Inter').fontSize(9).fillColor(PDF_COLORS.muted).text(`Amount in words: ${bill.amountInWords}`, left, doc.y, { width });
-  doc.y += 8;
-  drawTable(
-    doc,
-    [
-      { header: 'Paid by', width: width * 0.35 },
-      { header: 'Reference', width: width * 0.65 },
-    ],
-    [[label(bill.method), bill.referenceNumber ?? '—']],
-  );
+  const dateRightX = innerX + innerW - 140;
+  doc.font('Inter-SemiBold').fontSize(9.5).fillColor('#000000').text('Date:', dateRightX, y);
+  doc.font('Inter-SemiBold').fontSize(9.5).fillColor('#000000').text(formatDateOnly(bill.billDate, institute.locale), dateRightX + 34, y, { width: 104, align: 'center' });
+  doc.save().strokeColor('#000000').lineWidth(0.6).dash(1.5, { space: 2 }).moveTo(dateRightX + 34, y + 13).lineTo(innerX + innerW, y + 13).stroke().undash().restore();
+  y += 22;
+
+  y = drawDottedField(doc, innerX, innerW, y, 'Name of Student', bill.payerName);
+  y = drawDottedField(doc, innerX, innerW, y, 'Name of Course', bill.courseName ?? '—');
+  y = drawDottedField(doc, innerX, innerW, y, 'Address', bill.address ?? '—');
+  y += 4;
+
+  // 6-row fee schedule table matching ReceiptDocument.tsx
+  const snoW = 44;
+  const amtW = 132;
+  const partW = innerW - snoW - amtW;
+  const sym = institute.currency === 'INR' ? '₹' : institute.currency;
+
+  const thH = 20;
+  doc.save().fillColor(CRIMSON).rect(innerX, y, innerW, thH).fill().restore();
+  doc.font('Inter-SemiBold').fontSize(8.8).fillColor('#ffffff');
+  doc.text('S.No.', innerX + 6, y + 5, { width: snoW - 12, align: 'center' });
+  doc.text('Particulars', innerX + snoW + 8, y + 5, { width: partW - 16 });
+  doc.text(`Amount (${sym})`, innerX + snoW + partW + 8, y + 5, { width: amtW - 16, align: 'right' });
+  y += thH;
+
+  const headAmounts = new Map(bill.feeHeads.map((l) => [l.head, l.amountMinor]));
+  const rowH = 17;
+  FEE_HEADS.forEach((head, idx) => {
+    doc.save().strokeColor(GRID_RULE).lineWidth(0.5);
+    doc.moveTo(innerX, y).lineTo(innerX, y + rowH);
+    doc.moveTo(innerX + snoW, y).lineTo(innerX + snoW, y + rowH);
+    doc.moveTo(innerX + snoW + partW, y).lineTo(innerX + snoW + partW, y + rowH);
+    doc.moveTo(innerX + innerW, y).lineTo(innerX + innerW, y + rowH);
+    doc.moveTo(innerX, y + rowH).lineTo(innerX + innerW, y + rowH).stroke().restore();
+
+    doc.font('Inter').fontSize(8.8).fillColor('#000000');
+    doc.text(String(idx + 1), innerX + 6, y + 4, { width: snoW - 12, align: 'center' });
+    doc.text(FEE_HEAD_LABELS[head as FeeHead] ?? head, innerX + snoW + 8, y + 4, { width: partW - 16 });
+    doc.text(money(headAmounts.get(head) ?? 0), innerX + snoW + partW + 8, y + 4, { width: amtW - 16, align: 'right' });
+    y += rowH;
+  });
+
+  // TOTAL row
+  const totH = 21;
+  doc.save().fillColor(CRIMSON_SOFT).rect(innerX, y, innerW, totH).fill().restore();
+  doc.save().strokeColor(CRIMSON).lineWidth(1.4).moveTo(innerX, y).lineTo(innerX + innerW, y).stroke().restore();
+  doc.save().strokeColor(GRID_RULE).lineWidth(0.5);
+  doc.moveTo(innerX, y).lineTo(innerX, y + totH);
+  doc.moveTo(innerX + snoW + partW, y).lineTo(innerX + snoW + partW, y + totH);
+  doc.moveTo(innerX + innerW, y).lineTo(innerX + innerW, y + totH);
+  doc.moveTo(innerX, y + totH).lineTo(innerX + innerW, y + totH).stroke().restore();
+
+  doc.font('Inter-SemiBold').fontSize(9.5).fillColor(CRIMSON);
+  doc.text('TOTAL', innerX + 8, y + 5, { width: snoW + partW - 18, align: 'right' });
+  doc.text(money(bill.totalMinor), innerX + snoW + partW + 8, y + 5, { width: amtW - 16, align: 'right' });
+  y += totH + 8;
+
+  // Total Amount in Words shaded box
+  const wordsH = 30;
+  doc.save().fillColor(CRIMSON_TINT).strokeColor('#d6c4c4').lineWidth(0.8).rect(innerX, y, innerW, wordsH).fillAndStroke().restore();
+  doc.font('Inter-SemiBold').fontSize(7).fillColor('#000000').text('TOTAL AMOUNT IN WORDS', innerX + 10, y + 4);
+  doc.font('Inter-SemiBold').fontSize(9).fillColor('#000000').text(bill.amountInWords, innerX + 10, y + 14, { width: innerW - 20 });
+  y += wordsH + 7;
+
+  // Payment Method & Transaction Reference boxes
+  const payGap = 12;
+  const payBoxW = (innerW - payGap) / 2;
+  const payBoxH = 30;
+  doc.save().strokeColor(CRIMSON_RULE).lineWidth(0.8).rect(innerX, y, payBoxW, payBoxH).stroke().restore();
+  doc.font('Inter-SemiBold').fontSize(7).fillColor('#000000').text('PAYMENT METHOD', innerX + 10, y + 4);
+  doc.font('Inter-SemiBold').fontSize(9).fillColor('#000000').text(label(bill.method), innerX + 10, y + 14, { width: payBoxW - 20 });
+
+  const refBoxX = innerX + payBoxW + payGap;
+  doc.save().strokeColor(CRIMSON_RULE).lineWidth(0.8).rect(refBoxX, y, payBoxW, payBoxH).stroke().restore();
+  doc.font('Inter-SemiBold').fontSize(7).fillColor('#000000').text('TRANSACTION REFERENCE', refBoxX + 10, y + 4);
+  doc.font('Inter-SemiBold').fontSize(9).fillColor('#000000').text(bill.referenceNumber ?? '—', refBoxX + 10, y + 14, { width: payBoxW - 20 });
+  y += payBoxH + 8;
 
   if (bill.status === 'cancelled') {
-    doc.font('Inter-SemiBold').fontSize(9.5).fillColor(PDF_COLORS.danger).text(`This bill was cancelled: ${bill.cancelReason ?? ''}`, left, doc.y, { width });
-    doc.y += 6;
+    doc.font('Inter-SemiBold').fontSize(8.5).fillColor(PDF_COLORS.danger).text(`Cancelled: ${bill.cancelReason ?? ''}`, innerX, y, { width: innerW });
+    y = doc.y + 4;
   }
-  if (bill.notes) doc.font('Inter').fontSize(9).fillColor(PDF_COLORS.muted).text(`Note: ${bill.notes}`, left, doc.y, { width });
-  if (issuer.receiptNote) {
-    doc.y += 4;
-    doc.font('Inter-SemiBold').fontSize(9).fillColor(PDF_COLORS.ink).text(issuer.receiptNote, left, doc.y, { width });
+  if (bill.notes) {
+    doc.font('Inter').fontSize(8).fillColor('#000000').text(`Note: ${bill.notes}`, innerX, y, { width: innerW });
+    y = doc.y + 4;
   }
 
-  // Signature block, right-aligned.
-  doc.y += 16;
-  const colX = left + width * 0.55;
-  const colW = width * 0.45;
-  doc.font('Inter').fontSize(9).fillColor(PDF_COLORS.muted).text(`For ${issuer.legalName || issuer.name}`, colX, doc.y, { width: colW, align: 'right' });
+  // 2-column Terms & Conditions / Refund of Fee bordered box
+  const rawTerms = issuer.receiptTerms?.trim() || DEFAULT_RECEIPT_TERMS;
+  const [termsLeft, termsRight] = splitTermsIntoColumns(parseTerms(rawTerms));
+  if (termsLeft.length + termsRight.length > 0) {
+    const colGap = 14;
+    const colW = (innerW - 18 - colGap) / 2;
+    const hL = measureTermsColumn(doc, termsLeft, colW);
+    const hR = measureTermsColumn(doc, termsRight, colW);
+    const boxH = Math.max(hL, hR) + 12;
+    doc.save().strokeColor(CRIMSON_RULE).lineWidth(0.8).rect(innerX, y, innerW, boxH).stroke().restore();
+    drawTermsColumn(doc, termsLeft, innerX + 9, y + 6, colW);
+    drawTermsColumn(doc, termsRight, innerX + 9 + colW + colGap, y + 6, colW);
+    y += boxH + 10;
+  }
+
+  // Push signature & footer toward the bottom of the frame while never overflowing past it
+  const signBlockTop = Math.max(y + 6, frameY + frameH - 108);
+  const sigW = 175;
+  const leftSigX = innerX;
+  const rightSigX = innerX + innerW - sigW;
+
+  // Left signature (Candidate/Parents)
+  doc.save().strokeColor('#000000').lineWidth(0.8).moveTo(leftSigX, signBlockTop + 42).lineTo(leftSigX + sigW, signBlockTop + 42).stroke().restore();
+  doc.font('Inter-SemiBold').fontSize(8.5).fillColor('#000000').text('Candidate/Parents Signature', leftSigX, signBlockTop + 46, { width: sigW, align: 'center' });
+
+  // Right signature (For Institute / Authorized Signatory)
+  doc.font('Inter-SemiBold').fontSize(7.8).fillColor('#000000').text(`FOR ${companyName}`, rightSigX, signBlockTop, { width: sigW, align: 'center' });
   if (images.signature) {
     try {
-      doc.image(images.signature, colX + colW - 140, doc.y + 4, { fit: [140, 46], align: 'right' });
+      doc.image(images.signature, rightSigX + (sigW - 105) / 2, signBlockTop + 11, { fit: [105, 29], align: 'center' });
     } catch {
-      // An unreadable image is skipped; the signature line still prints.
+      // Skip unreadable signature buffer
     }
   }
-  doc.y += 54;
-  if (issuer.signatoryName) doc.font('Inter-SemiBold').fontSize(9.5).fillColor(PDF_COLORS.ink).text(issuer.signatoryName, colX, doc.y, { width: colW, align: 'right' });
-  doc.font('Inter').fontSize(8.5).fillColor(PDF_COLORS.subtle).text('Authorised signatory', colX, doc.y, { width: colW, align: 'right' });
-  doc.x = left;
-
-  if (bill.verifyUrl) {
-    doc.y += 12;
-    doc.font('Inter').fontSize(8.5).fillColor(PDF_COLORS.muted).text(`Check this receipt is genuine: ${bill.verifyUrl}`, left, doc.y, { width });
+  doc.save().strokeColor('#000000').lineWidth(0.8).moveTo(rightSigX, signBlockTop + 42).lineTo(rightSigX + sigW, signBlockTop + 42).stroke().restore();
+  doc.font('Inter-SemiBold').fontSize(8.5).fillColor('#000000').text('Authorized Signatory', rightSigX, signBlockTop + 46, { width: sigW, align: 'center' });
+  if (issuer.signatoryName) {
+    doc.font('Inter').fontSize(7.8).fillColor('#000000').text(issuer.signatoryName, rightSigX, signBlockTop + 57, { width: sigW, align: 'center' });
   }
 
-  if (issuer.receiptTerms) {
-    doc.y += 16;
-    for (const raw of issuer.receiptTerms.split(/\r?\n/)) {
-      const line = raw.trim();
-      if (!line) continue;
-      const heading = line === line.toUpperCase() && /[A-Z]/.test(line) && !/^\d+[.)]/.test(line);
-      doc.font(heading ? 'Inter-SemiBold' : 'Inter').fontSize(heading ? 8.5 : 7.5).fillColor(heading ? PDF_COLORS.ink : PDF_COLORS.muted).text(line, left, doc.y + (heading ? 4 : 0), { width });
-    }
-  }
+  // Footer
+  const footY = frameY + frameH - 34;
+  doc.save().strokeColor('#d6c4c4').lineWidth(0.7).moveTo(innerX, footY).lineTo(innerX + innerW, footY).stroke().restore();
+  const note = issuer.receiptNote?.trim() || DEFAULT_RECEIPT_NOTE;
+  doc.font('Inter-SemiBold').fontSize(8.5).fillColor(CRIMSON).text(note, innerX, footY + 4, { width: innerW, align: 'center' });
+  const verifySuffix = bill.verifyUrl ? `   |   Verify: ${bill.verifyUrl}` : '';
+  doc.font('Inter').fontSize(7.2).fillColor('#000000').text(`This is a computer-generated receipt.${verifySuffix}`, innerX, footY + 16, { width: innerW, align: 'center' });
 
-  const stamp = new Intl.DateTimeFormat(institute.locale, { timeZone, dateStyle: 'medium', timeStyle: 'short' }).format(generatedAt);
-  stampFooters(doc, `Computer-generated receipt. Generated ${stamp}.`);
   return await toBuffer(doc);
 }
+
+// Keep unused PDFDocument import referenced only for type satisfaction
+void PDFDocument;

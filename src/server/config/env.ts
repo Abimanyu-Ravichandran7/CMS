@@ -28,7 +28,7 @@ export const onVercel = process.env.VERCEL === '1';
 const vercelProductionUrl = process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : undefined;
 /** A Vercel Blob store is connected (OIDC on Vercel, or a read-write token). */
 const blobConnected = Boolean(process.env.BLOB_STORE_ID || process.env.BLOB_READ_WRITE_TOKEN);
-const REMOTE_DATABASE = /^(libsql|https?|wss?):\/\//i;
+const POSTGRES_URL = /^(postgres|postgresql):\/\//i;
 
 /** Development-only defaults. Production refuses them (see the checks at the end of this file). */
 const DEV_JWT_SECRET = 'dev-only-insecure-jwt-secret-for-local-development';
@@ -104,29 +104,25 @@ const envSchema = z
     TRUST_PROXY: z.coerce.number().int().min(0).max(10).default(onVercel ? 1 : 0),
 
     /**
-     * The database: a local SQLite file (relative to the server directory),
-     * a hosted Turso database ("libsql://<db>.turso.io"), or ":memory:" for
-     * an ephemeral database (the automated tests). Falls back to
-     * TURSO_DATABASE_URL, the name Vercel's Turso integration sets.
+     * PostgreSQL connection string (e.g. postgresql://user:pass@host:5432/db).
+     * Falls back to POSTGRES_URL when set by hosting integrations.
      */
     DATABASE_URL: z
       .string()
       .trim()
       .min(1)
       .optional()
-      .transform((val) => {
-        if (process.env.TURSO_DATABASE_URL && (!val || val.startsWith('.'))) {
-          return process.env.TURSO_DATABASE_URL;
-        }
-        return val ?? (process.env.TURSO_DATABASE_URL || './data/institute.db');
-      }),
-    /** Auth token for a hosted Turso database (falls back to TURSO_AUTH_TOKEN). */
-    DATABASE_AUTH_TOKEN: z
+      .transform((val) => val ?? (process.env.POSTGRES_URL || 'postgresql://postgres:postgres@127.0.0.1:5432/qaroo_india'))
+      .refine((val) => POSTGRES_URL.test(val), 'must be a PostgreSQL connection string (postgresql://...)'),
+
+    /** Direct (non-pooled) PostgreSQL URL for migrations and pg_dump on Neon. */
+    DATABASE_URL_UNPOOLED: z
       .string()
       .trim()
       .min(1)
       .optional()
-      .transform((value) => value ?? process.env.TURSO_AUTH_TOKEN),
+      .transform((val) => val ?? (process.env.POSTGRES_URL_NON_POOLING || undefined))
+      .refine((val) => val === undefined || POSTGRES_URL.test(val), 'must be a PostgreSQL connection string (postgresql://...)'),
 
     LOG_LEVEL: z.enum(LOG_LEVELS).default('info'),
 
@@ -261,26 +257,10 @@ const envSchema = z
       });
     }
 
-    if (value.DATABASE_URL === ':memory:') {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['DATABASE_URL'],
-        message: 'an in-memory database would lose every record on restart in production',
-      });
-    }
-    // Vercel Functions have a temporary, read-only disk: a database file or
-    // uploads kept there would vanish (or fail) on the next invocation, so a
-    // hosted database and a Blob store are required. Only a throwaway preview
-    // may opt out, explicitly, with ALLOW_LOCAL_ON_VERCEL=true.
-    const allowLocalOnVercel = process.env.ALLOW_LOCAL_ON_VERCEL === 'true';
-    if (onVercel && !REMOTE_DATABASE.test(value.DATABASE_URL) && !allowLocalOnVercel) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['DATABASE_URL'],
-        message: 'on Vercel, connect a hosted Turso database (libsql://...) for persistent storage',
-      });
-    }
-    if (onVercel && value.STORAGE_DRIVER === 'local' && !allowLocalOnVercel) {
+    // Vercel Functions have a temporary, read-only disk: uploads kept there
+    // would vanish on the next invocation, so a private Blob store is required
+    // on Vercel.
+    if (onVercel && value.STORAGE_DRIVER === 'local') {
       ctx.addIssue({
         code: 'custom',
         path: ['STORAGE_DRIVER'],
@@ -310,7 +290,7 @@ function loadEnv(): Env {
 
   throw new Error(
     `Invalid server environment configuration:\n${problems}\n\n` +
-      'Copy server/.env.example to server/.env and correct the values above.',
+      'Copy .env.example to .env and correct the values above.',
   );
 }
 

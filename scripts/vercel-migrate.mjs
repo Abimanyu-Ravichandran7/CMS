@@ -20,13 +20,13 @@ import { fileURLToPath } from 'node:url';
 const dist = (file) => fileURLToPath(new URL(`../dist/${file}`, import.meta.url));
 
 const hasRemoteDb = Boolean(
-  process.env.TURSO_DATABASE_URL ||
-  (process.env.DATABASE_URL && /^(libsql|https?):\/\//i.test(process.env.DATABASE_URL))
+  process.env.POSTGRES_URL ||
+  (process.env.DATABASE_URL && /^postgres(ql)?:\/\//i.test(process.env.DATABASE_URL))
 );
 
-// Only attempt database migration during build if a remote database is configured OR MIGRATE_ON_BUILD is explicitly true
+// Only attempt database migration during build if a PostgreSQL connection URL is configured OR MIGRATE_ON_BUILD is explicitly true
 if (hasRemoteDb || process.env.MIGRATE_ON_BUILD === 'true') {
-  console.log('Running database migrations and seed for remote database...');
+  console.log('Running database migrations and seed for PostgreSQL database...');
   // A failed migration or seed fails the build, so code that expects a newer
   // schema never goes live against an older database.
   const env = { ...process.env, NODE_ENV: 'production', JOBS_ENABLED: 'false' };
@@ -34,6 +34,6 @@ if (hasRemoteDb || process.env.MIGRATE_ON_BUILD === 'true') {
     execFileSync(process.execPath, [dist(step)], { stdio: 'inherit', env });
   }
 } else {
-  console.log('Database migration skipped during build: no remote database configured (TURSO_DATABASE_URL / DATABASE_URL).');
-  console.log('Connect Turso in Vercel Storage or set TURSO_DATABASE_URL in Vercel project settings to enable migrations.');
+  console.log('Database migration skipped during build: no PostgreSQL URL configured (POSTGRES_URL / DATABASE_URL).');
+  console.log('Connect PostgreSQL (Neon, Supabase, RDS, or Vercel Postgres) and set DATABASE_URL in project settings to enable migrations.');
 }

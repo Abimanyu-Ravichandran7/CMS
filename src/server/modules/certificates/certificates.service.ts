@@ -12,7 +12,7 @@
 
 import { certificateDecisionSchema, certificateRequestSchema, type CertificateDto, type CertificateVerification, type certificateListQuerySchema } from '@ims/shared';
 import { and, count, desc, eq, inArray, or, sql, type SQL } from 'drizzle-orm';
-import { alias } from 'drizzle-orm/sqlite-core';
+import { alias } from '../../db/dialect';
 import type { z } from 'zod';
 import { env } from '../../config/env';
 import { db } from '../../db';
@@ -28,6 +28,7 @@ import type { RequestContext } from '../../utils/context';
 import { containsText, pageWindow, paginated } from '../../utils/pagination';
 import { notifyPermission, notifyUsers, safely } from '../notifications/notifications.service';
 import { toInstituteInfo } from '../users/serialize';
+import { first, one } from '../../db/query';
 
 const reviewer = alias(users, 'reviewer');
 
@@ -49,7 +50,7 @@ function query() {
     .leftJoin(reviewer, eq(reviewer.id, certificates.reviewedById));
 }
 
-type Row = Awaited<ReturnType<ReturnType<typeof query>['all']>>[number];
+type Row = Awaited<ReturnType<typeof query>>[number];
 
 function toDto(r: Row): CertificateDto {
   const c = r.c;
@@ -75,7 +76,7 @@ function toDto(r: Row): CertificateDto {
 }
 
 export async function getCertificate(id: string): Promise<CertificateDto> {
-  const row = await query().where(eq(certificates.id, id)).get();
+  const row = first(await query().where(eq(certificates.id, id)));
   if (!row) throw ApiError.notFound('Certificate');
   return toDto(row);
 }
@@ -87,25 +88,25 @@ export async function listCertificates(q: z.output<typeof certificateListQuerySc
   if (q.status?.length) conditions.push(inArray(certificates.status, q.status));
   if (q.courseId) conditions.push(eq(certificates.courseId, q.courseId));
   const where = and(...conditions);
-  const total = (await db.select({ n: count() }).from(certificates).innerJoin(students, eq(students.id, certificates.studentId)).where(where).get())?.n ?? 0;
+  const total = (first(await db.select({ n: count() }).from(certificates).innerJoin(students, eq(students.id, certificates.studentId)).where(where)))?.n ?? 0;
   const { limit, offset } = pageWindow(q.page, q.limit);
-  return paginated((await query().where(where).orderBy(desc(certificates.createdAt)).limit(limit).offset(offset).all()).map(toDto), total, q.page, q.limit);
+  return paginated((await query().where(where).orderBy(desc(certificates.createdAt)).limit(limit).offset(offset)).map(toDto), total, q.page, q.limit);
 }
 
 /** A request for a completed admission. `studentId` set: the student is asking for their own. */
 export async function requestCertificate(ctx: RequestContext, raw: unknown, studentId: string | null): Promise<CertificateDto> {
   const input = certificateRequestSchema.parse(raw);
-  const admission = await db.select().from(admissions).where(eq(admissions.id, input.admissionId)).get();
+  const admission = first(await db.select().from(admissions).where(eq(admissions.id, input.admissionId)));
   if (!admission || (studentId && admission.studentId !== studentId)) throw ApiError.notFound('Admission');
   if (admission.status !== 'completed') throw ApiError.unprocessable('A certificate can be requested once the course is completed.', 'NOT_COMPLETED');
-  const live = await db.select({ id: certificates.id, status: certificates.status }).from(certificates).where(and(eq(certificates.admissionId, admission.id), sql`${certificates.status} <> 'rejected'`)).get();
+  const live = first(await db.select({ id: certificates.id, status: certificates.status }).from(certificates).where(and(eq(certificates.admissionId, admission.id), sql`${certificates.status} <> 'rejected'`)));
   if (live) throw ApiError.conflict(`There is already a certificate for this course (${live.status.replace('_', ' ')}).`, 'ALREADY_REQUESTED');
   const id = await db.transaction(async (tx) => {
-    const row = await tx
+    const row = one(await tx
       .insert(certificates)
       .values({ studentId: admission.studentId, admissionId: admission.id, courseId: admission.courseId, requestNote: input.requestNote ?? null, requestedById: ctx.actorId || null })
       .returning()
-      .get();
+      );
     await recordAudit(tx, ctx, { action: 'create', entityType: 'certificate', entityId: row.id, summary: `Certificate requested for ${admission.admissionNumber}` });
     return row.id;
   });
@@ -118,7 +119,7 @@ export async function requestCertificate(ctx: RequestContext, raw: unknown, stud
 }
 
 export async function decideCertificate(ctx: RequestContext, id: string, raw: unknown): Promise<CertificateDto> {
-  const cert = await db.select().from(certificates).where(eq(certificates.id, id)).get();
+  const cert = first(await db.select().from(certificates).where(eq(certificates.id, id)));
   if (!cert) throw ApiError.notFound('Certificate');
   const input = certificateDecisionSchema.parse(raw);
   if (!NEXT[cert.status].includes(input.status)) throw ApiError.conflict(`A certificate that is ${cert.status.replace('_', ' ')} cannot become ${input.status.replace('_', ' ')}.`, 'INVALID_TRANSITION');
@@ -127,13 +128,13 @@ export async function decideCertificate(ctx: RequestContext, id: string, raw: un
   let referenceNumber = cert.referenceNumber;
   const issuedOn = input.status === 'issued' ? (input.issuedOn ?? instituteToday()) : cert.issuedOn;
   if (input.status === 'issued') {
-    const admission = (await db.select().from(admissions).where(eq(admissions.id, cert.admissionId)).get())!;
+    const admission = (first(await db.select().from(admissions).where(eq(admissions.id, cert.admissionId))))!;
     if (admission.status !== 'completed') throw ApiError.unprocessable('The admission is no longer completed.', 'NOT_COMPLETED');
     if (issuedOn! < (admission.completedOn ?? admission.admissionDate)) throw ApiError.validation([{ path: 'issuedOn', message: 'Cannot be before the course was completed' }]);
     // Reserve the reference first so the PDF prints the same number that is stored.
     referenceNumber = await db.transaction(async (tx) => await nextCode(tx, 'CERT', issuedOn!));
-    const student = (await db.select().from(students).where(eq(students.id, cert.studentId)).get())!;
-    const course = (await db.select().from(courses).where(eq(courses.id, cert.courseId)).get())!;
+    const student = (first(await db.select().from(students).where(eq(students.id, cert.studentId))))!;
+    const course = (first(await db.select().from(courses).where(eq(courses.id, cert.courseId))))!;
     const pdf = await renderCertificatePdf(
       {
         referenceNumber,
@@ -155,13 +156,13 @@ export async function decideCertificate(ctx: RequestContext, id: string, raw: un
     await tx.update(certificates)
       .set({ status: input.status, reviewNote: input.reviewNote ?? cert.reviewNote, reviewedById: ctx.actorId || null, reviewedAt: new Date(), referenceNumber, issuedOn, fileKey })
       .where(eq(certificates.id, id))
-      .run();
+      ;
     await recordAudit(tx, ctx, { action: input.status === 'rejected' ? 'reject' : input.status === 'issued' ? 'approve' : 'status_change', entityType: 'certificate', entityId: id, summary: `Certificate ${referenceNumber ?? ''}: ${cert.status} → ${input.status}${input.reviewNote ? ` (${input.reviewNote})` : ''}`.replace('  ', ' ') });
   });
 
   const dto = await getCertificate(id);
   await safely('certificate_update', async () => {
-    const userId = (await db.select({ userId: students.userId }).from(students).where(eq(students.id, cert.studentId)).get())?.userId;
+    const userId = (first(await db.select({ userId: students.userId }).from(students).where(eq(students.id, cert.studentId))))?.userId;
     if (!userId) return;
     await notifyUsers([userId], {
       type: 'certificate_update',
@@ -179,7 +180,7 @@ export async function decideCertificate(ctx: RequestContext, id: string, raw: un
 
 /** The PDF. `studentId` set: only their own, only once issued. */
 export async function certificateFile(id: string, studentId: string | null): Promise<{ buffer: Buffer; fileName: string; mimeType: string }> {
-  const cert = await db.select().from(certificates).where(eq(certificates.id, id)).get();
+  const cert = first(await db.select().from(certificates).where(eq(certificates.id, id)));
   if (!cert || (studentId && cert.studentId !== studentId)) throw ApiError.notFound('Certificate');
   if (cert.status !== 'issued' || !cert.fileKey) throw ApiError.conflict('This certificate has not been issued yet.', 'NOT_ISSUED');
   const buffer = await readStoredFile(cert.fileKey);
@@ -190,13 +191,13 @@ export async function certificateFile(id: string, studentId: string | null): Pro
 /** Public: confirm a certificate reference. Reveals only what is printed on it. */
 export async function verifyCertificate(reference: string): Promise<CertificateVerification> {
   const ref = reference.trim().toUpperCase().slice(0, 40);
-  const row = await db
+  const row = first(await db
     .select({ c: certificates, studentName: students.fullName, courseName: courses.name })
     .from(certificates)
     .innerJoin(students, eq(students.id, certificates.studentId))
     .innerJoin(courses, eq(courses.id, certificates.courseId))
     .where(and(eq(certificates.referenceNumber, ref), eq(certificates.status, 'issued')))
-    .get();
+    );
   if (!row) return { valid: false, referenceNumber: ref };
   return { valid: true, referenceNumber: ref, studentName: row.studentName, courseName: row.courseName, issuedOn: row.c.issuedOn!, institute: getSettings().name };
 }

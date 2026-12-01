@@ -6,13 +6,14 @@
 
 import { adjustmentSchema, formatMoney, reversalSchema, type FeeAdjustmentDto } from '@ims/shared';
 import { desc, eq } from 'drizzle-orm';
-import { alias } from 'drizzle-orm/sqlite-core';
+import { alias } from '../../db/dialect';
 import { db } from '../../db';
 import { feeAdjustments, users } from '../../db/schema';
 import { recordAudit } from '../../services/audit';
 import { ApiError } from '../../utils/ApiError';
 import type { RequestContext } from '../../utils/context';
 import { getAdmission, getAdmissionRow } from '../admissions/admissions.service';
+import { first, one } from '../../db/query';
 
 const approver = alias(users, 'approver');
 
@@ -23,7 +24,7 @@ export async function adjustmentsForAdmission(admissionId: string): Promise<FeeA
     .leftJoin(approver, eq(approver.id, feeAdjustments.approvedById))
     .where(eq(feeAdjustments.admissionId, admissionId))
     .orderBy(desc(feeAdjustments.effectiveDate), desc(feeAdjustments.createdAt))
-    .all())
+    )
     .map(({ adjustment: a, approvedByName }) => ({
       id: a.id,
       admissionId: a.admissionId,
@@ -53,11 +54,11 @@ export async function addAdjustment(ctx: RequestContext, admissionId: string, ra
         'ADJUSTMENT_EXCEEDS_OUTSTANDING',
       );
     }
-    const created = await tx
+    const created = one(await tx
       .insert(feeAdjustments)
       .values({ admissionId, ...input, approvedById: ctx.actorId || null, createdById: ctx.actorId || null })
       .returning()
-      .get();
+      );
     await recordAudit(tx, ctx, {
       action: 'approve',
       entityType: 'fee_adjustment',
@@ -71,11 +72,11 @@ export async function addAdjustment(ctx: RequestContext, admissionId: string, ra
 
 export async function voidAdjustment(ctx: RequestContext, id: string, raw: unknown): Promise<FeeAdjustmentDto[]> {
   const { reason } = reversalSchema.parse(raw);
-  const adjustment = await db.select().from(feeAdjustments).where(eq(feeAdjustments.id, id)).get();
+  const adjustment = first(await db.select().from(feeAdjustments).where(eq(feeAdjustments.id, id)));
   if (!adjustment) throw ApiError.notFound('Adjustment');
   if (adjustment.voidedAt) throw ApiError.conflict('This adjustment is already void.');
   await db.transaction(async (tx) => {
-    await tx.update(feeAdjustments).set({ voidedAt: new Date(), voidReason: reason }).where(eq(feeAdjustments.id, id)).run();
+    await tx.update(feeAdjustments).set({ voidedAt: new Date(), voidReason: reason }).where(eq(feeAdjustments.id, id));
     await recordAudit(tx, ctx, {
       action: 'void',
       entityType: 'fee_adjustment',

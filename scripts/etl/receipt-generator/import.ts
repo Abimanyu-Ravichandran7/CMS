@@ -36,9 +36,9 @@ try {
   await runMigrations(db);
   const r = await importGeneratorReceipts(list);
   console.log(`imported ${r.imported}   already there ${r.alreadyThere}   drafts left out ${r.drafts}   unreadable ${r.invalid}`);
-  closeDatabase();
+  await closeDatabase();
 } catch (error) {
   console.error(`Import failed: ${error instanceof Error ? error.message : String(error)}`);
-  closeDatabase();
+  await closeDatabase();
   process.exitCode = 1;
 }

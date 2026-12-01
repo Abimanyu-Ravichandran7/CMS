@@ -19,6 +19,7 @@ import { toOptions, useCourses } from '../shared/hooks';
 import { useAdmission } from '../students/api';
 import { useInstalments } from './api';
 import { RecordPaymentDialog } from './RecordPaymentDialog';
+import { ExportMenu } from '../import/ExportMenu';
 
 const VIEW_LABELS: Record<(typeof INSTALMENT_VIEWS)[number], string> = {
   overdue: 'Overdue',
@@ -36,8 +37,8 @@ export function InstalmentsPage() {
   const view = (list.filters.view || 'overdue') as (typeof INSTALMENT_VIEWS)[number];
   const instalments = useInstalments({ ...list.query, view, sort: undefined });
   const courses = useCourses();
-  const [payFor, setPayFor] = useState<string | null>(null);
-  const admission = useAdmission(payFor);
+  const [paying, setPaying] = useState<{ admissionId: string; instalmentId: string; amountMinor: number } | null>(null);
+  const admission = useAdmission(paying?.admissionId ?? null);
 
   const columns: Column<InstalmentRow>[] = [
     {
@@ -64,7 +65,17 @@ export function InstalmentsPage() {
       align: 'right',
       cell: (r) =>
         auth.can('payments:write') && r.remainingMinor > 0 ? (
-          <Button size="sm" variant="secondary" onClick={(e) => { e.stopPropagation(); setPayFor(r.admissionId); }}>Record payment</Button>
+          <Button
+            size="sm"
+            variant="secondary"
+            loading={paying?.instalmentId === r.id && admission.isFetching}
+            onClick={(e) => {
+              e.stopPropagation();
+              setPaying({ admissionId: r.admissionId, instalmentId: r.id, amountMinor: r.remainingMinor });
+            }}
+          >
+            Record payment
+          </Button>
         ) : null,
     },
   ];
@@ -77,6 +88,7 @@ export function InstalmentsPage() {
         title="Instalment plans"
         description="What is due, overdue and settled across every admission. Paid amounts come straight from receipts."
         breadcrumbs={[{ label: 'Finance' }, { label: 'Instalment plans' }]}
+        actions={<ExportMenu endpoint="/instalments/export" fileBase="instalments" query={{ ...list.query, view, sort: undefined }} />}
       />
       <SegmentedList label="Instalment views" className="mb-4 flex flex-wrap gap-1 rounded-control border bg-surface p-1">
         {INSTALMENT_VIEWS.map((v) => (
@@ -116,7 +128,13 @@ export function InstalmentsPage() {
         empty={<EmptyState icon={CalendarClock} title={view === 'overdue' ? 'Nothing is overdue' : 'No instalments in this view'} />}
       />
       {instalments.data && <Pagination page={instalments.data.page} totalPages={instalments.data.totalPages} total={instalments.data.total} limit={instalments.data.limit} onPageChange={list.setPage} onLimitChange={list.setLimit} />}
-      <RecordPaymentDialog open={!!payFor && !!admission.data} onOpenChange={(open) => !open && setPayFor(null)} admission={admission.data ?? null} />
+      <RecordPaymentDialog
+        open={!!paying && !!admission.data}
+        onOpenChange={(open) => !open && setPaying(null)}
+        admission={admission.data ?? null}
+        initialInstalmentId={paying?.instalmentId ?? null}
+        initialAmountMinor={paying?.amountMinor ?? null}
+      />
     </>
   );
 }

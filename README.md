@@ -220,7 +220,7 @@ npm run db:seed        # adds what is missing (e.g. the nine system roles); safe
 Every server variable is validated at startup. A bad value stops the server with a
 message naming the variable.
 
-- `server/.env` and `client/.env` are git-ignored. **Never commit them.**
+- `.env` and `.env.migration` are git-ignored. **Never commit them.**
 - Anything prefixed `VITE_` is compiled into public JavaScript. Never put secrets there.
 - **Email:** `EMAIL_TRANSPORT=log` (the development default) writes to the log and **sends nothing**. The app labels such deliveries "not delivered (dev mode)". Use `smtp` with `SMTP_*` for real email.
 - `.npmrc` disables dependency install scripts on purpose; see the comment in that file.
@@ -232,7 +232,7 @@ message naming the variable.
 | Symptom | Cause and fix |
 |---|---|
 | Status page says **API unreachable** | The API isn't running, or stopped on a config error. Check the `npm run dev` terminal: env errors name the exact variable. |
-| `Port 5000 is already in use` | Stop the other process, or set `PORT` in `server/.env` **and** `VITE_API_PROXY_TARGET` in `client/.env` to the same new port. |
+| `Port 5000 is already in use` | Stop the other process, or set `PORT` in `.env` **and** `VITE_API_PROXY_TARGET` in `.env` to the same new port. |
 | Status page says **Setup incomplete** | Run the command shown on the card: `npm run db:migrate` or `npm run db:seed`. |
 | `gyp ERR! find VS` during install | Something bypassed `.npmrc` (for example a global `ignore-scripts=false`). No dependency needs compiling: run `npm install --ignore-scripts`. |
 | `Could not locate the bindings file` | Node's platform or architecture changed after installing. Run `npm ci` again. |

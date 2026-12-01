@@ -38,6 +38,7 @@ import type { RequestContext } from '../../utils/context';
 import { hashPassword } from '../auth/password';
 import { revokeAllForUser } from '../auth/tokens';
 import { PORTAL_BLOCKED_STUDENT_STATUSES } from '../users/serialize';
+import { first, one } from '../../db/query';
 
 const RESET_TTL_MS = 30 * 60_000;
 const ACTIVATE_TTL_MS = 24 * 60 * 60_000;
@@ -57,7 +58,7 @@ function linkFor(purpose: 'reset' | 'activate', token: string): string {
 
 async function recentLinks(userId: string): Promise<number> {
   const since = new Date(Date.now() - 60 * 60_000);
-  return (await db.select({ n: sql<number>`count(*)` }).from(passwordTokens).where(and(eq(passwordTokens.userId, userId), gt(passwordTokens.createdAt, since))).get())?.n ?? 0;
+  return (first(await db.select({ n: sql<number>`count(*)` }).from(passwordTokens).where(and(eq(passwordTokens.userId, userId), gt(passwordTokens.createdAt, since)))))?.n ?? 0;
 }
 
 /** Create a token (retiring older unused ones of the same purpose) and email the link. */
@@ -72,10 +73,10 @@ async function issueLink(user: Pick<User, 'id' | 'email' | 'name'>, purpose: 're
     await tx.update(passwordTokens)
       .set({ usedAt: now })
       .where(and(eq(passwordTokens.userId, user.id), eq(passwordTokens.purpose, purpose), isNull(passwordTokens.usedAt)))
-      .run();
+      ;
     await tx.insert(passwordTokens)
       .values({ userId: user.id, purpose, tokenHash: hashToken(token), expiresAt: new Date(now.getTime() + (purpose === 'reset' ? RESET_TTL_MS : ACTIVATE_TTL_MS)), requestedIp: meta.ip ?? null })
-      .run();
+      ;
   });
 
   const institute = getSettings().name;
@@ -99,7 +100,7 @@ async function issueLink(user: Pick<User, 'id' | 'email' | 'name'>, purpose: 're
 
 export async function requestPasswordReset(raw: unknown, meta: ClientMeta): Promise<void> {
   const { email } = forgotPasswordSchema.parse(raw);
-  const user = await db.select().from(users).where(eq(users.email, email)).get();
+  const user = first(await db.select().from(users).where(eq(users.email, email)));
   if (!user || !user.isActive) return;
   await issueLink(user, 'reset', meta);
 }
@@ -107,14 +108,14 @@ export async function requestPasswordReset(raw: unknown, meta: ClientMeta): Prom
 /** Student claims a portal login using the email on their student record. */
 export async function requestStudentActivation(raw: unknown, meta: ClientMeta): Promise<void> {
   const { email } = activationRequestSchema.parse(raw);
-  const student = await db.select().from(students).where(sql`lower(${students.email}) = ${email}`).get();
+  const student = first(await db.select().from(students).where(sql`lower(${students.email}) = ${email}`));
   if (!student || PORTAL_BLOCKED_STUDENT_STATUSES.includes(student.status)) return;
 
-  const hasAdmission = await db.select({ id: admissions.id }).from(admissions).where(eq(admissions.studentId, student.id)).limit(1).get();
+  const hasAdmission = first(await db.select({ id: admissions.id }).from(admissions).where(eq(admissions.studentId, student.id)).limit(1));
   if (!hasAdmission) return;
 
   if (student.userId) {
-    const existing = await db.select().from(users).where(eq(users.id, student.userId)).get();
+    const existing = first(await db.select().from(users).where(eq(users.id, student.userId)));
     if (!existing) return;
     // Already active: a reset link is what they need. Pending: send a fresh activation link.
     if (existing.isActive) return await issueLink(existing, 'reset', meta);
@@ -123,16 +124,16 @@ export async function requestStudentActivation(raw: unknown, meta: ClientMeta): 
     return; // switched off by staff: nothing to send
   }
 
-  if (await db.select({ id: users.id }).from(users).where(eq(users.email, email)).get()) return;
+  if (first(await db.select({ id: users.id }).from(users).where(eq(users.email, email)))) return;
 
   const placeholder = await hashPassword(randomBytes(24).toString('base64url'));
   const user = await db.transaction(async (tx) => {
-    const created = await tx
+    const created = one(await tx
       .insert(users)
       .values({ name: student.fullName, email, phone: student.phone, passwordHash: placeholder, role: 'staff', accountType: 'student', permissions: [], isActive: false })
       .returning()
-      .get();
-    await tx.update(students).set({ userId: created.id }).where(eq(students.id, student.id)).run();
+      );
+    await tx.update(students).set({ userId: created.id }).where(eq(students.id, student.id));
     await recordAudit(tx, { actorId: '', actorName: 'Student self-service', permissions: [], isOwner: false, ip: meta.ip }, {
       action: 'create',
       entityType: 'user',
@@ -147,10 +148,10 @@ export async function requestStudentActivation(raw: unknown, meta: ClientMeta): 
 /** Complete a reset or an activation with the emailed token. */
 export async function setPasswordWithToken(raw: unknown, meta: ClientMeta): Promise<{ email: string }> {
   const input = tokenPasswordSchema.parse(raw);
-  const row = await db.select().from(passwordTokens).where(eq(passwordTokens.tokenHash, hashToken(input.token))).get();
+  const row = first(await db.select().from(passwordTokens).where(eq(passwordTokens.tokenHash, hashToken(input.token))));
   const invalid = () => ApiError.unprocessable('This link is invalid or has expired. Request a new one.', 'INVALID_TOKEN');
   if (!row || row.usedAt || row.expiresAt.getTime() < Date.now()) throw invalid();
-  const user = await db.select().from(users).where(eq(users.id, row.userId)).get();
+  const user = first(await db.select().from(users).where(eq(users.id, row.userId)));
   if (!user) throw invalid();
   // A deactivated account cannot be brought back by a reset link.
   if (row.purpose === 'reset' && !user.isActive) throw invalid();
@@ -168,8 +169,8 @@ export async function setPasswordWithToken(raw: unknown, meta: ClientMeta): Prom
         ...(row.purpose === 'activate' && { isActive: true }),
       })
       .where(eq(users.id, user.id))
-      .run();
-    await tx.update(passwordTokens).set({ usedAt: new Date() }).where(eq(passwordTokens.id, row.id)).run();
+      ;
+    await tx.update(passwordTokens).set({ usedAt: new Date() }).where(eq(passwordTokens.id, row.id));
     await revokeAllForUser(tx, user.id);
     await recordAudit(tx, { actorId: user.id, actorName: user.name, permissions: [], isOwner: false, ip: meta.ip }, {
       action: 'password_change',
@@ -197,14 +198,14 @@ async function grantLogin(
   const passwordHash = await hashPassword(temporaryPassword);
 
   if (record.userId) {
-    const existing = await db.select().from(users).where(eq(users.id, record.userId)).get();
+    const existing = first(await db.select().from(users).where(eq(users.id, record.userId)));
     if (existing?.isActive) throw ApiError.conflict(`${record.name} already has a login. Use "reset password" to issue a new one.`, 'ALREADY_HAS_LOGIN');
     if (existing) {
       await db.transaction(async (tx) => {
         await tx.update(users)
           .set({ isActive: true, passwordHash, mustChangePassword: true, email, failedLoginCount: 0, lockedUntil: null, tokenVersion: sql`${users.tokenVersion} + 1` })
           .where(eq(users.id, existing.id))
-          .run();
+          ;
         await revokeAllForUser(tx, existing.id);
         await recordAudit(tx, ctx, { action: 'status_change', entityType: 'user', entityId: existing.id, summary: `Restored the ${kind} login of ${record.label}` });
       });
@@ -212,11 +213,11 @@ async function grantLogin(
     }
   }
 
-  const clash = await db.select({ id: users.id, accountType: users.accountType }).from(users).where(eq(users.email, email)).get();
+  const clash = first(await db.select({ id: users.id, accountType: users.accountType }).from(users).where(eq(users.email, email)));
   if (clash) throw ApiError.conflict(`Another account already uses ${email}. Each login needs its own email address.`, 'EMAIL_IN_USE');
 
   const userId = await db.transaction(async (tx) => {
-    const created = await tx
+    const created = one(await tx
       .insert(users)
       .values({
         name: record.name,
@@ -230,9 +231,9 @@ async function grantLogin(
         createdById: ctx.actorId || null,
       })
       .returning()
-      .get();
-    if (kind === 'student') await tx.update(students).set({ userId: created.id }).where(eq(students.id, record.id)).run();
-    else await tx.update(trainers).set({ userId: created.id }).where(eq(trainers.id, record.id)).run();
+      );
+    if (kind === 'student') await tx.update(students).set({ userId: created.id }).where(eq(students.id, record.id));
+    else await tx.update(trainers).set({ userId: created.id }).where(eq(trainers.id, record.id));
     await recordAudit(tx, ctx, { action: 'create', entityType: 'user', entityId: created.id, summary: `Gave ${record.label} a ${kind === 'student' ? 'student portal' : 'faculty'} login (${email})` });
     return created.id;
   });
@@ -268,22 +269,22 @@ export async function setRecordLoginPassword(
   const passwordHash = await hashPassword(portalPassword);
   const label = kind === 'student' ? 'student portal' : 'faculty';
 
-  const linked = record.userId ? await tx.select().from(users).where(eq(users.id, record.userId)).get() : undefined;
+  const linked = record.userId ? first(await tx.select().from(users).where(eq(users.id, record.userId))) : undefined;
   if (linked) {
     if (linked.accountType !== kind) throw emailInUse();
-    if (await tx.select({ id: users.id }).from(users).where(and(eq(users.email, email), ne(users.id, linked.id))).get()) throw emailInUse();
+    if (first(await tx.select({ id: users.id }).from(users).where(and(eq(users.email, email), ne(users.id, linked.id))))) throw emailInUse();
     await tx
       .update(users)
       .set({ passwordHash, email, isActive: true, mustChangePassword: true, failedLoginCount: 0, lockedUntil: null, tokenVersion: sql`${users.tokenVersion} + 1` })
       .where(eq(users.id, linked.id))
-      .run();
+      ;
     await revokeAllForUser(tx, linked.id);
     await recordAudit(tx, ctx, { action: 'update', entityType: 'user', entityId: linked.id, summary: `Set a new temporary ${label} password for ${record.name}` });
     return linked.id;
   }
 
-  if (await tx.select({ id: users.id }).from(users).where(eq(users.email, email)).get()) throw emailInUse();
-  const created = await tx
+  if (first(await tx.select({ id: users.id }).from(users).where(eq(users.email, email)))) throw emailInUse();
+  const created = one(await tx
     .insert(users)
     .values({
       name: record.name,
@@ -297,15 +298,15 @@ export async function setRecordLoginPassword(
       createdById: ctx.actorId || null,
     })
     .returning()
-    .get();
-  if (kind === 'student') await tx.update(students).set({ userId: created.id }).where(eq(students.id, record.id)).run();
-  else await tx.update(trainers).set({ userId: created.id }).where(eq(trainers.id, record.id)).run();
+    );
+  if (kind === 'student') await tx.update(students).set({ userId: created.id }).where(eq(students.id, record.id));
+  else await tx.update(trainers).set({ userId: created.id }).where(eq(trainers.id, record.id));
   await recordAudit(tx, ctx, { action: 'create', entityType: 'user', entityId: created.id, summary: `Gave ${record.name} a ${label} login` });
   return created.id;
 }
 
 export async function grantStudentPortal(ctx: RequestContext, studentId: string, raw: unknown) {
-  const s = await db.select().from(students).where(eq(students.id, studentId)).get();
+  const s = first(await db.select().from(students).where(eq(students.id, studentId)));
   if (!s) throw ApiError.notFound('Student');
   if (PORTAL_BLOCKED_STUDENT_STATUSES.includes(s.status)) {
     throw ApiError.unprocessable(`This student is ${s.status}. Set them back to active before giving portal access.`, 'STUDENT_NOT_ACTIVE');
@@ -314,7 +315,7 @@ export async function grantStudentPortal(ctx: RequestContext, studentId: string,
 }
 
 export async function grantFacultyLogin(ctx: RequestContext, trainerId: string, raw: unknown) {
-  const t = await db.select().from(trainers).where(eq(trainers.id, trainerId)).get();
+  const t = first(await db.select().from(trainers).where(eq(trainers.id, trainerId)));
   if (!t) throw ApiError.notFound('Trainer');
   if (!t.isActive) throw ApiError.unprocessable('Reactivate the trainer before giving them a login.', 'TRAINER_INACTIVE');
   return await grantLogin(ctx, 'faculty', { id: t.id, name: t.name, email: t.email, phone: t.phone, userId: t.userId, label: t.name }, raw);
@@ -322,10 +323,10 @@ export async function grantFacultyLogin(ctx: RequestContext, trainerId: string, 
 
 /** Switch a student or faculty login off. The link to the record is kept, so it can be restored. */
 export async function revokePortalLogin(ctx: RequestContext, userId: string): Promise<void> {
-  const user = await db.select().from(users).where(eq(users.id, userId)).get();
+  const user = first(await db.select().from(users).where(eq(users.id, userId)));
   if (!user || user.accountType === 'team') throw ApiError.notFound('Portal login');
   await db.transaction(async (tx) => {
-    await tx.update(users).set({ isActive: false, tokenVersion: sql`${users.tokenVersion} + 1` }).where(eq(users.id, userId)).run();
+    await tx.update(users).set({ isActive: false, tokenVersion: sql`${users.tokenVersion} + 1` }).where(eq(users.id, userId));
     await revokeAllForUser(tx, userId);
     await recordAudit(tx, ctx, { action: 'status_change', entityType: 'user', entityId: userId, summary: `Switched off the ${user.accountType} login of ${user.name}` });
   });

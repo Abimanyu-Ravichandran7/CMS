@@ -24,6 +24,7 @@ import { users } from '../../db/schema';
 import { sendMail } from '../../services/mailer';
 import { getSettings } from '../../services/settings';
 import { hashPassword } from '../auth/password';
+import { first, one } from '../../db/query';
 
 export interface CandidateLogin {
   /** The candidate login the application belongs to, if any. */
@@ -38,22 +39,22 @@ export const candidateLoginUrl = () => `${env.APP_URL.replace(/\/+$/, '')}/app/i
 
 export async function candidateLoginFor(applicant: { name: string; email: string; phone: string }): Promise<CandidateLogin> {
   const email = applicant.email.trim().toLowerCase();
-  const existing = await db.select({ id: users.id, accountType: users.accountType }).from(users).where(eq(users.email, email)).get();
+  const existing = first(await db.select({ id: users.id, accountType: users.accountType }).from(users).where(eq(users.email, email)));
   if (existing) {
     return existing.accountType === 'candidate' ? { userId: existing.id, created: false, conflict: false } : { userId: null, created: false, conflict: true };
   }
 
   const passwordHash = await hashPassword(normalisePhone(applicant.phone));
   try {
-    const user = await db
+    const user = one(await db
       .insert(users)
       .values({ name: applicant.name, email, phone: applicant.phone, passwordHash, role: 'staff', accountType: 'candidate', permissions: [], isActive: true, mustChangePassword: false })
       .returning({ id: users.id })
-      .get();
+      );
     return { userId: user.id, created: true, conflict: false };
   } catch {
     // Two applications with the same new email at once: the other one created it.
-    const raced = await db.select({ id: users.id, accountType: users.accountType }).from(users).where(eq(users.email, email)).get();
+    const raced = first(await db.select({ id: users.id, accountType: users.accountType }).from(users).where(eq(users.email, email)));
     if (raced?.accountType === 'candidate') return { userId: raced.id, created: false, conflict: false };
     return { userId: null, created: false, conflict: true };
   }

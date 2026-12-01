@@ -9,24 +9,30 @@
  */
 
 import cors from 'cors';
+import type { RequestHandler } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import helmet from 'helmet';
 import { env } from '../config/env';
 import { ApiError } from '../utils/ApiError';
+import { API_CSP } from './csp';
+
+export { API_CSP, PAGE_CSP, PERMISSIONS_POLICY, legacyRedirectTarget, pageSurfaceForPath } from './csp';
 
 export const securityHeaders = helmet({
-  // The API serves JSON only; a strict policy costs nothing and blocks any
-  // response that is somehow rendered as a document from running scripts.
-  contentSecurityPolicy: {
-    useDefaults: false,
-    directives: {
-      defaultSrc: ["'none'"],
-      frameAncestors: ["'none'"],
-    },
-  },
+  // Per-surface CSP is attached separately: API routes receive API_CSP while
+  // standalone static HTML pages receive PAGE_CSP (mirroring vercel.json).
+  contentSecurityPolicy: false,
+  frameguard: { action: 'deny' },
+  referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
+  crossOriginOpenerPolicy: { policy: 'same-origin' },
   // HSTS only makes sense once the API is served over HTTPS.
   strictTransportSecurity: env.NODE_ENV === 'production',
 });
+
+export const apiSecurityHeaders: RequestHandler = (_req, res, next) => {
+  res.setHeader('Content-Security-Policy', API_CSP);
+  next();
+};
 
 const allowedOrigins = new Set(env.CLIENT_URL);
 

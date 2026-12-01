@@ -72,7 +72,7 @@ afterAll(() => setMailTransport(null));
 
 describe('which website enquiries enter the admissions pipeline', () => {
   // Exact phone match (the leads search is deliberately broad).
-  const leadsFor = async (number: string) => await db.select().from(leads).where(eq(leads.phoneNormalized, number)).all();
+  const leadsFor = async (number: string) => await db.select().from(leads).where(eq(leads.phoneNormalized, number));
 
   it('course and general enquiries become leads; business and CSR enquiries do not', async () => {
     const course = phone();
@@ -139,8 +139,8 @@ describe('recruitment workflow', () => {
     expect(overview.applications[0].status).toBe('Under review');
 
     await owner.del(`/api/v1/cms/applications/${id}`).expect(204);
-    expect(await db.select().from(hiringInterviews).where(eq(hiringInterviews.applicationId, id)).all()).toHaveLength(0);
-    expect(await db.select().from(candidateAssessments).where(eq(candidateAssessments.applicationId, id)).all()).toHaveLength(0);
+    expect(await db.select().from(hiringInterviews).where(eq(hiringInterviews.applicationId, id))).toHaveLength(0);
+    expect(await db.select().from(candidateAssessments).where(eq(candidateAssessments.applicationId, id))).toHaveLength(0);
   });
 
   it('shows the answer key only to those who may edit assessments', async () => {

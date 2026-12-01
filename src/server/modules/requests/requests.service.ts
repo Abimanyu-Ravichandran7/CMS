@@ -36,7 +36,7 @@ import {
   type RequestType,
 } from '@ims/shared';
 import { and, count, desc, eq, inArray, sql, type SQL } from 'drizzle-orm';
-import { alias } from 'drizzle-orm/sqlite-core';
+import { alias } from '../../db/dialect';
 import { z } from 'zod';
 import { db } from '../../db';
 import { requestMessages, requestReads, requests, users, type RequestRow } from '../../db/schema';
@@ -46,6 +46,7 @@ import type { RequestContext } from '../../utils/context';
 import { containsText, pageWindow, paginated } from '../../utils/pagination';
 import { enableModule, getAccess, grantPermission } from '../access/access.service';
 import { notifyUsers, ownerIds, safely } from '../notifications/notifications.service';
+import { first, one } from '../../db/query';
 
 const SUBJECT_MAX = 200;
 const BODY_MAX = 5000;
@@ -95,7 +96,7 @@ export type RequestSummary = ReturnType<typeof toSummary>;
 
 async function readMarkers(userId: string, ids: string[]): Promise<Map<string, Date>> {
   if (!ids.length) return new Map();
-  const rows = await db.select().from(requestReads).where(and(eq(requestReads.userId, userId), inArray(requestReads.requestId, ids))).all();
+  const rows = await db.select().from(requestReads).where(and(eq(requestReads.userId, userId), inArray(requestReads.requestId, ids)));
   return new Map(rows.map((r) => [r.requestId, r.lastReadAt]));
 }
 
@@ -108,7 +109,7 @@ async function previews(ids: string[]): Promise<Map<string, { body: string; send
     .innerJoin(users, eq(users.id, requestMessages.senderId))
     .where(inArray(requestMessages.requestId, ids))
     .orderBy(desc(requestMessages.createdAt))
-    .all();
+    ;
   const out = new Map<string, { body: string; senderName: string }>();
   for (const r of rows) if (!out.has(r.requestId)) out.set(r.requestId, { body: r.body, senderName: r.senderName });
   return out;
@@ -125,11 +126,11 @@ async function markRead(userId: string, requestId: string, at: Date) {
     .insert(requestReads)
     .values({ requestId, userId, lastReadAt: at })
     .onConflictDoUpdate({ target: [requestReads.requestId, requestReads.userId], set: { lastReadAt: at } })
-    .run();
+    ;
 }
 
 async function loadRequest(id: string): Promise<RequestRow> {
-  const row = await db.select().from(requests).where(eq(requests.id, id)).get();
+  const row = first(await db.select().from(requests).where(eq(requests.id, id)));
   if (!row) throw ApiError.notFound('Request');
   return row;
 }
@@ -217,13 +218,13 @@ export async function createRequest(ctx: RequestContext, raw: unknown) {
 
   const now = new Date();
   const row = await db.transaction(async (tx) => {
-    const created = await tx
+    const created = one(await tx
       .insert(requests)
       .values({ type: input.type, module, subject: input.subject, status: 'open', requesterId: ctx.actorId, requestedPermission, requestedModule, lastMessageAt: now })
       .returning()
-      .get();
-    await tx.insert(requestMessages).values({ requestId: created.id, senderId: ctx.actorId, recipientId: null, body: input.body, kind: 'message', createdAt: now }).run();
-    await tx.insert(requestReads).values({ requestId: created.id, userId: ctx.actorId, lastReadAt: now }).run();
+      );
+    await tx.insert(requestMessages).values({ requestId: created.id, senderId: ctx.actorId, recipientId: null, body: input.body, kind: 'message', createdAt: now });
+    await tx.insert(requestReads).values({ requestId: created.id, userId: ctx.actorId, lastReadAt: now });
     return created;
   });
 
@@ -266,7 +267,7 @@ async function list(viewerId: string, where: SQL[], q: z.output<typeof listSchem
   const unreadSql = sql`not exists (select 1 from ${requestReads} where ${requestReads.requestId} = ${requests.id} and ${requestReads.userId} = ${viewerId} and ${requestReads.lastReadAt} >= ${requests.lastMessageAt})`;
   if (q.unread === 'true') conditions.push(unreadSql);
   const base = and(...conditions);
-  const total = (await db.select({ n: count() }).from(requests).innerJoin(requester, eq(requester.id, requests.requesterId)).where(base).get())?.n ?? 0;
+  const total = (first(await db.select({ n: count() }).from(requests).innerJoin(requester, eq(requester.id, requests.requesterId)).where(base)))?.n ?? 0;
   const { limit, offset } = pageWindow(q.page, q.limit);
   const rows = await db
     .select(summaryColumns)
@@ -277,8 +278,8 @@ async function list(viewerId: string, where: SQL[], q: z.output<typeof listSchem
     .orderBy(desc(requests.lastMessageAt))
     .limit(limit)
     .offset(offset)
-    .all();
-  const unreadTotal = (await db.select({ n: count() }).from(requests).innerJoin(requester, eq(requester.id, requests.requesterId)).where(and(...where, unreadSql)).get())?.n ?? 0;
+    ;
+  const unreadTotal = (first(await db.select({ n: count() }).from(requests).innerJoin(requester, eq(requester.id, requests.requesterId)).where(and(...where, unreadSql))))?.n ?? 0;
   return { ...paginated(await summarise(rows, viewerId), total, q.page, q.limit), unread: unreadTotal };
 }
 
@@ -297,13 +298,13 @@ export async function listInbox(ctx: RequestContext, raw: unknown) {
 /** One request with its whole conversation. Opening it does not mark it read (the page does that explicitly). */
 export async function getRequest(ctx: RequestContext, id: string) {
   await visibleRequest(ctx, id);
-  const row = await db
+  const row = first(await db
     .select(summaryColumns)
     .from(requests)
     .innerJoin(requester, eq(requester.id, requests.requesterId))
     .leftJoin(assignee, eq(assignee.id, requests.assigneeId))
     .where(eq(requests.id, id))
-    .get();
+    );
   if (!row) throw ApiError.notFound('Request');
   const sender = alias(users, 'sender');
   const messages = await db
@@ -312,7 +313,7 @@ export async function getRequest(ctx: RequestContext, id: string) {
     .innerJoin(sender, eq(sender.id, requestMessages.senderId))
     .where(eq(requestMessages.requestId, id))
     .orderBy(requestMessages.createdAt)
-    .all();
+    ;
   const [summary] = await summarise([row], ctx.actorId);
   return {
     ...summary!,
@@ -335,14 +336,14 @@ export type RequestDetail = Awaited<ReturnType<typeof getRequest>>;
 export async function setRead(ctx: RequestContext, id: string, read: boolean) {
   await visibleRequest(ctx, id);
   if (read) await markRead(ctx.actorId, id, new Date());
-  else await db.delete(requestReads).where(and(eq(requestReads.requestId, id), eq(requestReads.userId, ctx.actorId))).run();
+  else await db.delete(requestReads).where(and(eq(requestReads.requestId, id), eq(requestReads.userId, ctx.actorId)));
   return { id, unread: !read };
 }
 
 /** For the menu badge: requests with something new for this person. */
 export async function unreadCount(ctx: RequestContext): Promise<number> {
   const scope = ctx.isOwner ? sql`1 = 1` : eq(requests.requesterId, ctx.actorId);
-  const row = await db
+  const row = first(await db
     .select({ n: count() })
     .from(requests)
     .where(
@@ -351,7 +352,7 @@ export async function unreadCount(ctx: RequestContext): Promise<number> {
         sql`not exists (select 1 from ${requestReads} where ${requestReads.requestId} = ${requests.id} and ${requestReads.userId} = ${ctx.actorId} and ${requestReads.lastReadAt} >= ${requests.lastMessageAt})`,
       ),
     )
-    .get();
+    );
   return row?.n ?? 0;
 }
 
@@ -369,11 +370,11 @@ export async function reply(ctx: RequestContext, id: string, raw: unknown) {
   const asSuperAdmin = ctx.isOwner && row.requesterId !== ctx.actorId;
   const now = new Date();
   const message = await db.transaction(async (tx) => {
-    const m = await tx
+    const m = one(await tx
       .insert(requestMessages)
       .values({ requestId: id, senderId: ctx.actorId, recipientId: asSuperAdmin ? row.requesterId : row.assigneeId, body, kind: 'message', createdAt: now })
       .returning()
-      .get();
+      );
     await tx
       .update(requests)
       .set({
@@ -384,12 +385,12 @@ export async function reply(ctx: RequestContext, id: string, raw: unknown) {
         ...(asSuperAdmin && row.status === 'open' ? { status: 'in_progress' as const } : {}),
       })
       .where(eq(requests.id, id))
-      .run();
+      ;
     await tx
       .insert(requestReads)
       .values({ requestId: id, userId: ctx.actorId, lastReadAt: now })
       .onConflictDoUpdate({ target: [requestReads.requestId, requestReads.userId], set: { lastReadAt: now } })
-      .run();
+      ;
     return m;
   });
 
@@ -481,16 +482,16 @@ export async function changeStatus(ctx: RequestContext, id: string, raw: unknown
         ...(decided ? { decision: input.status as 'approved' | 'rejected', decisionNote: note, decidedById: ctx.actorId, decidedAt: now } : {}),
       })
       .where(eq(requests.id, id))
-      .run();
+      ;
     await tx
       .insert(requestMessages)
       .values({ requestId: id, senderId: ctx.actorId, recipientId: asRequester ? row.assigneeId : row.requesterId, body: text, kind: 'status', createdAt: now })
-      .run();
+      ;
     await tx
       .insert(requestReads)
       .values({ requestId: id, userId: ctx.actorId, lastReadAt: now })
       .onConflictDoUpdate({ target: [requestReads.requestId, requestReads.userId], set: { lastReadAt: now } })
-      .run();
+      ;
     if (decided || input.status === 'resolved' || input.status === 'closed' || input.status === 'open') {
       await recordAudit(tx, ctx, {
         action: input.status === 'approved' ? 'approve' : input.status === 'rejected' ? 'reject' : 'status_change',
@@ -522,7 +523,7 @@ export async function changeStatus(ctx: RequestContext, id: string, raw: unknown
 
 /** Open requests and unread ones, for the console overview. */
 export async function inboxCounts(ctx: RequestContext) {
-  const active = (await db.select({ n: count() }).from(requests).where(inArray(requests.status, ACTIVE)).get())?.n ?? 0;
+  const active = (first(await db.select({ n: count() }).from(requests).where(inArray(requests.status, ACTIVE))))?.n ?? 0;
   return { active, unread: await unreadCount(ctx) };
 }
 

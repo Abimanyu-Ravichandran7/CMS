@@ -12,9 +12,10 @@ import { formatCode } from '@ims/shared';
 import { sql } from 'drizzle-orm';
 import { sequences } from '../db/schema';
 import type { DbLike } from '../db/types';
+import { one } from '../db/query';
 
 export async function nextSequence(database: DbLike, name: string, year: number): Promise<number> {
-  const row = await database
+  const row = one(await database
     .insert(sequences)
     .values({ name, year, value: 1 })
     .onConflictDoUpdate({
@@ -22,7 +23,7 @@ export async function nextSequence(database: DbLike, name: string, year: number)
       set: { value: sql`${sequences.value} + 1` },
     })
     .returning({ value: sequences.value })
-    .get();
+    );
   return row.value;
 }
 

@@ -7,7 +7,7 @@
  */
 
 import { z } from 'zod';
-import { REPORT_FORMATS, REPORT_PERIODS, SCHEDULE_CADENCES } from '../constants/domain';
+import { BATCH_TIMINGS, INTERVIEW_ATTENDANCE_STATUSES, PASSING_YEAR_MAX, PASSING_YEAR_MIN, REPORT_FORMATS, REPORT_PERIODS, SCHEDULE_CADENCES } from '../constants/domain';
 import { REPORT_TYPES } from '../dates';
 import { dateOnlySchema, emailSchema, idSchema, nonEmptyString, optionalString } from './common';
 
@@ -16,6 +16,9 @@ export const reportDimensionsSchema = z.object({
   courseId: idSchema.optional(),
   leadSourceId: idSchema.optional(),
   counsellorId: idSchema.optional(),
+  batchTiming: z.enum(BATCH_TIMINGS).optional(),
+  yearOfPassing: z.coerce.number().int().min(PASSING_YEAR_MIN).max(PASSING_YEAR_MAX).optional(),
+  interviewStatus: z.enum(INTERVIEW_ATTENDANCE_STATUSES).optional(),
 });
 
 /**

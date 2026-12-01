@@ -1,7 +1,7 @@
-import { ChevronsLeft, ChevronsRight } from 'lucide-react';
+import { ChevronsLeft, ChevronsRight, Globe } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useId } from 'react';
-import { NavLink } from 'react-router';
+import { Link, NavLink } from 'react-router';
 import { BrandLogo, BrandMark } from '@/auth/LoginPage';
 import { useAuth } from '@/auth/AuthProvider';
 import { Tooltip } from '@/components/ui/Menu';
@@ -102,28 +102,51 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
       )}
     >
       <div className={cn('flex h-16 items-center border-b px-3.5', collapsed ? 'justify-center px-0' : 'justify-start gap-2.5')}>
-        {collapsed ? (
-          <BrandMark className="size-9" />
-        ) : (
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="rounded-lg bg-white/95 px-2 py-1 shadow-sm border border-white/20 shrink-0">
-              <img src="/logo.png" alt="Qaroo India Private Limited" className="h-7 w-auto object-contain" />
-            </div>
-            <div className="min-w-0">
-              <p className="truncate text-xs font-bold tracking-tight text-fg" title={auth.institute?.name ?? 'Qaroo India Private Limited'}>
-                {auth.institute?.name ?? 'Qaroo India Private Limited'}
-              </p>
-              <p className="truncate text-[10px] text-fg-subtle">Management Portal</p>
-            </div>
-          </div>
-        )}
+        <Link to="/" className="flex items-center gap-2.5 min-w-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+          {collapsed ? (
+            <BrandMark className="size-9" />
+          ) : (
+            <>
+              <div className="rounded-lg bg-white/95 px-2 py-1 shadow-sm border border-white/20 shrink-0">
+                <img src="/logo.png" alt="Qaroo India Private Limited" className="h-7 w-auto object-contain" />
+              </div>
+              <div className="min-w-0">
+                <p className="truncate text-xs font-bold tracking-tight text-fg" title={auth.institute?.name ?? 'Qaroo India Private Limited'}>
+                  {auth.institute?.name ?? 'Qaroo India Private Limited'}
+                </p>
+                <p className="truncate text-[10px] text-fg-subtle">Management Portal</p>
+              </div>
+            </>
+          )}
+        </Link>
       </div>
 
       <div className={cn('flex-1 overflow-y-auto py-4', collapsed ? 'px-2' : 'px-3')}>
         <NavSections sections={sections} collapsed={collapsed} />
       </div>
 
-      <div className={cn('border-t p-3', collapsed && 'px-2')}>
+      <div className={cn('space-y-1 border-t p-3', collapsed && 'px-2')}>
+        {(() => {
+          const siteLink = (
+            <a
+              href="/"
+              className={cn(
+                'flex h-9 w-full items-center gap-3 rounded-lg px-3 text-sm text-fg-muted transition-colors hover:bg-surface-raised hover:text-fg',
+                collapsed && 'justify-center px-0',
+              )}
+            >
+              <Globe aria-hidden className="size-4.5 shrink-0" />
+              <span className={cn('truncate', collapsed && 'sr-only')}>Public website</span>
+            </a>
+          );
+          return collapsed ? (
+            <Tooltip content="Public website" side="right">
+              {siteLink}
+            </Tooltip>
+          ) : (
+            siteLink
+          );
+        })()}
         <button
           type="button"
           onClick={onToggle}

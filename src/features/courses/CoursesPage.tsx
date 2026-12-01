@@ -1,6 +1,6 @@
-import { courseFormSchema, toDecimalString, type CourseDto, type CourseInput } from '@ims/shared';
+import { toDecimalString, type CourseDto, type CourseInput } from '@ims/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { BookOpen, Plus } from 'lucide-react';
+import { BookOpen, FileUp, Plus } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Controller } from 'react-hook-form';
 import { useSearchParams } from 'react-router';
@@ -23,6 +23,9 @@ import { api } from '@/lib/api';
 import { handleFormError, useZodForm } from '@/lib/forms';
 import { humanize, money, number } from '@/utils/format';
 import { useActionParam, useCourses } from '../shared/hooks';
+import { courseFormRequiredSchema } from '../shared/requiredForms';
+import { ExportMenu } from '../import/ExportMenu';
+import { ImportDialog } from '../import/ImportDialog';
 
 const TRACKS = [
   { value: 'technical', label: 'Technical' },
@@ -50,7 +53,7 @@ function CourseDrawer({ course, open, onOpenChange }: { course: CourseDto | null
         : { code: '', name: '', description: '', durationWeeks: '', standardFeeMinor: '', defaultAdmissionFeeMinor: '', defaultInstalmentCount: '', modules: [], placementTrack: '', isActive: true },
     [course],
   );
-  const form = useZodForm(courseFormSchema, { defaultValues: defaults as never });
+  const form = useZodForm(courseFormRequiredSchema, { defaultValues: defaults as never });
   useEffect(() => {
     if (open) form.reset(defaults as never);
   }, [open, defaults, form]);
@@ -91,15 +94,15 @@ function CourseDrawer({ course, open, onOpenChange }: { course: CourseDto | null
                 <Input {...form.register('name')} />
               </Field>
             </div>
-            <Field label="Description" error={errors.description?.message}>
+            <Field label="Description" error={errors.description?.message} required>
               <Textarea {...form.register('description')} />
             </Field>
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Duration (weeks)" error={errors.durationWeeks?.message}>
+              <Field label="Duration (weeks)" error={errors.durationWeeks?.message} required>
                 <Input type="number" min={1} {...form.register('durationWeeks')} />
               </Field>
-              <Field label="Placement support" error={errors.placementTrack?.message}>
-                <Select options={TRACKS} placeholder="No placement support" {...form.register('placementTrack')} />
+              <Field label="Placement support" error={errors.placementTrack?.message} required>
+                <Select options={TRACKS} placeholder="Select placement track…" {...form.register('placementTrack')} />
               </Field>
             </div>
             <Controller
@@ -122,10 +125,10 @@ function CourseDrawer({ course, open, onOpenChange }: { course: CourseDto | null
               <Field label="Standard fee" error={errors.standardFeeMinor?.message} required>
                 <MoneyInput {...form.register('standardFeeMinor')} />
               </Field>
-              <Field label="Default admission fee" error={errors.defaultAdmissionFeeMinor?.message}>
+              <Field label="Default admission fee" error={errors.defaultAdmissionFeeMinor?.message} required>
                 <MoneyInput {...form.register('defaultAdmissionFeeMinor')} />
               </Field>
-              <Field label="Default instalments" error={errors.defaultInstalmentCount?.message}>
+              <Field label="Default instalments" error={errors.defaultInstalmentCount?.message} required>
                 <Input type="number" min={0} max={60} {...form.register('defaultInstalmentCount')} />
               </Field>
             </div>
@@ -152,6 +155,7 @@ export function CoursesPage() {
   const courses = useCourses();
   const [editing, setEditing] = useState<CourseDto | null>(null);
   const [open, setOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
 
   const openNew = useCallback(() => {
     setEditing(null);
@@ -207,7 +211,13 @@ export function CoursesPage() {
         title="Courses"
         description="The catalogue admissions are registered against, with default fees and placement support."
         breadcrumbs={[{ label: 'Growth' }, { label: 'Courses' }]}
-        actions={canWrite && <Button onClick={openNew}><Plus aria-hidden className="size-4" /> New course</Button>}
+        actions={
+          <div className="flex flex-wrap gap-2">
+            <ExportMenu endpoint="/courses/export" fileBase="courses" query={list.query} scopeLabel="all matching" />
+            {auth.can('data:import') && canWrite && <Button variant="secondary" onClick={() => setImportOpen(true)}><FileUp aria-hidden className="size-4" /> Import</Button>}
+            {canWrite && <Button onClick={openNew}><Plus aria-hidden className="size-4" /> New course</Button>}
+          </div>
+        }
       />
       <Toolbar>
         <SearchInput value={list.q} onChange={list.setQ} placeholder="Search name or code" />
@@ -236,6 +246,7 @@ export function CoursesPage() {
         }
       />
       <CourseDrawer course={editing} open={open} onOpenChange={setOpen} />
+      <ImportDialog entity="courses" open={importOpen} onOpenChange={setImportOpen} />
     </>
   );
 }

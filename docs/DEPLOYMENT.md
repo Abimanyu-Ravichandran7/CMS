@@ -5,7 +5,7 @@ The production setup runs **everything on Vercel as a unified single-project app
 ```
  Browser ──HTTPS──▶ Vercel (one domain)
                       ├─ /api/*  ──▶ Serverless API Function (api/index.ts -> Express)
-                      │                ├─ Turso (SQLite) hosted libSQL database (TURSO_DATABASE_URL)
+                      │                ├─ PostgreSQL database (DATABASE_URL / POSTGRES_URL)
                       │                └─ Vercel Blob    PRIVATE store: documents, photos, report files
                       ├─ /*      ──▶ React Client SPA   Static assets (dist/, served via Edge CDN)
                       └─ Cron    ──▶ GET /api/v1/cron/tick (reminders + scheduled reports)
@@ -38,12 +38,10 @@ The browser calls `/api/v1` on the same domain, so `HttpOnly; Secure; SameSite=S
    - **Output Directory:** `dist`.
    No custom service configurations or workarounds needed! Vercel automatically deploys the frontend and the `api/` serverless functions.
 
-2. **Database (Persistent SQLite via Turso):**
-   1. Open **Storage → Marketplace → Turso** and create a database (or use your existing Turso account).
-   2. Connect it to the **Production** environment. This sets `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`, which the server reads.
-   3. Note: On Vercel, the local container filesystem is read-only and ephemeral. Turso provides true, persistent, low-latency SQLite across all serverless invocations.
-   2. Connect it to the **Production** environment. This sets `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`, which the server reads.
-   3. For Preview, connect a **separate** database or none. See [Preview deployments](#preview-deployments).
+2. **Database (PostgreSQL):**
+   1. Provision a managed PostgreSQL database (Neon, Supabase, Vercel Postgres, or AWS RDS).
+   2. Set `DATABASE_URL` (or `POSTGRES_URL`) in the **Production** environment (`postgresql://user:password@host:5432/dbname?sslmode=require`).
+   3. For Preview, connect a **separate** PostgreSQL database or none. See [Preview deployments](#preview-deployments).
 3. **Files:**
    1. Open **Storage → Blob**, create a store with **Private** access and connect it to the project.
    2. The server stores files only when it can find the store: `BLOB_STORE_ID` (Vercel connects with OIDC) or `BLOB_READ_WRITE_TOKEN`.
@@ -70,7 +68,7 @@ These need nothing on Vercel; the server picks the right value itself:
 
 5. **Deploy.** For a production deployment the server's build:
    1. bundles the API;
-   2. applies pending migrations to the Turso database;
+   2. applies pending migrations to PostgreSQL (`drizzle-orm/node-postgres`);
    3. inserts missing reference data and the owner account.
 
    All of it is safe to repeat on every deploy, and a failed migration fails the build, so broken code never goes live.
@@ -81,13 +79,13 @@ These need nothing on Vercel; the server picks the right value itself:
 
 - the JWT secret or owner password is a development default;
 - `EMAIL_TRANSPORT=log`;
-- the database is in-memory, or on Vercel, a local file;
+- `DATABASE_URL` is missing or not a `postgresql://` / `postgres://` URL;
 - on Vercel, no Blob store is connected;
 - a `CLIENT_URL` is plain `http://`.
 
 `vercel.json` also sets security headers:
 
-- **Content-Security-Policy:** only one inline script is allowed, by its hash. `client/src/test/csp.test.ts` fails if `client/index.html` changes without updating the hash.
+- **Content-Security-Policy:** only one inline script is allowed, by its hash. `src/test/csp.test.ts` fails if `app.html` changes without updating the hash in both `vercel.json` and `src/server/middleware/security.ts`.
 - HSTS, `X-Frame-Options: DENY`, nosniff, a referrer policy and a permissions policy.
 - Long-term caching for hashed assets.
 
@@ -95,7 +93,7 @@ These need nothing on Vercel; the server picks the right value itself:
 
 Preview builds **never** migrate the database. That way a branch can't change the production schema. To use previews with data:
 
-1. Connect a second Turso database to the Preview environment.
+1. Connect a second PostgreSQL database (`DATABASE_URL`) to the Preview environment.
 2. Set `MIGRATE_ON_BUILD=true` for Preview, so preview builds migrate and seed that database.
 
 Preview builds also need the same secrets as production, set for Preview. Cron jobs run on production only.
@@ -140,47 +138,33 @@ The endpoint answers `500` when a job failed, so failures show in the cron logs.
 ## 6. Backups
 
 - **Database:**
-  - Turso keeps point-in-time restore history; how far back depends on your Turso plan. Restore from the Turso dashboard or CLI.
-  - Also keep your own off-site copy, for example weekly: `turso db shell <database> .dump > institute-YYYYMMDD.sql`.
+  - Use your PostgreSQL provider's automated snapshots / point-in-time recovery (Neon/Supabase/RDS).
+  - Also keep your own off-site copy via `npm run db:backup` (uses `pg_dump --format=custom` into `data/backups/institute-*.dump`) or `pg_dump "$DATABASE_URL" -Fc -f institute-YYYYMMDD.dump`.
 - **Files:** private blobs are not included in a database backup. Copy the store on a schedule with the Vercel Blob SDK or CLI if documents must survive deleting the store.
 
 **Restore drill** (do it once before relying on a backup):
 
-1. Restore into a **new** Turso database.
+1. Restore into a **new** PostgreSQL database (`pg_restore --no-owner -d "$NEW_DATABASE_URL" institute-YYYYMMDD.dump`).
 2. Point a Preview deployment at it.
 3. Check `/api/v1/health` and a known receipt.
 
-`npm run db:backup` still makes verified copies of a **local** database file; it refuses a Turso URL and says so.
+**Before every upgrade that adds migrations:** take a database backup first (`npm run db:backup` or provider snapshot), then migrate (`npm run db:migrate`) and seed (`npm run db:seed`).
 
-**Before every upgrade that adds migrations** (this release adds 0011 roles, 0012 login history,
-0013 requests): take a backup first (Turso: note the restore point or `.dump`; local:
-`npm run db:backup`), then migrate and seed. The migrations only add tables and columns, and
-rebuild `notifications` with every row copied, to allow the two new notification types. A
-rehearsal on a copy of the local database kept every existing row (see
-[TESTING.md](TESTING.md#3-verification-record-27-november-2026)).
+## 7. Self-hosted / VPS deployment with PostgreSQL
 
-## 7. Moving existing local data to Turso
+1. Provision PostgreSQL 15+ (local or managed) and create the target database.
+2. Set `DATABASE_URL=postgresql://user:password@127.0.0.1:5432/qaroo_india`, `JWT_ACCESS_SECRET`, `CRON_SECRET`, `OWNER_EMAIL`, `OWNER_NAME`, `OWNER_INITIAL_PASSWORD`, and `STORAGE_DIR=./storage` in `.env`.
+3. Run `npm ci && npm run build`, then `npm run start:prod` (`dist/migrate.js` → `dist/seed.js` → `dist/server.js`) with `JOBS_ENABLED=true`.
+4. Set `TRUST_PROXY` to the number of reverse proxies (Nginx/Caddy) in front of the server, and schedule `npm run db:backup:prod` daily with off-server sync of `data/backups/` and `storage/`.
 
-1. Stop the local server, so the file is complete.
-2. Create the Turso database from the file, for example `turso db create institute --from-file server/data/institute.db`. See Turso's docs for the current import command.
-3. Uploaded files under `server/storage/` are not moved by this. Upload them to the Blob store under the same keys (for example `documents/2026/10/<id>.pdf`) before going live. The database records point at those keys.
-
-## 8. Alternatives
-
-- **A long-running server** (Render, a VPS, Docker):
-  - Run `npm ci && npm run build`, then `npm run start:prod --workspace=server`. The database can stay a local file on a persistent disk, files stay in `STORAGE_DIR`, and the jobs run on timers (`JOBS_ENABLED=true`).
-  - `render.yaml` describes this setup on Render. To keep the web app on Vercel, remove the `server` service from `vercel.json` and rewrite `/api/(.*)` to your API's URL.
-  - Set `TRUST_PROXY` to the number of proxies in front of the API.
-- **Postgres:** rewrite `server/src/db/dialect.ts` and the driver, then regenerate migrations. The services and tables stay the same.
-
-## 9. Troubleshooting production
+## 8. Troubleshooting production
 
 | Symptom | Cause and fix |
 |---|---|
-| The log shows `Installing dependencies...` and `npm run build` for `@ims/server` only, and no client build | The project is not a Services project, so `vercel.json`'s services were ignored. Set Framework Preset to **Services** and clear Root Directory (§2). |
-| Build fails with `Invalid server environment configuration` | The message names the variable. On Vercel this is usually a missing Turso or Blob connection, a missing secret, or `EMAIL_TRANSPORT=log`. |
+| The log shows `Installing dependencies...` and `npm run build` for `@ims/server` only, and no client build | Set Framework Preset to **Vite** and Root Directory to `./` (§2). |
+| Build fails with `Invalid server environment configuration` | The message names the variable. On Vercel this is usually a missing `DATABASE_URL` (PostgreSQL) or Blob connection, a missing secret, or `EMAIL_TRANSPORT=log`. |
 | Build fails while migrating | The build log shows the SQL error. Nothing went live; fix the problem and redeploy. |
-| Health shows `database: down` | `TURSO_DATABASE_URL` or `TURSO_AUTH_TOKEN` is missing or wrong for this environment. |
+| Health shows `database: down` | `DATABASE_URL` / `POSTGRES_URL` is missing, unreachable, or SSL settings (`?sslmode=require`) do not match your Postgres host. |
 | Health shows `migrations: degraded` | This deployment's build did not migrate: a Preview without `MIGRATE_ON_BUILD=true`. |
 | Uploads fail with `413` | The file is over 4 MB. This is a Vercel Function limit. |
 | Reminders or scheduled reports never happen | Check that `CRON_SECRET` is set and that **Settings → Cron Jobs** shows the job. A `401` in its log means the secret differs. |

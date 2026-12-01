@@ -202,6 +202,67 @@ describe('LoginPage', () => {
     expect(calls.find((c) => c.url.endsWith('/auth/login'))!.body).toMatchObject({ portal: 'super-admin' });
   });
 
+  it('lets candidates choose an assessment module on Interview Portal sign-in and opens it directly', async () => {
+    const calls: Call[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init: RequestInit = {}) => {
+        const method = init.method ?? 'GET';
+        calls.push({ url, method, headers: (init.headers ?? {}) as Record<string, string>, body: init.body ? JSON.parse(String(init.body)) : undefined });
+        if (url.endsWith('/auth/me')) {
+          return jsonResponse({ success: false, error: { code: 'UNAUTHORIZED', message: 'Authentication is required' } }, 401);
+        }
+        if (url.endsWith('/auth/csrf')) return jsonResponse({ success: true, data: { csrfToken: 'csrf-anon-0123456789abcdefghijklmnop' } });
+        if (url.endsWith('/public/assessment/modules')) {
+          return jsonResponse({
+            success: true,
+            data: [{ id: 'mod-python', title: 'Python Assessment', topic: 'Python', durationMinutes: 20, questionCount: 10 }],
+          });
+        }
+        if (url.endsWith('/auth/login')) {
+          return jsonResponse({
+            success: true,
+            data: { ...session, user: { ...session.user, accountType: 'candidate', permissions: [] }, selectedAssessmentId: 'inv-123' },
+          });
+        }
+        return jsonResponse({ success: false, error: { code: 'NOT_FOUND', message: 'not mocked' } }, 404);
+      }),
+    );
+
+    const router = createMemoryRouter(
+      [
+        {
+          element: (
+            <AuthProvider>
+              <Outlet />
+            </AuthProvider>
+          ),
+          children: [
+            { path: '/interview/login', element: <LoginPage portal="interview" /> },
+            { path: '/candidate/assessments/:id', element: <p>Selected test inv-123</p> },
+          ],
+        },
+      ],
+      { initialEntries: ['/interview/login'] },
+    );
+    const user = userEvent.setup();
+    render(
+      <AppProviders queryClient={createTestQueryClient()}>
+        <RouterProvider router={router} />
+      </AppProviders>,
+    );
+
+    const select = await screen.findByLabelText(/Assessment title \/ module/);
+    await waitFor(() => expect(screen.getByRole('option', { name: /Python Assessment/ })).toBeInTheDocument());
+    await user.selectOptions(select, 'mod-python');
+    await user.type(screen.getByLabelText(/Email/), 'cand@example.com');
+    await user.type(screen.getByLabelText(/Password/), '9876543210');
+    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+
+    expect(await screen.findByText('Selected test inv-123')).toBeInTheDocument();
+    expect(calls.find((c) => c.url.endsWith('/auth/login'))!.body).toMatchObject({ portal: 'interview', assessmentId: 'mod-python' });
+  });
+
   it('ignores an off-site return address', async () => {
     mockApi('ok');
     const { user } = renderLogin('/login?next=%2F%2Fevil.example');

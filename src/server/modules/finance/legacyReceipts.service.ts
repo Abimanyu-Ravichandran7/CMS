@@ -12,6 +12,7 @@ import { z } from 'zod';
 import { db } from '../../db';
 import { legacyReceipts, type LegacyReceipt } from '../../db/schema';
 import { containsText } from '../../utils/pagination';
+import { first } from '../../db/query';
 
 /** Rupees (as the generator stored them, possibly with paise) to minor units. */
 const minor = (rupees: number) => Math.round(rupees * 100);
@@ -54,7 +55,7 @@ export async function importGeneratorReceipts(list: unknown): Promise<LegacyImpo
       result.drafts += 1;
       continue;
     }
-    if (await db.select({ id: legacyReceipts.id }).from(legacyReceipts).where(eq(legacyReceipts.legacyId, r.id)).get()) {
+    if (first(await db.select({ id: legacyReceipts.id }).from(legacyReceipts).where(eq(legacyReceipts.legacyId, r.id)))) {
       result.alreadyThere += 1;
       continue;
     }
@@ -89,7 +90,7 @@ export async function importGeneratorReceipts(list: unknown): Promise<LegacyImpo
         issuer,
         legacyId: r.id,
       })
-      .run();
+      ;
     result.imported += 1;
   }
   return result;
@@ -120,6 +121,6 @@ export async function listLegacyReceipts(q: string | undefined): Promise<LegacyR
   const where = term
     ? or(containsText(legacyReceipts.studentName, term), containsText(legacyReceipts.courseName, term), number !== null ? eq(legacyReceipts.receiptNumber, number) : sql`0`)
     : undefined;
-  const rows = await db.select().from(legacyReceipts).where(where).orderBy(desc(legacyReceipts.receiptDate), desc(legacyReceipts.receiptNumber)).limit(500).all();
+  const rows = await db.select().from(legacyReceipts).where(where).orderBy(desc(legacyReceipts.receiptDate), desc(legacyReceipts.receiptNumber)).limit(500);
   return rows.map(toDto);
 }

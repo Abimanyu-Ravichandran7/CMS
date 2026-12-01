@@ -15,15 +15,21 @@ import { batchListQuerySchema, queueQuerySchema } from '@ims/shared';
 import { Router, type RequestHandler } from 'express';
 import { z } from 'zod';
 import { batches } from '../../db/schema';
+import { db } from '../../db';
 import { requirePermission } from '../../middleware/auth';
+import { recordAudit } from '../../services/audit';
+import { instituteToday } from '../../services/clock';
+import { buildExportFile } from '../../services/tabular';
 import { ApiError } from '../../utils/ApiError';
 import { contextFrom } from '../../utils/context';
 import { assertBatchInScope, batchScope } from '../../utils/scope';
 import { created, ok } from '../../utils/respond';
+import { sendDownload } from '../../utils/sendFile';
 import { paramId, parseQuery } from '../../utils/validate';
 import {
   assignmentsForAdmissions,
   assignToBatch,
+  batchesForExport,
   batchQueue,
   getBatch,
   listBatches,
@@ -47,6 +53,32 @@ const teamOnly: RequestHandler = (req, _res, next) => {
 };
 
 batchesRouter.get('/', requirePermission('batches:read'), async (req, res) => ok(res, await listBatches(parseQuery(batchListQuerySchema, req), await batchScope(contextFrom(req), batches.id))));
+batchesRouter.get('/export', requirePermission('batches:read'), async (req, res) => {
+  const format = req.query.format === 'csv' ? 'csv' : 'xlsx';
+  const ctx = contextFrom(req);
+  const { rows, total } = await batchesForExport(parseQuery(batchListQuerySchema, req), await batchScope(ctx, batches.id));
+  const headers = ['Batch code', 'Batch name', 'Course', 'Trainer', 'Timing', 'Start date', 'End date', 'Capacity', 'Enrolled', 'Seats left', 'Status', 'Schedule', 'Notes'];
+  const values = rows.map((b) => [
+    b.batchCode,
+    b.name,
+    b.courseName,
+    b.trainerName ?? 'Not assigned',
+    b.batchTiming,
+    b.startDate,
+    b.endDate,
+    b.capacity,
+    b.enrolled,
+    b.seatsLeft,
+    b.status,
+    b.schedule,
+    b.notes,
+  ]);
+  await recordAudit(db, ctx, { action: 'export', entityType: 'batch', summary: `Exported ${rows.length} of ${total} batches as ${format.toUpperCase()}`, after: { ...req.query } });
+  sendDownload(
+    res,
+    await buildExportFile({ format, sheetName: 'Batches', fileBase: 'batches', stamp: instituteToday(), headers, rows: values, totalRows: total, entityLabel: 'batches' }),
+  );
+});
 batchesRouter.get('/queue', requirePermission('batches:read'), teamOnly, async (req, res) => ok(res, await batchQueue(parseQuery(queueQuerySchema, req))));
 batchesRouter.get('/:id', requirePermission('batches:read'), async (req, res) => {
   await assertBatchInScope(contextFrom(req), paramId(req));

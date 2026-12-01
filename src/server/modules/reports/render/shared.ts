@@ -3,7 +3,7 @@
  * files describe a figure the same way the screen does.
  */
 
-import { formatDateOnly, formatMoney, type InstituteInfo, type ReportDataset } from '@ims/shared';
+import { formatDateOnly, formatMoney, INTERVIEW_ATTENDANCE_LABELS, type InstituteInfo, type InterviewAttendanceStatus, type ReportDataset } from '@ims/shared';
 
 export type MetricKind = 'count' | 'money' | 'ratio';
 
@@ -87,6 +87,10 @@ export function filterLine(data: ReportDataset): string | null {
     data.filters.courseName && `Course: ${data.filters.courseName}`,
     data.filters.leadSourceName && `Source: ${data.filters.leadSourceName}`,
     data.filters.counsellorName && `Counsellor: ${data.filters.counsellorName}`,
+    data.filters.batchTiming && `Batch timing: ${data.filters.batchTiming}`,
+    data.filters.yearOfPassing && `Year of passing: ${data.filters.yearOfPassing}`,
+    data.filters.interviewStatus &&
+      `Interview status: ${INTERVIEW_ATTENDANCE_LABELS[data.filters.interviewStatus as InterviewAttendanceStatus] ?? label(data.filters.interviewStatus)}`,
   ].filter(Boolean);
   return parts.length ? `Filtered to ${parts.join(' · ')}` : null;
 }

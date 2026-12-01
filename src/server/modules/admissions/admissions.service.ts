@@ -22,7 +22,7 @@ import {
   admissionUpdateSchema,
 } from '@ims/shared';
 import { and, asc, count, desc, eq, inArray, isNull, or, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
-import { alias } from 'drizzle-orm/sqlite-core';
+import { alias } from '../../db/dialect';
 import type { z } from 'zod';
 import { db } from '../../db';
 import {
@@ -47,6 +47,7 @@ import type { RequestContext } from '../../utils/context';
 import { containsText, pageWindow, paginated } from '../../utils/pagination';
 import { markLeadConverted } from '../leads/leads.service';
 import { admissionHooks } from './hooks';
+import { first, one } from '../../db/query';
 
 const counsellor = alias(users, 'adm_counsellor');
 
@@ -70,7 +71,7 @@ export function admissionQuery(database: DbLike = db, asOf?: string) {
     .leftJoin(leadSources, eq(leadSources.id, admissions.attributedSourceId));
 }
 
-type AdmissionRow = Awaited<ReturnType<ReturnType<typeof admissionQuery>['all']>>[number];
+type AdmissionRow = Awaited<ReturnType<typeof admissionQuery>>[number];
 
 export function toAdmissionDto(row: AdmissionRow): AdmissionDto {
   const a = row.admission;
@@ -114,13 +115,13 @@ export function toAdmissionDto(row: AdmissionRow): AdmissionDto {
 }
 
 export async function getAdmission(id: string, database: DbLike = db): Promise<AdmissionDto> {
-  const row = await admissionQuery(database).where(eq(admissions.id, id)).get();
+  const row = first(await admissionQuery(database).where(eq(admissions.id, id)));
   if (!row) throw ApiError.notFound('Admission');
   return toAdmissionDto(row);
 }
 
 export async function getAdmissionRow(id: string, database: DbLike = db): Promise<Admission> {
-  const row = await database.select().from(admissions).where(eq(admissions.id, id)).get();
+  const row = first(await database.select().from(admissions).where(eq(admissions.id, id)));
   if (!row) throw ApiError.notFound('Admission');
   return row;
 }
@@ -168,12 +169,12 @@ const SORTS: Record<string, SQLWrapper> = {
 export async function listAdmissions(query: ListQuery) {
   const where = and(...admissionFilters(query));
   const total =
-    (await db
+    (first(await db
       .select({ n: count() })
       .from(admissions)
       .innerJoin(students, eq(students.id, admissions.studentId))
       .where(where)
-      .get())?.n ?? 0;
+      ))?.n ?? 0;
   const sortColumn = SORTS[query.sort ?? 'admissionDate'] ?? admissions.admissionDate;
   const { limit, offset } = pageWindow(query.page, query.limit);
   const rows = await admissionQuery()
@@ -181,8 +182,24 @@ export async function listAdmissions(query: ListQuery) {
     .orderBy(query.order === 'asc' ? asc(sortColumn) : desc(sortColumn), desc(admissions.id))
     .limit(limit)
     .offset(offset)
-    .all();
+    ;
   return paginated(rows.map(toAdmissionDto), total, query.page, query.limit);
+}
+
+export async function admissionsForExport(query: ListQuery, cap = 10_000): Promise<{ rows: AdmissionDto[]; total: number }> {
+  const where = and(...admissionFilters(query));
+  const total =
+    (first(await db
+      .select({ n: count() })
+      .from(admissions)
+      .innerJoin(students, eq(students.id, admissions.studentId))
+      .where(where)))?.n ?? 0;
+  const sortColumn = SORTS[query.sort ?? 'admissionDate'] ?? admissions.admissionDate;
+  const rows = await admissionQuery()
+    .where(where)
+    .orderBy(query.order === 'asc' ? asc(sortColumn) : desc(sortColumn), desc(admissions.id))
+    .limit(cap);
+  return { rows: rows.map(toAdmissionDto), total };
 }
 
 /* ------------------------------------------------------------------ *
@@ -197,23 +214,23 @@ export interface CreatedAdmission {
 
 export async function createAdmission(ctx: RequestContext, raw: unknown, idempotencyKey?: string): Promise<CreatedAdmission> {
   if (idempotencyKey) {
-    const existing = await db.select({ id: admissions.id }).from(admissions).where(eq(admissions.idempotencyKey, idempotencyKey)).get();
+    const existing = first(await db.select({ id: admissions.id }).from(admissions).where(eq(admissions.idempotencyKey, idempotencyKey)));
     if (existing) return { admission: await getAdmission(existing.id), created: false };
   }
 
   const input = admissionCreateSchema.parse(raw);
 
-  const course = await db.select().from(courses).where(eq(courses.id, input.courseId)).get();
+  const course = first(await db.select().from(courses).where(eq(courses.id, input.courseId)));
   if (!course) throw ApiError.validation([{ path: 'courseId', message: 'Choose a valid course' }]);
   if (!course.isActive) throw ApiError.unprocessable(`${course.name} is not accepting admissions.`, 'COURSE_INACTIVE');
 
-  const lead = input.leadId ? await db.select().from(leads).where(eq(leads.id, input.leadId)).get() : undefined;
+  const lead = input.leadId ? first(await db.select().from(leads).where(eq(leads.id, input.leadId))) : undefined;
   if (input.leadId && !lead) throw ApiError.validation([{ path: 'leadId', message: 'Lead not found' }]);
   if (lead?.status === 'converted') {
     throw ApiError.conflict('This lead has already been converted to an admission.', 'LEAD_ALREADY_CONVERTED');
   }
 
-  if (input.studentId && !await db.select({ id: students.id }).from(students).where(eq(students.id, input.studentId)).get()) {
+  if (input.studentId && !first(await db.select({ id: students.id }).from(students).where(eq(students.id, input.studentId)))) {
     throw ApiError.validation([{ path: 'studentId', message: 'Student not found' }]);
   }
   if (input.newStudent && !input.allowDuplicate) {
@@ -228,7 +245,7 @@ export async function createAdmission(ctx: RequestContext, raw: unknown, idempot
   }
 
   const counsellorId = input.counsellorId ?? lead?.counsellorId ?? null;
-  if (counsellorId && !await db.select({ id: users.id }).from(users).where(eq(users.id, counsellorId)).get()) {
+  if (counsellorId && !first(await db.select({ id: users.id }).from(users).where(eq(users.id, counsellorId)))) {
     throw ApiError.validation([{ path: 'counsellorId', message: 'Choose a valid counsellor' }]);
   }
 
@@ -238,7 +255,7 @@ export async function createAdmission(ctx: RequestContext, raw: unknown, idempot
     let studentId = input.studentId;
     if (input.newStudent) {
       const s = input.newStudent;
-      const student = await tx
+      const student = one(await tx
         .insert(students)
         .values({
           studentCode: await nextCode(tx, settings.studentCodePrefix, input.admissionDate),
@@ -251,17 +268,24 @@ export async function createAdmission(ctx: RequestContext, raw: unknown, idempot
           dateOfBirth: s.dateOfBirth ?? null,
           emergencyContactName: s.emergencyContactName ?? null,
           emergencyContactPhone: s.emergencyContactPhone ?? null,
+          gender: s.gender ?? null,
+          qualification: s.qualification ?? null,
+          yearOfPassing: s.yearOfPassing ?? lead?.yearOfPassing ?? null,
+          state: s.state ?? null,
+          pincode: s.pincode ?? null,
+          guardianName: s.guardianName ?? null,
+          guardianPhone: s.guardianPhone ?? null,
           notes: s.notes ?? null,
           createdById: ctx.actorId,
         })
         .returning()
-        .get();
+        );
       studentId = student.id;
       await recordAudit(tx, ctx, { action: 'create', entityType: 'student', entityId: student.id, summary: `Registered student ${student.studentCode} ${student.fullName}`, after: student });
     }
 
     const admissionNumber = await nextCode(tx, settings.admissionNumberPrefix, input.admissionDate);
-    const admission = await tx
+    const admission = one(await tx
       .insert(admissions)
       .values({
         admissionNumber,
@@ -286,7 +310,7 @@ export async function createAdmission(ctx: RequestContext, raw: unknown, idempot
         createdById: ctx.actorId,
       })
       .returning()
-      .get();
+      );
 
     if (lead) await markLeadConverted(tx, ctx, lead, studentId!, input.admissionDate, admissionNumber);
 
@@ -313,11 +337,11 @@ export async function createAdmission(ctx: RequestContext, raw: unknown, idempot
 export async function updateAdmission(ctx: RequestContext, id: string, raw: unknown): Promise<AdmissionDto> {
   const input = admissionUpdateSchema.parse(raw);
   const existing = await getAdmissionRow(id);
-  if (input.counsellorId && !await db.select({ id: users.id }).from(users).where(eq(users.id, input.counsellorId)).get()) {
+  if (input.counsellorId && !first(await db.select({ id: users.id }).from(users).where(eq(users.id, input.counsellorId)))) {
     throw ApiError.validation([{ path: 'counsellorId', message: 'Choose a valid counsellor' }]);
   }
   await db.transaction(async (tx) => {
-    const updated = await tx
+    const updated = first(await tx
       .update(admissions)
       .set({
         ...(input.counsellorId !== undefined && { counsellorId: input.counsellorId ?? null }),
@@ -325,7 +349,7 @@ export async function updateAdmission(ctx: RequestContext, id: string, raw: unkn
       })
       .where(eq(admissions.id, id))
       .returning()
-      .get();
+      );
     await recordAudit(tx, ctx, {
       action: 'update',
       entityType: 'admission',
@@ -369,7 +393,7 @@ export async function changeAdmissionStatus(ctx: RequestContext, id: string, raw
     if (input.action === 'withdraw') Object.assign(changes, { status: 'withdrawn', withdrawnOn: input.date, statusReason: input.reason });
     if (input.action === 'cancel') Object.assign(changes, { status: 'cancelled', cancelledOn: input.date, statusReason: input.reason });
 
-    const updated = await tx.update(admissions).set(changes).where(eq(admissions.id, id)).returning().get();
+    const updated = one(await tx.update(admissions).set(changes).where(eq(admissions.id, id)).returning());
 
     if (input.action === 'withdraw' && input.writeOffBalance && current.outstandingMinor > 0) {
       await tx.insert(feeAdjustments)
@@ -382,7 +406,7 @@ export async function changeAdmissionStatus(ctx: RequestContext, id: string, raw
           approvedById: ctx.actorId,
           createdById: ctx.actorId,
         })
-        .run();
+        ;
     }
 
     await recordAudit(tx, ctx, {
@@ -406,7 +430,7 @@ export async function activateIfFeeCovered(tx: Tx, ctx: RequestContext, admissio
   if (admission.status !== 'pending_payment') return;
   const finance = await getAdmission(admissionId, tx);
   if (finance.netPaidMinor >= admission.admissionFeeRequiredMinor) {
-    await tx.update(admissions).set({ status: 'active', activatedOn: paymentDate }).where(eq(admissions.id, admissionId)).run();
+    await tx.update(admissions).set({ status: 'active', activatedOn: paymentDate }).where(eq(admissions.id, admissionId));
     await recordAudit(tx, ctx, {
       action: 'status_change',
       entityType: 'admission',

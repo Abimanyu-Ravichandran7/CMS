@@ -33,7 +33,7 @@ async function application(withResume = false): Promise<string> {
   if (withResume) req = req.attach('resume', PDF, 'cv.pdf');
   await req.expect(201);
   const id = (await hr.get(`/api/v1/cms/applications?search=${email}`).expect(200)).body.data.applications[0]._id as string;
-  await db.update(jobApplications).set({ notes: 'HR only: salary expectation high' }).where(eq(jobApplications.id, id)).run();
+  await db.update(jobApplications).set({ notes: 'HR only: salary expectation high' }).where(eq(jobApplications.id, id));
   return id;
 }
 
@@ -84,7 +84,7 @@ describe('My interviews', () => {
     const round = await schedule(appA, mine.user.id);
     const file = await mine.get(`/api/v1/my-interviews/${round.id}/resume`).expect(200);
     expect(file.headers['content-type']).toBe('application/pdf');
-    const opened = await db.select().from(auditLogs).where(and(eq(auditLogs.actorId, mine.user.id), eq(auditLogs.entityId, appA))).all();
+    const opened = await db.select().from(auditLogs).where(and(eq(auditLogs.actorId, mine.user.id), eq(auditLogs.entityId, appA)));
     expect(opened.some((a) => a.summary.includes('Opened the resume'))).toBe(true);
   });
 
@@ -97,7 +97,7 @@ describe('My interviews', () => {
 
     const view = (await hr.get(`/api/v1/recruitment/applications/${appA}`).expect(200)).body.data;
     expect(view.interviews.find((i: { id: string }) => i.id === round.id)).toMatchObject({ result: 'passed', rating: 4, feedback: 'Strong on fundamentals.' });
-    const audit = await db.select().from(auditLogs).where(and(eq(auditLogs.entityType, 'hiring_interview'), eq(auditLogs.entityId, round.id), eq(auditLogs.actorId, mine.user.id))).all();
+    const audit = await db.select().from(auditLogs).where(and(eq(auditLogs.entityType, 'hiring_interview'), eq(auditLogs.entityId, round.id), eq(auditLogs.actorId, mine.user.id)));
     expect(audit).toHaveLength(1);
 
     // Rating range and outcomes are checked; cancelling is HR's call.

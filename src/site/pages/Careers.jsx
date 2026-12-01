@@ -13,12 +13,13 @@ import './careers/Careers.css';
 import PageHero from '../components/PageHero';
 import PageBackdrop from '../components/PageBackdrop.jsx';
 import LinedSection from '../components/LinedSection.jsx';
+import ApplyForm from './careers/ApplyForm.jsx';
 import { SITE_URL } from '../data/site.js';
 
 const SITE = SITE_URL;
 
-/** The candidate portal's assessments, after signing in as a candidate. */
-const ASSESSMENT_START = '/app/interview/login?next=%2Fcandidate%2Fassessments';
+/** The Interview Portal sign-in page (candidates choose their assessment module there). */
+const ASSESSMENT_START = '/app/interview/login';
 
 export default function Careers() {
   const [content, setContent] = useState(CAREERS_PAGE);
@@ -129,10 +130,13 @@ export default function Careers() {
           {content.intro}
         </p>
         <div className="d-flex flex-wrap" style={{ gap: '12px', marginTop: '22px' }}>
-          <a href="#positions" className="btn-eduact-secondary">View Open Positions</a>
+          <a href="#apply" className="btn-eduact-secondary">Apply Online</a>
+          <a href="#positions" className="btn-eduact-outline" style={{ borderColor: 'rgba(255,255,255,0.35)', color: '#fff' }}>
+            View Open Positions
+          </a>
           {/* Applicants sign in with the email and mobile number from their application. */}
           <a href={ASSESSMENT_START} className="btn-eduact-outline" style={{ borderColor: 'rgba(255,255,255,0.35)', color: '#fff' }}>
-            Start assessment
+            Interview Portal Login
           </a>
         </div>
         <p style={{ color: 'rgba(255,255,255,0.6)', fontSize: '13px', marginTop: '10px' }}>
@@ -222,6 +226,22 @@ export default function Careers() {
             </Row>
           )}
         </div>
+      </LinedSection>
+
+      {/* Direct Application Form */}
+      <LinedSection maxWidth="880px">
+        <section className="job-block job-apply reveal" id="apply">
+          <div className="section-head" style={{ marginBottom: '20px' }}>
+            <div>
+              <p className="eyebrow">Apply now</p>
+              <h2>Candidate Application Form</h2>
+            </div>
+            <p className="desc">
+              Submit your application directly, then sign in to the Interview Portal using your email and mobile number to take your assessment.
+            </p>
+          </div>
+          <ApplyForm jobs={jobs} />
+        </section>
       </LinedSection>
 
       {/* Recruitment process */}

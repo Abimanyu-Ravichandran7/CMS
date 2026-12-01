@@ -46,6 +46,7 @@ import { hashPassword } from '../auth/password';
 import { ALLOWED_TYPES, checkFile } from '../documents/documents.service';
 import { NORMALISE, statusOf } from './content';
 import { cleanPageData, isWebsitePage, storeEmbeddedImages, uniqueSlug } from './website.service';
+import { first, one } from '../../db/query';
 
 /** An exported document with ids as hex strings and dates as Date objects. */
 export type LegacyDoc = Record<string, unknown> & { _id: string };
@@ -81,7 +82,7 @@ const textOf = (v: unknown, max = 5_000): string | null => (typeof v === 'string
 const tally = (): ImportTally => ({ imported: 0, skipped: 0, problems: [] });
 
 async function legacyExists(table: typeof cmsEntries | typeof websiteMessages | typeof jobApplications, legacyId: string): Promise<boolean> {
-  return Boolean(await db.select({ id: table.id }).from(table).where(eq(table.legacyId, legacyId)).get());
+  return Boolean(first(await db.select({ id: table.id }).from(table).where(eq(table.legacyId, legacyId))));
 }
 
 async function importPages(docs: LegacyDoc[]): Promise<ImportTally> {
@@ -93,13 +94,13 @@ async function importPages(docs: LegacyDoc[]): Promise<ImportTally> {
       continue;
     }
     // A page already edited here wins over the old site's copy.
-    if (await db.select({ page: cmsPages.page }).from(cmsPages).where(eq(cmsPages.page, page)).get()) {
+    if (first(await db.select({ page: cmsPages.page }).from(cmsPages).where(eq(cmsPages.page, page)))) {
       t.skipped += 1;
       continue;
     }
     const data = await storeEmbeddedImages(importContext, cleanPageData(doc.data ?? {}), db, IMPORT_IMAGE_MAX_BYTES);
     const when = dateOf(doc.updatedAt) ?? new Date();
-    await db.insert(cmsPages).values({ page, data, createdAt: dateOf(doc.createdAt) ?? when, updatedAt: when }).run();
+    await db.insert(cmsPages).values({ page, data, createdAt: dateOf(doc.createdAt) ?? when, updatedAt: when });
     t.imported += 1;
   }
   return t;
@@ -134,7 +135,7 @@ async function importEntries(collection: CmsCollection, docs: LegacyDoc[]): Prom
           createdAt,
           updatedAt: dateOf(doc.updatedAt) ?? createdAt,
         })
-        .run();
+        ;
       t.imported += 1;
     } catch (error) {
       t.problems.push(`${collection} ${doc._id}: ${error instanceof Error ? error.message : String(error)}`);
@@ -176,7 +177,7 @@ async function importMessages(docs: LegacyDoc[]): Promise<ImportTally> {
         createdAt,
         updatedAt: dateOf(doc.updatedAt) ?? createdAt,
       })
-      .run();
+      ;
     t.imported += 1;
   }
   return t;
@@ -219,7 +220,7 @@ async function importApplications(docs: LegacyDoc[], resumeDir: string | undefin
       t.problems.push(`application ${doc._id}: missing name, email or phone; left out`);
       continue;
     }
-    const job = typeof doc.job === 'string' ? await db.select({ id: cmsEntries.id }).from(cmsEntries).where(eq(cmsEntries.legacyId, doc.job)).get() : undefined;
+    const job = typeof doc.job === 'string' ? first(await db.select({ id: cmsEntries.id }).from(cmsEntries).where(eq(cmsEntries.legacyId, doc.job))) : undefined;
     const resume = await importResume(resumeDir, doc.resumePath, t, doc._id);
     const status: ApplicationStatus = (APPLICATION_STATUSES as readonly string[]).includes(String(doc.status)) ? (doc.status as ApplicationStatus) : 'new';
     const attended: InterviewAttended = (INTERVIEW_ATTENDANCE as readonly string[]).includes(String(doc.interviewAttended ?? '')) ? ((doc.interviewAttended ?? '') as InterviewAttended) : '';
@@ -251,7 +252,7 @@ async function importApplications(docs: LegacyDoc[], resumeDir: string | undefin
         createdAt,
         updatedAt: dateOf(doc.updatedAt) ?? createdAt,
       })
-      .run();
+      ;
     t.imported += 1;
   }
   return t;
@@ -267,14 +268,14 @@ async function importAdmins(docs: LegacyDoc[]): Promise<ImportTally> {
       t.problems.push(`admin ${doc._id}: no email; left out`);
       continue;
     }
-    if (await db.select({ id: users.id }).from(users).where(sql`lower(${users.email}) = ${email}`).get()) {
+    if (first(await db.select({ id: users.id }).from(users).where(sql`lower(${users.email}) = ${email}`))) {
       t.skipped += 1;
       continue;
     }
     // No password from the old site is carried over: the account cannot sign
     // in until the owner activates it and sets a temporary password.
     const unusable = await hashPassword(randomBytes(32).toString('base64url'));
-    const user = await db
+    const user = one(await db
       .insert(users)
       .values({
         name,
@@ -288,7 +289,7 @@ async function importAdmins(docs: LegacyDoc[]): Promise<ImportTally> {
         mustChangePassword: true,
       })
       .returning({ id: users.id })
-      .get();
+      );
     await recordAudit(db, importContext, { action: 'import', entityType: 'user', entityId: user.id, summary: `Imported website admin ${name} as an inactive content manager account` });
     t.imported += 1;
   }

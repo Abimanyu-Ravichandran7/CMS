@@ -1,5 +1,6 @@
 import { ADMISSION_STATUSES, ASSIGNMENT_QUEUE_STATUSES, type AdmissionDto } from '@ims/shared';
-import { ClipboardList, Plus } from 'lucide-react';
+import { ClipboardList, FileUp, Plus } from 'lucide-react';
+import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { useAuth } from '@/auth/AuthProvider';
 import { ColumnToggle, DataTable, useColumnVisibility, type Column } from '@/components/data/DataTable';
@@ -15,6 +16,9 @@ import { date, humanize, money } from '@/utils/format';
 import { toOptions, useCourses, useLeadSources, useUserOptions } from '../shared/hooks';
 import { useAdmissions } from '../students/api';
 import { AdmissionDrawer } from './AdmissionDrawer';
+import { EnquiryPickerDialog } from './EnquiryPickerDialog';
+import { ExportMenu } from '../import/ExportMenu';
+import { ImportDialog } from '../import/ImportDialog';
 
 const FILTERS = ['status', 'courseId', 'counsellorId', 'sourceId', 'batchStatus', 'from', 'to', 'outstanding'] as const;
 
@@ -27,6 +31,8 @@ export function AdmissionsPage() {
   const courses = useCourses();
   const sources = useLeadSources();
   const people = useUserOptions();
+  const [enquiryPickerOpen, setEnquiryPickerOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const openId = params.get('admission');
 
   const open = (id: string | null) =>
@@ -78,7 +84,13 @@ export function AdmissionsPage() {
         title="Admissions"
         description="Every enrolment with its agreed fee and live balance from the payment ledger."
         breadcrumbs={[{ label: 'Growth' }, { label: 'Admissions' }]}
-        actions={auth.can('admissions:write') && <Button onClick={() => navigate('/admissions/new')}><Plus aria-hidden className="size-4" /> Register admission</Button>}
+        actions={
+          <div className="flex flex-wrap gap-2">
+            <ExportMenu endpoint="/admissions/export" fileBase="admissions" query={list.query} />
+            {auth.can('data:import') && auth.can('admissions:write') && <Button variant="secondary" onClick={() => setImportOpen(true)}><FileUp aria-hidden className="size-4" /> Import</Button>}
+            {auth.can('admissions:write') && <Button onClick={() => setEnquiryPickerOpen(true)}><Plus aria-hidden className="size-4" /> Register admission</Button>}
+          </div>
+        }
       />
       <Toolbar>
         <SearchInput value={list.q} onChange={list.setQ} placeholder="Search number, student or phone" />
@@ -112,6 +124,19 @@ export function AdmissionsPage() {
         <Pagination page={admissions.data.page} totalPages={admissions.data.totalPages} total={admissions.data.total} limit={admissions.data.limit} onPageChange={list.setPage} onLimitChange={list.setLimit} />
       )}
       <AdmissionDrawer admissionId={openId} onOpenChange={(isOpen) => !isOpen && open(null)} />
+      <EnquiryPickerDialog
+        open={enquiryPickerOpen}
+        onOpenChange={setEnquiryPickerOpen}
+        onSelect={(lead) => {
+          setEnquiryPickerOpen(false);
+          navigate(`/admissions/new?leadId=${lead.id}`);
+        }}
+        onSkipManual={() => {
+          setEnquiryPickerOpen(false);
+          navigate('/admissions/new');
+        }}
+      />
+      <ImportDialog entity="admissions" open={importOpen} onOpenChange={setImportOpen} />
     </>
   );
 }

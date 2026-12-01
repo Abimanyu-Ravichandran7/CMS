@@ -1,4 +1,4 @@
-import { ADMISSION_STATUSES, type StudentDto } from '@ims/shared';
+import { ADMISSION_STATUSES, type StudentDto, type StudentProfile } from '@ims/shared';
 import { FileUp, Plus, UsersRound } from 'lucide-react';
 import { useCallback, useState } from 'react';
 import { useNavigate } from 'react-router';
@@ -10,11 +10,15 @@ import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/Feedback';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { useListParams } from '@/hooks/useListParams';
+import { api } from '@/lib/api';
 import { cn } from '@/lib/cn';
+import { toastError } from '@/lib/forms';
 import { date, humanize, money, number } from '@/utils/format';
 import { toOptions, useActionParam, useCourses } from '../shared/hooks';
+import { AdmissionListDialog } from './AdmissionListDialog';
 import { useStudents } from './api';
 import { StudentFormDrawer } from './StudentFormDrawer';
+import { ExportMenu } from '../import/ExportMenu';
 import { ImportDialog } from '../import/ImportDialog';
 
 export function StudentsPage() {
@@ -23,11 +27,31 @@ export function StudentsPage() {
   const list = useListParams(['courseId', 'admissionStatus'] as const, { sort: { key: 'createdAt', order: 'desc' } });
   const students = useStudents(list.query);
   const courses = useCourses();
+  const [admissionPickerOpen, setAdmissionPickerOpen] = useState(false);
+  const [editingStudent, setEditingStudent] = useState<StudentDto | null>(null);
+  const [loadingStudentId, setLoadingStudentId] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
 
-  const openNew = useCallback(() => setOpen(true), []);
+  const openNew = useCallback(() => {
+    setEditingStudent(null);
+    setAdmissionPickerOpen(true);
+  }, []);
   useActionParam('new', openNew);
+
+  const pickAdmissionStudent = async (studentId: string) => {
+    setLoadingStudentId(studentId);
+    try {
+      const profile = await api.get<StudentProfile>(`/students/${studentId}`);
+      setAdmissionPickerOpen(false);
+      setEditingStudent(profile.student);
+      setOpen(true);
+    } catch (e) {
+      toastError(e);
+    } finally {
+      setLoadingStudentId(null);
+    }
+  };
 
   const columns: Column<StudentDto>[] = [
     {
@@ -65,6 +89,7 @@ export function StudentsPage() {
         breadcrumbs={[{ label: 'Growth' }, { label: 'Students' }]}
         actions={
           <div className="flex flex-wrap gap-2">
+            <ExportMenu endpoint="/students/export" fileBase="students" query={list.query} />
             {auth.can('data:import') && auth.can('students:write') && <Button variant="secondary" onClick={() => setImportOpen(true)}><FileUp aria-hidden className="size-4" /> Import</Button>}
             {auth.can('students:write') && <Button onClick={openNew}><Plus aria-hidden className="size-4" /> Register student</Button>}
           </div>
@@ -95,7 +120,22 @@ export function StudentsPage() {
       {students.data && (
         <Pagination page={students.data.page} totalPages={students.data.totalPages} total={students.data.total} limit={students.data.limit} onPageChange={list.setPage} onLimitChange={list.setLimit} />
       )}
-      <StudentFormDrawer student={null} open={open} onOpenChange={setOpen} onSaved={(s) => navigate(`/students/${s.id}`)} />
+      <AdmissionListDialog
+        open={admissionPickerOpen}
+        onOpenChange={setAdmissionPickerOpen}
+        loadingStudentId={loadingStudentId}
+        onSelectEditStudent={(a) => void pickAdmissionStudent(a.studentId)}
+        onOpenProfile={(a) => {
+          setAdmissionPickerOpen(false);
+          navigate(`/students/${a.studentId}`);
+        }}
+        onSkipManual={() => {
+          setAdmissionPickerOpen(false);
+          setEditingStudent(null);
+          setOpen(true);
+        }}
+      />
+      <StudentFormDrawer student={editingStudent} open={open} onOpenChange={setOpen} onSaved={(s) => navigate(`/students/${s.id}`)} />
       <ImportDialog entity="students" open={importOpen} onOpenChange={setImportOpen} />
     </>
   );

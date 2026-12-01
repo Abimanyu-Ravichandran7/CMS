@@ -10,12 +10,17 @@
 import { admissionListQuerySchema, hasPermission } from '@ims/shared';
 import { Router } from 'express';
 import { z } from 'zod';
+import { db } from '../../db';
 import { requirePermission } from '../../middleware/auth';
+import { recordAudit } from '../../services/audit';
+import { instituteToday } from '../../services/clock';
+import { buildExportFile } from '../../services/tabular';
 import { ApiError } from '../../utils/ApiError';
 import { contextFrom } from '../../utils/context';
 import { created, ok } from '../../utils/respond';
+import { sendDownload } from '../../utils/sendFile';
 import { paramId, parseQuery } from '../../utils/validate';
-import { changeAdmissionStatus, createAdmission, getAdmission, listAdmissions, updateAdmission } from './admissions.service';
+import { admissionsForExport, changeAdmissionStatus, createAdmission, getAdmission, listAdmissions, updateAdmission } from './admissions.service';
 
 export const admissionsRouter = Router();
 
@@ -27,6 +32,63 @@ const idempotencyKey = z
 
 admissionsRouter.get('/', requirePermission('admissions:read'), async (req, res) => {
   ok(res, await listAdmissions(parseQuery(admissionListQuerySchema, req)));
+});
+
+admissionsRouter.get('/export', requirePermission('admissions:read'), async (req, res) => {
+  const format = req.query.format === 'csv' ? 'csv' : 'xlsx';
+  const query = parseQuery(admissionListQuerySchema, req);
+  const { rows, total } = await admissionsForExport(query);
+  const ctx = contextFrom(req);
+  const headers = [
+    'Admission number',
+    'Admission date',
+    'Student code',
+    'Student name',
+    'Phone',
+    'Course',
+    'Status',
+    'Batch status',
+    'List fee (Rs)',
+    'Discount (Rs)',
+    'Agreed fee (Rs)',
+    'Adjustments (Rs)',
+    'Paid (Rs)',
+    'Refunded (Rs)',
+    'Net paid (Rs)',
+    'Outstanding (Rs)',
+    'Overdue (Rs)',
+    'Source',
+    'Counsellor',
+    'Notes',
+  ];
+  const rs = (minor: number) => Number((minor / 100).toFixed(2));
+  const values = rows.map((a) => [
+    a.admissionNumber,
+    a.admissionDate,
+    a.studentCode,
+    a.studentName,
+    a.studentPhone,
+    a.courseName,
+    a.status.replace(/_/g, ' '),
+    a.batchStatus.replace(/_/g, ' '),
+    rs(a.listFeeMinor),
+    rs(a.discountMinor),
+    rs(a.agreedFeeMinor),
+    rs(a.adjustmentsMinor),
+    rs(a.paidMinor),
+    rs(a.refundedMinor),
+    rs(a.netPaidMinor),
+    rs(a.outstandingMinor),
+    rs(a.overdueMinor),
+    a.sourceName ?? 'Unattributed',
+    a.counsellorName,
+    a.notes,
+  ]);
+  await recordAudit(db, ctx, { action: 'export', entityType: 'admission', summary: `Exported ${rows.length} of ${total} admissions as ${format.toUpperCase()}`, after: { ...req.query } });
+  sendDownload(
+    res,
+    await buildExportFile({ format, sheetName: 'Admissions', fileBase: 'admissions', stamp: instituteToday(), headers, rows: values, totalRows: total, entityLabel: 'admissions' }),
+  );
 });
 
 admissionsRouter.get('/:id', requirePermission('admissions:read'), async (req, res) => {

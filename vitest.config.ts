@@ -50,7 +50,7 @@ export default defineConfig({
           include: ['tests/**/*.test.ts'],
           env: {
             NODE_ENV: 'test',
-            DATABASE_URL: ':memory:',
+            DATABASE_URL: process.env.TEST_DATABASE_URL || 'postgresql://postgres:postgres@127.0.0.1:5432/qaroo_india_test',
             LOG_LEVEL: 'silent',
             INSTITUTE_TIMEZONE: 'Asia/Kolkata',
             JOBS_ENABLED: 'false',
@@ -61,7 +61,7 @@ export default defineConfig({
             CRON_SECRET: 'test-only-cron-secret-0123456789',
           },
           pool: 'forks',
-          maxWorkers: 2,
+          maxWorkers: 1,
           sequence: { groupOrder: 1 },
         },
         resolve: {

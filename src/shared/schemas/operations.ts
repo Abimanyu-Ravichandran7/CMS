@@ -3,7 +3,7 @@
  */
 
 import { z } from 'zod';
-import { BATCH_STATUSES, EXPENSE_APPROVAL_STATUSES, PAYMENT_METHODS } from '../constants/domain';
+import { BATCH_STATUSES, BATCH_TIMINGS, EXPENSE_APPROVAL_STATUSES, PAYMENT_METHODS } from '../constants/domain';
 import {
   csvEnum,
   dateOnlySchema,
@@ -82,6 +82,10 @@ export const batchSchema = z
       .optional()
       .transform((v) => (v ? v : null)),
     capacity: z.coerce.number().int().min(1, 'At least one seat').max(1000),
+    batchTiming: z
+      .union([z.literal(''), z.null(), z.enum(BATCH_TIMINGS)])
+      .optional()
+      .transform((v) => (v ? v : null)),
     schedule: optionalString(200),
     status: z.enum(BATCH_STATUSES).default('planned'),
     notes: optionalString(2000),
@@ -95,6 +99,7 @@ export const batchListQuerySchema = paginationSchema.extend({
   q: z.string().trim().max(100).optional(),
   courseId: idSchema.optional(),
   trainerId: idSchema.optional(),
+  batchTiming: z.enum(BATCH_TIMINGS).optional(),
   status: csvEnum(BATCH_STATUSES),
 });
 

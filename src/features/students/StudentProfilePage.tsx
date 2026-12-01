@@ -103,7 +103,7 @@ export function StudentProfilePage() {
           <>
             <Button variant="ghost" onClick={() => navigate(-1)}><ArrowLeft aria-hidden className="size-4" /> Back</Button>
             {auth.can('students:write') && <Button variant="secondary" onClick={() => setEditing(true)}><Pencil aria-hidden className="size-4" /> Edit</Button>}
-            {auth.can('admissions:write') && <Button onClick={() => navigate('/admissions/new')}><Plus aria-hidden className="size-4" /> New admission</Button>}
+            {auth.can('admissions:write') && <Button onClick={() => navigate(`/admissions/new?studentId=${student.id}`)}><Plus aria-hidden className="size-4" /> New admission</Button>}
           </>
         }
       />

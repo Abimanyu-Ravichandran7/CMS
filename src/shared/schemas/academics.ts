@@ -10,6 +10,7 @@ import { z } from 'zod';
 import {
   ADMISSION_STATUSES,
   ASSIGNMENT_QUEUE_STATUSES,
+  BATCH_TIMINGS,
   LEAD_PRIORITIES,
   LEAD_STATUSES,
   MANUAL_LEAD_ACTIVITY_TYPES,
@@ -127,6 +128,14 @@ export const leadSchema = z.object({
   interestedCourseId: optionalId,
   counsellorId: optionalId,
   followUpDate: optionalDate,
+  yearOfPassing: z
+    .union([z.literal(''), z.null(), z.undefined(), z.coerce.number().int().min(1950, 'Enter a year from 1950').max(2100)])
+    .optional()
+    .transform((v) => (v === '' || v === null ? undefined : v)),
+  batchTiming: z
+    .union([z.literal(''), z.null(), z.undefined(), z.enum(BATCH_TIMINGS)])
+    .optional()
+    .transform((v) => (v ? v : undefined)),
   priority: z.enum(LEAD_PRIORITIES).default('medium'),
   notes: optionalString(4000),
 });
@@ -174,6 +183,8 @@ export const leadListQuerySchema = paginationSchema.extend({
   courseId: idSchema.optional(),
   counsellorId: z.union([idSchema, z.literal('unassigned')]).optional(),
   priority: z.enum(LEAD_PRIORITIES).optional(),
+  yearOfPassing: z.coerce.number().int().min(1950).max(2100).optional(),
+  batchTiming: z.enum(BATCH_TIMINGS).optional(),
   followUp: z.enum(FOLLOW_UP_FILTERS).optional(),
   from: dateOnlySchema.optional(),
   to: dateOnlySchema.optional(),

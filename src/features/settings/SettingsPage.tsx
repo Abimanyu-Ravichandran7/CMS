@@ -2,6 +2,7 @@ import { updateSettingsSchema, type InstituteInfo, type SessionResponse, type Up
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Controller } from 'react-hook-form';
+import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { sessionQueryKey, useAuth } from '@/auth/AuthProvider';
 import { Button } from '@/components/ui/Button';
@@ -262,6 +263,7 @@ function SettingsForm({ institute, canWrite }: { institute: InstituteInfo; canWr
 
 export function SettingsPage() {
   const auth = useAuth();
+  const navigate = useNavigate();
   const canWrite = auth.can('settings:write');
   if (!auth.institute) return null;
 
@@ -271,6 +273,13 @@ export function SettingsPage() {
         title="Institute settings"
         description="Identity, reporting calendar, reminders, code formats and the lists your team picks from."
         breadcrumbs={[{ label: 'Administration' }, { label: 'Institute settings' }]}
+        actions={
+          auth.can('data:import') && (
+            <Button variant="secondary" onClick={() => navigate('/data')}>
+              Open Import &amp; Export Center
+            </Button>
+          )
+        }
       />
       <Card>
         <CardContent>

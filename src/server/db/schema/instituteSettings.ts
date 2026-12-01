@@ -77,7 +77,7 @@ export const instituteSettings = table(
     // NOT NULL column to an existing table when the database supplies a value.
     reportRecipients: json<string[]>('report_recipients')
       .notNull()
-      .default(sql`'[]'`),
+      .default(sql`'[]'::jsonb`),
 
     updatedById: ref('updated_by_id').references(() => users.id, { onDelete: 'set null' }),
     ...timestamps(),

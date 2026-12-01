@@ -30,9 +30,10 @@ import { containsText } from '../../utils/pagination';
 import { hashPassword } from '../auth/password';
 import { revokeAllForUser } from '../auth/tokens';
 import { accountLinks, toUserSummary } from './serialize';
+import { first, one } from '../../db/query';
 
 async function findUser(id: string): Promise<User> {
-  const user = await db.select().from(users).where(eq(users.id, id)).get();
+  const user = first(await db.select().from(users).where(eq(users.id, id)));
   if (!user) throw ApiError.notFound('User');
   return user;
 }
@@ -40,7 +41,7 @@ async function findUser(id: string): Promise<User> {
 async function activeOwnerCount(excludingId?: string): Promise<number> {
   const conditions = [eq(users.role, 'owner'), eq(users.isActive, true)];
   if (excludingId) conditions.push(ne(users.id, excludingId));
-  return (await db.select({ n: count() }).from(users).where(and(...conditions)).get())?.n ?? 0;
+  return (first(await db.select({ n: count() }).from(users).where(and(...conditions))))?.n ?? 0;
 }
 
 function assertCanGrant(ctx: RequestContext, role: User['role'], permissions: readonly string[]): void {
@@ -78,7 +79,7 @@ export async function listUsers(query: z.output<typeof userListQuerySchema>): Pr
     .from(users)
     .where(and(...conditions))
     .orderBy(sql`${users.isActive} desc`, asc(users.name))
-    .all())
+    )
     .map(async (u) => await toUserSummary(u))));
 }
 
@@ -89,7 +90,7 @@ export async function userOptions(): Promise<UserOption[]> {
     .from(users)
     .where(and(eq(users.isActive, true), sql`${users.accountType} not in ('student', 'candidate')`))
     .orderBy(asc(users.name))
-    .all();
+    ;
 }
 
 export async function getUser(id: string): Promise<UserSummary> {
@@ -107,14 +108,14 @@ export async function createUser(ctx: RequestContext, raw: CreateUserInput): Pro
         : [...((jobRole ? JOB_ROLE_PERMISSIONS[jobRole] : DEFAULT_ROLE_PERMISSIONS.staff) as readonly string[])];
   assertCanGrant(ctx, input.role, permissions);
 
-  if (await db.select({ id: users.id }).from(users).where(eq(users.email, input.email)).get()) {
+  if (first(await db.select({ id: users.id }).from(users).where(eq(users.email, input.email)))) {
     throw ApiError.conflict('A user with this email already exists.');
   }
 
   const passwordHash = await hashPassword(input.temporaryPassword);
 
   return await db.transaction(async (tx) => {
-    const created = await tx
+    const created = one(await tx
       .insert(users)
       .values({
         name: input.name,
@@ -129,7 +130,7 @@ export async function createUser(ctx: RequestContext, raw: CreateUserInput): Pro
         ...profileColumns(input),
       })
       .returning()
-      .get();
+      );
     await recordAudit(tx, ctx, {
       action: 'create',
       entityType: 'user',
@@ -167,7 +168,7 @@ export async function updateUser(ctx: RequestContext, id: string, raw: UpdateUse
   }
 
   return await db.transaction(async (tx) => {
-    const updated = await tx
+    const updated = one(await tx
       .update(users)
       .set({
         ...(input.name !== undefined && { name: input.name }),
@@ -179,7 +180,7 @@ export async function updateUser(ctx: RequestContext, id: string, raw: UpdateUse
       })
       .where(eq(users.id, id))
       .returning()
-      .get();
+      );
     const changes = diff(user as unknown as Record<string, unknown>, updated as unknown as Record<string, unknown>);
     await recordAudit(tx, ctx, {
       action: 'update',
@@ -201,7 +202,7 @@ export async function setUserActive(ctx: RequestContext, id: string, active: boo
   }
 
   return await db.transaction(async (tx) => {
-    const updated = await tx
+    const updated = one(await tx
       .update(users)
       .set({
         isActive: active,
@@ -210,7 +211,7 @@ export async function setUserActive(ctx: RequestContext, id: string, active: boo
       })
       .where(eq(users.id, id))
       .returning()
-      .get();
+      );
     if (!active) await revokeAllForUser(tx, id);
     await recordAudit(tx, ctx, {
       action: 'status_change',
@@ -230,7 +231,7 @@ export async function resetPassword(ctx: RequestContext, id: string, temporaryPa
   const passwordHash = await hashPassword(temporaryPassword);
 
   return await db.transaction(async (tx) => {
-    const updated = await tx
+    const updated = one(await tx
       .update(users)
       .set({
         passwordHash,
@@ -241,7 +242,7 @@ export async function resetPassword(ctx: RequestContext, id: string, temporaryPa
       })
       .where(eq(users.id, id))
       .returning()
-      .get();
+      );
     await revokeAllForUser(tx, id);
     await recordAudit(tx, ctx, {
       action: 'password_change',

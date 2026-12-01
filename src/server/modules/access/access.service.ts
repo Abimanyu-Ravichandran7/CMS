@@ -27,6 +27,7 @@ import { recordAudit } from '../../services/audit';
 import { ApiError } from '../../utils/ApiError';
 import type { RequestContext } from '../../utils/context';
 import { computePermissions, permissionsFor, rolesOf } from '../users/serialize';
+import { first, one } from '../../db/query';
 
 const permissionList = z
   .array(z.enum(PERMISSIONS))
@@ -52,15 +53,15 @@ function roleDto(r: RoleRow, members: number) {
 }
 
 export async function listRoles() {
-  const rows = await db.select().from(roles).orderBy(asc(roles.isSystem), asc(roles.name)).all();
-  const counts = await db.select({ roleId: userRoles.roleId, n: count() }).from(userRoles).groupBy(userRoles.roleId).all();
+  const rows = await db.select().from(roles).orderBy(asc(roles.isSystem), asc(roles.name));
+  const counts = await db.select({ roleId: userRoles.roleId, n: count() }).from(userRoles).groupBy(userRoles.roleId);
   const byRole = new Map(counts.map((c) => [c.roleId, c.n]));
   // System roles first, then custom ones, each by name.
   return rows.sort((a, b) => Number(b.isSystem) - Number(a.isSystem) || a.name.localeCompare(b.name)).map((r) => roleDto(r, byRole.get(r.id) ?? 0));
 }
 
 async function roleRow(id: string): Promise<RoleRow> {
-  const r = await db.select().from(roles).where(eq(roles.id, id)).get();
+  const r = first(await db.select().from(roles).where(eq(roles.id, id)));
   if (!r) throw ApiError.notFound('Role');
   return r;
 }
@@ -79,11 +80,11 @@ function assertRolePermissions(permissions: readonly string[]) {
 }
 
 async function assertNameFree(name: string, exceptId?: string) {
-  const clash = await db
+  const clash = first(await db
     .select({ id: roles.id })
     .from(roles)
     .where(and(sql`lower(${roles.name}) = ${name.toLowerCase()}`, exceptId ? ne(roles.id, exceptId) : undefined))
-    .get();
+    );
   if (clash) throw ApiError.conflict('A role with this name already exists.', 'ROLE_NAME_TAKEN');
 }
 
@@ -92,11 +93,11 @@ export async function createRole(ctx: RequestContext, raw: unknown) {
   assertRolePermissions(input.permissions);
   await assertNameFree(input.name);
   const row = await db.transaction(async (tx) => {
-    const created = await tx
+    const created = one(await tx
       .insert(roles)
       .values({ name: input.name, description: input.description ?? null, permissions: input.permissions, isSystem: false, createdById: ctx.actorId || null })
       .returning()
-      .get();
+      );
     await recordAudit(tx, ctx, { action: 'create', entityType: 'role', entityId: created.id, summary: `Created the role "${created.name}"`, after: created });
     return created;
   });
@@ -111,16 +112,16 @@ export async function updateRole(ctx: RequestContext, id: string, raw: unknown) 
   const name = existing.isSystem ? existing.name : input.name;
   if (!existing.isSystem) await assertNameFree(name, id);
   const row = await db.transaction(async (tx) => {
-    const updated = await tx
+    const updated = one(await tx
       .update(roles)
       .set({ name, description: input.description ?? null, permissions: input.permissions })
       .where(eq(roles.id, id))
       .returning()
-      .get();
+      );
     await recordAudit(tx, ctx, { action: 'update', entityType: 'role', entityId: id, summary: `Changed the role "${name}"`, before: existing, after: updated });
     return updated;
   });
-  const members = (await db.select({ n: count() }).from(userRoles).where(eq(userRoles.roleId, id)).get())?.n ?? 0;
+  const members = (first(await db.select({ n: count() }).from(userRoles).where(eq(userRoles.roleId, id))))?.n ?? 0;
   return roleDto(row, members);
 }
 
@@ -129,8 +130,8 @@ export async function deleteRole(ctx: RequestContext, id: string) {
   if (existing.isSystem) throw ApiError.conflict('A system role cannot be deleted. Change its permissions instead.', 'SYSTEM_ROLE');
   await db.transaction(async (tx) => {
     // Holders lose the role (and only what it gave them) at once.
-    await tx.delete(userRoles).where(eq(userRoles.roleId, id)).run();
-    await tx.delete(roles).where(eq(roles.id, id)).run();
+    await tx.delete(userRoles).where(eq(userRoles.roleId, id));
+    await tx.delete(roles).where(eq(roles.id, id));
     await recordAudit(tx, ctx, { action: 'delete', entityType: 'role', entityId: id, summary: `Deleted the role "${existing.name}"`, before: existing });
   });
 }
@@ -140,7 +141,7 @@ export async function deleteRole(ctx: RequestContext, id: string) {
  * ------------------------------------------------------------------ */
 
 async function userRow(id: string): Promise<User> {
-  const u = await db.select().from(users).where(eq(users.id, id)).get();
+  const u = first(await db.select().from(users).where(eq(users.id, id)));
   if (!u) throw ApiError.notFound('User');
   return u;
 }
@@ -183,7 +184,7 @@ export async function setAccess(ctx: RequestContext, userId: string, raw: unknow
     throw ApiError.unprocessable('Student and candidate logins reach only their own portal; they hold no back-office access.', 'PORTAL_ACCOUNT');
   }
 
-  const chosen = input.roleIds.length ? await db.select().from(roles).where(inArray(roles.id, input.roleIds)).all() : [];
+  const chosen = input.roleIds.length ? await db.select().from(roles).where(inArray(roles.id, input.roleIds)) : [];
   if (chosen.length !== input.roleIds.length) throw ApiError.validation([{ path: 'roleIds', message: 'One of the roles does not exist' }]);
 
   const owner = input.permissions.filter((p) => OWNER_GRANTED_PERMISSIONS.includes(p) && !target.permissions.includes(p));
@@ -197,9 +198,9 @@ export async function setAccess(ctx: RequestContext, userId: string, raw: unknow
 
   const before = await getAccess(userId);
   await db.transaction(async (tx) => {
-    await tx.update(users).set({ permissions: input.permissions, revokedPermissions: input.revokedPermissions, disabledModules: input.disabledModules }).where(eq(users.id, userId)).run();
-    await tx.delete(userRoles).where(eq(userRoles.userId, userId)).run();
-    for (const r of chosen) await tx.insert(userRoles).values({ userId, roleId: r.id, assignedById: ctx.actorId || null }).run();
+    await tx.update(users).set({ permissions: input.permissions, revokedPermissions: input.revokedPermissions, disabledModules: input.disabledModules }).where(eq(users.id, userId));
+    await tx.delete(userRoles).where(eq(userRoles.userId, userId));
+    for (const r of chosen) await tx.insert(userRoles).values({ userId, roleId: r.id, assignedById: ctx.actorId || null });
     await recordAudit(tx, ctx, {
       action: 'update',
       entityType: 'user_access',

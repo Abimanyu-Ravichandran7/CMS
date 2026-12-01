@@ -15,12 +15,22 @@ import { hasPermission } from '@ims/shared';
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { env } from '../../config/env';
-import { requireAccount, requirePermission } from '../../middleware/auth';
+import { requireAccount, requireAnyPermission, requirePermission } from '../../middleware/auth';
 import { ApiError } from '../../utils/ApiError';
 import { contextFrom } from '../../utils/context';
 import { created, ok } from '../../utils/respond';
 import { paramId } from '../../utils/validate';
-import { candidateAnswer, candidateOverview, candidateStart, candidateSubmit, openAssessment, saveAnswer, startAssessment, submitAssessment } from './candidate.service';
+import {
+  candidateAnswer,
+  candidateOverview,
+  candidateStart,
+  candidateSubmit,
+  listPublishedAssessmentModules,
+  openAssessment,
+  saveAnswer,
+  startAssessment,
+  submitAssessment,
+} from './candidate.service';
 import {
   addInterview,
   copyAssessment,
@@ -29,6 +39,7 @@ import {
   interviewerOptions,
   inviteToAssessment,
   listAssessments,
+  listCompletedAssessmentCandidates,
   recruitmentFor,
   setAssessmentStatus,
   updateAssessment,
@@ -36,6 +47,15 @@ import {
 } from './recruitment.service';
 
 export const recruitmentRouter = Router();
+
+recruitmentRouter.get(
+  '/completed-candidates',
+  requireAnyPermission('leads:read', 'leads:write', 'applications:read'),
+  async (req, res) => {
+    const q = typeof req.query.q === 'string' ? req.query.q : undefined;
+    ok(res, await listCompletedAssessmentCandidates(q));
+  },
+);
 
 recruitmentRouter.get('/interviewers', requirePermission('applications:read'), async (_req, res) => {
   ok(res, await interviewerOptions());
@@ -105,6 +125,10 @@ candidateAssessmentRouter.use(
     next();
   },
 );
+
+candidateAssessmentRouter.get('/modules', async (_req, res) => {
+  ok(res, await listPublishedAssessmentModules());
+});
 
 candidateAssessmentRouter.post('/open', async (req, res) => {
   ok(res, await openAssessment(req.body));

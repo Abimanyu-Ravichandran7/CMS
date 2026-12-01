@@ -15,13 +15,16 @@
  * logins with applications:read see scores, in the website admin.
  */
 
-import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { createHash, randomBytes } from 'node:crypto';
+import { ASSESSMENT_LINK_DAYS, type AssessmentModuleOption } from '@ims/shared';
+import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../../db';
 import { assessments, candidateAssessments, hiringInterviews, jobApplications, type Assessment, type CandidateAssessment } from '../../db/schema';
 import { ApiError } from '../../utils/ApiError';
 import { notifyPermission, safely } from '../notifications/notifications.service';
 import { hashToken } from './recruitment.service';
+import { first, one } from '../../db/query';
 
 /** Answers arriving this long after the deadline (network delay) still count. */
 const GRACE_MS = 5_000;
@@ -35,25 +38,25 @@ const tokenSchema = z.object({ token: z.string().trim().min(20).max(100) });
 
 async function byToken(raw: unknown): Promise<Found> {
   const { token } = tokenSchema.parse(raw ?? {});
-  const row = await db
+  const row = first(await db
     .select({ invite: candidateAssessments, paper: assessments })
     .from(candidateAssessments)
     .innerJoin(assessments, eq(assessments.id, candidateAssessments.assessmentId))
     .where(eq(candidateAssessments.tokenHash, hashToken(token)))
-    .get();
+    );
   if (!row) throw new ApiError(404, 'LINK_NOT_FOUND', 'This assessment link is not valid. Please check it, or ask the institute for a new one.');
   return row;
 }
 
 /** An assessment on one of this candidate's own applications -- nobody else's. */
 async function forCandidate(userId: string, invitationId: string): Promise<Found> {
-  const row = await db
+  const row = first(await db
     .select({ invite: candidateAssessments, paper: assessments })
     .from(candidateAssessments)
     .innerJoin(assessments, eq(assessments.id, candidateAssessments.assessmentId))
     .innerJoin(jobApplications, eq(jobApplications.id, candidateAssessments.applicationId))
     .where(and(eq(candidateAssessments.id, invitationId), eq(jobApplications.candidateUserId, userId)))
-    .get();
+    );
   if (!row) throw ApiError.notFound('Assessment');
   return { invite: row.invite, paper: row.paper };
 }
@@ -71,19 +74,18 @@ function shuffled<T>(items: T[]): T[] {
 async function grade(invite: CandidateAssessment, paper: Assessment, auto: boolean): Promise<CandidateAssessment> {
   if (invite.status === 'submitted') return invite;
   // Re-read: answers may have been saved since this request loaded the row.
-  const current = (await db.select().from(candidateAssessments).where(eq(candidateAssessments.id, invite.id)).get()) ?? invite;
+  const current = (first(await db.select().from(candidateAssessments).where(eq(candidateAssessments.id, invite.id)))) ?? invite;
   if (current.status === 'submitted') return current;
   const answers = current.answers ?? {};
   const score = paper.questions.reduce((sum, q) => sum + (answers[q.id] === q.correctOptionId ? q.marks : 0), 0);
   const total = paper.totalMarks || paper.questions.reduce((sum, q) => sum + q.marks, 0);
   const percentBps = total > 0 ? Math.round((score / total) * 10_000) : 0;
-  const graded = await db
+  const graded = one(await db
     .update(candidateAssessments)
     .set({ status: 'submitted', submittedAt: new Date(), autoSubmitted: auto, score, totalMarks: total, percentBps, passed: percentBps >= paper.passPercent * 100 })
     .where(eq(candidateAssessments.id, invite.id))
-    .returning()
-    .get();
-  const application = await db.select({ name: jobApplications.name }).from(jobApplications).where(eq(jobApplications.id, invite.applicationId)).get();
+    .returning());
+  const application = first(await db.select({ name: jobApplications.name }).from(jobApplications).where(eq(jobApplications.id, invite.applicationId)));
   await safely('assessment submitted', () =>
     notifyPermission('applications:read', {
       type: 'job_application',
@@ -140,7 +142,7 @@ async function start(found: Found) {
     if (invite.expiresAt.getTime() < Date.now()) throw new ApiError(410, 'LINK_EXPIRED', 'This assessment has expired. Please contact the institute.');
     if (found.paper.status !== 'published') throw new ApiError(410, 'ASSESSMENT_CLOSED', 'This assessment is no longer open.');
     const now = new Date();
-    invite = await db
+    invite = one(await db
       .update(candidateAssessments)
       .set({
         status: 'in_progress',
@@ -151,7 +153,7 @@ async function start(found: Found) {
       })
       .where(eq(candidateAssessments.id, invite.id))
       .returning()
-      .get();
+      );
   }
   return paperFor(invite, found.paper);
 }
@@ -169,9 +171,8 @@ async function answer(found: Found, raw: unknown) {
   // each other. The question id was checked against the paper above.
   await db
     .update(candidateAssessments)
-    .set({ answers: sql`json_set(coalesce(${candidateAssessments.answers}, '{}'), ${`$."${question.id}"`}, ${optionId})` })
-    .where(eq(candidateAssessments.id, invite.id))
-    .run();
+    .set({ answers: sql`jsonb_set(coalesce(${candidateAssessments.answers}, '{}'::jsonb), ARRAY[${question.id}]::text[], to_jsonb(${optionId}::text), true)` })
+    .where(eq(candidateAssessments.id, invite.id));
   return { saved: true };
 }
 
@@ -188,7 +189,7 @@ async function submit(found: Found) {
 export async function openAssessment(raw: unknown) {
   const found = await byToken(raw);
   const invite = await settle(found);
-  const application = await db.select({ name: jobApplications.name, jobTitle: jobApplications.jobTitle }).from(jobApplications).where(eq(jobApplications.id, invite.applicationId)).get();
+  const application = first(await db.select({ name: jobApplications.name, jobTitle: jobApplications.jobTitle }).from(jobApplications).where(eq(jobApplications.id, invite.applicationId)));
   return { ...summary(invite, found.paper), candidate: application?.name.split(/\s+/)[0] ?? '', role: application?.jobTitle ?? null };
 }
 
@@ -213,10 +214,10 @@ const PORTAL_STATUS: Record<string, string> = {
 };
 
 export async function candidateOverview(userId: string) {
-  const apps = await db.select().from(jobApplications).where(eq(jobApplications.candidateUserId, userId)).orderBy(desc(jobApplications.createdAt)).all();
+  const apps = await db.select().from(jobApplications).where(eq(jobApplications.candidateUserId, userId)).orderBy(desc(jobApplications.createdAt));
   const ids = apps.map((a) => a.id);
   const interviews = ids.length
-    ? await db.select().from(hiringInterviews).where(inArray(hiringInterviews.applicationId, ids)).orderBy(hiringInterviews.scheduledAt).all()
+    ? await db.select().from(hiringInterviews).where(inArray(hiringInterviews.applicationId, ids)).orderBy(hiringInterviews.scheduledAt)
     : [];
   const invites = ids.length
     ? await db
@@ -225,7 +226,7 @@ export async function candidateOverview(userId: string) {
         .innerJoin(assessments, eq(assessments.id, candidateAssessments.assessmentId))
         .where(inArray(candidateAssessments.applicationId, ids))
         .orderBy(desc(candidateAssessments.createdAt))
-        .all()
+        
     : [];
   const settled = await Promise.all(invites.map(async (r) => ({ invite: await settle(r), paper: r.paper })));
   return {
@@ -247,3 +248,98 @@ export async function candidateOverview(userId: string) {
 export const candidateStart = async (userId: string, id: string) => await start(await forCandidate(userId, id));
 export const candidateAnswer = async (userId: string, id: string, raw: unknown) => await answer(await forCandidate(userId, id), raw);
 export const candidateSubmit = async (userId: string, id: string) => await submit(await forCandidate(userId, id));
+
+/** Published assessment modules listed on Interview Portal sign-in (metadata only, never answers). */
+export async function listPublishedAssessmentModules(): Promise<AssessmentModuleOption[]> {
+  const rows = await db
+    .select({
+      id: assessments.id,
+      title: assessments.title,
+      topic: assessments.topic,
+      durationMinutes: assessments.durationMinutes,
+      questions: assessments.questions,
+    })
+    .from(assessments)
+    .where(eq(assessments.status, 'published'))
+    .orderBy(asc(assessments.title));
+
+  return rows.map((row) => ({
+    id: row.id,
+    title: row.title,
+    topic: row.topic,
+    durationMinutes: row.durationMinutes,
+    questionCount: row.questions.length,
+  }));
+}
+
+type DbTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/**
+ * Resolve or create a candidate assessment invitation when a candidate selects an
+ * assessment module at Interview Portal sign-in. Returns the invitation id.
+ */
+export async function selectAssessmentForCandidateLogin(
+  tx: DbTx,
+  user: { id: string; email: string },
+  assessmentId: string,
+): Promise<string> {
+  const paper = first(
+    await tx
+      .select()
+      .from(assessments)
+      .where(and(eq(assessments.id, assessmentId), eq(assessments.status, 'published'))),
+  );
+  if (!paper) {
+    throw ApiError.unprocessable('That assessment module is not currently available. Please choose another one.', 'ASSESSMENT_UNAVAILABLE');
+  }
+
+  let apps = await tx
+    .select()
+    .from(jobApplications)
+    .where(eq(jobApplications.candidateUserId, user.id))
+    .orderBy(desc(jobApplications.createdAt));
+
+  if (apps.length === 0) {
+    apps = await tx
+      .select()
+      .from(jobApplications)
+      .where(sql`lower(${jobApplications.email}) = ${user.email.trim().toLowerCase()}`)
+      .orderBy(desc(jobApplications.createdAt));
+    const unlinked = apps.filter((a) => !a.candidateUserId).map((a) => a.id);
+    if (unlinked.length > 0) {
+      await tx.update(jobApplications).set({ candidateUserId: user.id }).where(inArray(jobApplications.id, unlinked));
+    }
+  }
+
+  if (apps.length === 0) {
+    throw ApiError.unprocessable('No job application is linked to this candidate account yet.', 'NO_APPLICATION');
+  }
+
+  const appIds = apps.map((a) => a.id);
+  const existingInvites = await tx
+    .select()
+    .from(candidateAssessments)
+    .where(and(inArray(candidateAssessments.applicationId, appIds), eq(candidateAssessments.assessmentId, paper.id)))
+    .orderBy(desc(candidateAssessments.createdAt));
+
+  const now = Date.now();
+  const reusable = existingInvites.find(
+    (inv) => inv.status === 'in_progress' || inv.status === 'submitted' || (inv.status === 'invited' && inv.expiresAt.getTime() > now),
+  );
+  if (reusable) return reusable.id;
+
+  const tokenHash = createHash('sha256').update(randomBytes(24).toString('base64url')).digest('hex');
+  const created = one(
+    await tx
+      .insert(candidateAssessments)
+      .values({
+        applicationId: apps[0]!.id,
+        assessmentId: paper.id,
+        tokenHash,
+        expiresAt: new Date(now + ASSESSMENT_LINK_DAYS.max * 86_400_000),
+        invitedById: null,
+      })
+      .returning(),
+  );
+  return created.id;
+}

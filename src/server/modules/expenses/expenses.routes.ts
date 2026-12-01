@@ -20,7 +20,7 @@ import {
   type ExpenseList,
 } from '@ims/shared';
 import { and, asc, count, desc, eq, inArray, isNull, or, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
-import { alias } from 'drizzle-orm/sqlite-core';
+import { alias } from '../../db/dialect';
 import { Router } from 'express';
 import type { z } from 'zod';
 import { db } from '../../db';
@@ -28,13 +28,17 @@ import { expenseCategories, expenses, type Expense } from '../../db/schema';
 import { users } from '../../db/schema';
 import { requirePermission } from '../../middleware/auth';
 import { diff, recordAudit } from '../../services/audit';
+import { instituteToday } from '../../services/clock';
 import { nextCode } from '../../services/sequences';
 import { getSettings } from '../../services/settings';
+import { buildExportFile } from '../../services/tabular';
 import { ApiError } from '../../utils/ApiError';
 import { contextFrom, type RequestContext } from '../../utils/context';
 import { containsText, pageWindow, paginated } from '../../utils/pagination';
 import { created, ok } from '../../utils/respond';
+import { sendDownload } from '../../utils/sendFile';
 import { paramId, parseBody, parseQuery } from '../../utils/validate';
+import { first, one } from '../../db/query';
 
 export const expensesRouter = Router();
 
@@ -53,7 +57,7 @@ function query() {
     .leftJoin(approver, eq(approver.id, expenses.approvedById));
 }
 
-type Row = Awaited<ReturnType<ReturnType<typeof query>['all']>>[number];
+type Row = Awaited<ReturnType<typeof query>>[number];
 
 function toDto({ expense: e, categoryName, recordedByName, approvedByName }: Row): ExpenseDto {
   return {
@@ -79,19 +83,19 @@ function toDto({ expense: e, categoryName, recordedByName, approvedByName }: Row
 }
 
 async function getExpense(id: string): Promise<ExpenseDto> {
-  const row = await query().where(eq(expenses.id, id)).get();
+  const row = first(await query().where(eq(expenses.id, id)));
   if (!row) throw ApiError.notFound('Expense');
   return toDto(row);
 }
 
 async function getRow(id: string): Promise<Expense> {
-  const row = await db.select().from(expenses).where(eq(expenses.id, id)).get();
+  const row = first(await db.select().from(expenses).where(eq(expenses.id, id)));
   if (!row) throw ApiError.notFound('Expense');
   return row;
 }
 
 async function assertCategory(categoryId: string): Promise<void> {
-  if (!await db.select({ id: expenseCategories.id }).from(expenseCategories).where(eq(expenseCategories.id, categoryId)).get()) {
+  if (!first(await db.select({ id: expenseCategories.id }).from(expenseCategories).where(eq(expenseCategories.id, categoryId)))) {
     throw ApiError.validation([{ path: 'categoryId', message: 'Choose a valid category' }]);
   }
 }
@@ -115,12 +119,12 @@ const SORTS: Record<string, SQLWrapper> = { expenseDate: expenses.expenseDate, a
 
 export async function listExpenses(q: ListQuery): Promise<ExpenseList> {
   const where = and(...filters(q));
-  const total = (await db.select({ n: count() }).from(expenses).where(where).get())?.n ?? 0;
+  const total = (first(await db.select({ n: count() }).from(expenses).where(where)))?.n ?? 0;
   const { limit, offset } = pageWindow(q.page, q.limit);
   const sortColumn = SORTS[q.sort ?? 'expenseDate'] ?? expenses.expenseDate;
-  const rows = await query().where(where).orderBy(q.order === 'asc' ? asc(sortColumn) : desc(sortColumn), desc(expenses.createdAt)).limit(limit).offset(offset).all();
+  const rows = await query().where(where).orderBy(q.order === 'asc' ? asc(sortColumn) : desc(sortColumn), desc(expenses.createdAt)).limit(limit).offset(offset);
 
-  const totals = (await db
+  const totals = (first(await db
     .select({
       total: sql<number>`coalesce(sum(case when ${COUNTED_EXPENSE} then ${expenses.amountMinor} else 0 end), 0)`.mapWith(Number),
       pendingCount: sql<number>`coalesce(sum(case when ${expenses.voidedAt} is null and ${expenses.approvalStatus} = 'pending' then 1 else 0 end), 0)`.mapWith(Number),
@@ -128,7 +132,7 @@ export async function listExpenses(q: ListQuery): Promise<ExpenseList> {
     })
     .from(expenses)
     .where(where)
-    .get())!;
+    ))!;
   const byCategory = await db
     .select({
       categoryId: expenses.categoryId,
@@ -141,7 +145,7 @@ export async function listExpenses(q: ListQuery): Promise<ExpenseList> {
     .where(and(where, COUNTED_EXPENSE))
     .groupBy(expenses.categoryId, expenseCategories.name)
     .orderBy(desc(sql`sum(${expenses.amountMinor})`))
-    .all();
+    ;
 
   return { ...paginated(rows.map(toDto), total, q.page, q.limit), summary: { totalMinor: totals.total, pendingCount: totals.pendingCount, pendingMinor: totals.pendingMinor, byCategory } };
 }
@@ -152,7 +156,7 @@ export async function createExpense(ctx: RequestContext, raw: unknown): Promise<
   await assertCategory(input.categoryId);
   const settings = getSettings();
   const id = await db.transaction(async (tx) => {
-    const row = await tx
+    const row = one(await tx
       .insert(expenses)
       .values({
         ...input,
@@ -163,7 +167,7 @@ export async function createExpense(ctx: RequestContext, raw: unknown): Promise<
         recordedById: ctx.actorId || null,
       })
       .returning()
-      .get();
+      );
     await recordAudit(tx, ctx, { action: 'create', entityType: 'expense', entityId: row.id, summary: `Recorded expense ${row.expenseCode}: ${formatMoney(row.amountMinor)} ${row.description}`, after: row });
     return row.id;
   });
@@ -177,7 +181,7 @@ async function update(ctx: RequestContext, id: string, raw: unknown): Promise<Ex
   await assertCategory(input.categoryId);
   const needsApproval = getSettings().expenseApprovalRequired;
   await db.transaction(async (tx) => {
-    const updated = await tx
+    const updated = first(await tx
       .update(expenses)
       .set({
         ...input,
@@ -188,7 +192,7 @@ async function update(ctx: RequestContext, id: string, raw: unknown): Promise<Ex
       })
       .where(eq(expenses.id, id))
       .returning()
-      .get();
+      );
     await recordAudit(tx, ctx, { action: 'update', entityType: 'expense', entityId: id, summary: `Edited expense ${existing.expenseCode}`, ...diff(existing as unknown as Record<string, unknown>, updated as unknown as Record<string, unknown>) });
   });
   return await getExpense(id);
@@ -199,7 +203,7 @@ async function voidExpense(ctx: RequestContext, id: string, raw: unknown): Promi
   const existing = await getRow(id);
   if (existing.voidedAt) throw ApiError.conflict('This expense is already void.');
   await db.transaction(async (tx) => {
-    await tx.update(expenses).set({ voidedAt: new Date(), voidedById: ctx.actorId || null, voidReason: reason }).where(eq(expenses.id, id)).run();
+    await tx.update(expenses).set({ voidedAt: new Date(), voidedById: ctx.actorId || null, voidReason: reason }).where(eq(expenses.id, id));
     await recordAudit(tx, ctx, { action: 'void', entityType: 'expense', entityId: id, summary: `Voided expense ${existing.expenseCode} (${formatMoney(existing.amountMinor)}): ${reason}` });
   });
   return await getExpense(id);
@@ -218,7 +222,7 @@ async function decide(ctx: RequestContext, id: string, raw: unknown): Promise<Ex
           : { approvalStatus: 'rejected', approvedById: ctx.actorId || null, approvedAt: new Date(), rejectionReason: input.reason ?? null },
       )
       .where(eq(expenses.id, id))
-      .run();
+      ;
     await recordAudit(tx, ctx, {
       action: input.decision === 'approve' ? 'approve' : 'reject',
       entityType: 'expense',
@@ -229,7 +233,41 @@ async function decide(ctx: RequestContext, id: string, raw: unknown): Promise<Ex
   return await getExpense(id);
 }
 
+async function expensesForExport(q: ListQuery, cap = 10_000): Promise<{ rows: ExpenseDto[]; total: number }> {
+  const where = and(...filters(q));
+  const total = (first(await db.select({ n: count() }).from(expenses).where(where)))?.n ?? 0;
+  const sortColumn = SORTS[q.sort ?? 'expenseDate'] ?? expenses.expenseDate;
+  const rows = await query().where(where).orderBy(q.order === 'asc' ? asc(sortColumn) : desc(sortColumn), desc(expenses.createdAt)).limit(cap);
+  return { rows: rows.map(toDto), total };
+}
+
 expensesRouter.get('/', requirePermission('expenses:read'), async (req, res) => ok(res, await listExpenses(parseQuery(expenseListQuerySchema, req))));
+expensesRouter.get('/export', requirePermission('expenses:read'), async (req, res) => {
+  const format = req.query.format === 'csv' ? 'csv' : 'xlsx';
+  const ctx = contextFrom(req);
+  const { rows, total } = await expensesForExport(parseQuery(expenseListQuerySchema, req));
+  const headers = ['Expense code', 'Expense date', 'Category', 'Description', 'Amount (Rs)', 'Paid by', 'Payee / vendor', 'Reference', 'Approval status', 'Approved by', 'Recorded by', 'Voided on', 'Void reason'];
+  const values = rows.map((e) => [
+    e.expenseCode,
+    e.expenseDate,
+    e.categoryName,
+    e.description,
+    Number((e.amountMinor / 100).toFixed(2)),
+    e.paymentMethod.replace(/_/g, ' '),
+    e.payee,
+    e.referenceNumber,
+    e.voidedAt ? 'voided' : e.approvalStatus,
+    e.approvedByName,
+    e.recordedByName,
+    e.voidedAt ? e.voidedAt.slice(0, 10) : null,
+    e.voidReason,
+  ]);
+  await recordAudit(db, ctx, { action: 'export', entityType: 'expense', summary: `Exported ${rows.length} of ${total} expenses as ${format.toUpperCase()}`, after: { ...req.query } });
+  sendDownload(
+    res,
+    await buildExportFile({ format, sheetName: 'Expenses', fileBase: 'expenses', stamp: instituteToday(), headers, rows: values, totalRows: total, entityLabel: 'expenses' }),
+  );
+});
 expensesRouter.get('/:id', requirePermission('expenses:read'), async (req, res) => ok(res, await getExpense(paramId(req))));
 expensesRouter.post('/', requirePermission('expenses:write'), async (req, res) => created(res, await createExpense(contextFrom(req), req.body)));
 expensesRouter.put('/:id', requirePermission('expenses:write'), async (req, res) => ok(res, await update(contextFrom(req), paramId(req), req.body)));

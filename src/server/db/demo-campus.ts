@@ -16,19 +16,20 @@ import { runNotificationSweep } from '../modules/notifications/notifications.ser
 import { loadSettings } from '../services/settings';
 import type { RequestContext } from '../utils/context';
 import { campusAreasEmpty, loadCampusDemo } from './campusDemo';
-import { client, closeDatabase, databaseLocation, db } from './index';
+import { closeDatabase, databaseLocation, db, pool } from './index';
 import { getMigrationStatus } from './migrator';
 import { batches, users } from './schema';
+import { first } from './query';
 
 async function main(): Promise<void> {
   if (isProduction) throw new Error('Refusing to load demo data in production.');
-  const status = await getMigrationStatus(client);
+  const status = await getMigrationStatus(pool);
   if (status.applied === 0 || status.pending.length > 0) throw new Error('Run "npm run db:migrate" first.');
   await loadSettings();
-  const demoBatches = (await db.select({ n: count() }).from(batches).where(like(batches.notes, '%[DEMO DATA]%')).get())?.n ?? 0;
+  const demoBatches = (first(await db.select({ n: count() }).from(batches).where(like(batches.notes, '%[DEMO DATA]%'))))?.n ?? 0;
   if (demoBatches === 0) throw new Error('This is not a demo database (no [DEMO DATA] batches). Use "npm run db:demo" on an empty database instead.');
   if (!(await campusAreasEmpty())) throw new Error('The campus areas already have records, so demo data is not added.');
-  const owner = await db.select().from(users).where(and(eq(users.role, 'owner'), eq(users.isActive, true))).get();
+  const owner = first(await db.select().from(users).where(and(eq(users.role, 'owner'), eq(users.isActive, true))));
   if (!owner) throw new Error('No owner account. Run "npm run db:seed" first.');
 
   const ctx: RequestContext = { actorId: owner.id, actorName: owner.name, permissions: ['*'], isOwner: true, accountType: 'team' };

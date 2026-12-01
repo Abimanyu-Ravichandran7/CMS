@@ -1,5 +1,5 @@
-import type { DashboardData } from '@ims/shared';
-import { CalendarClock, ClipboardCheck, GraduationCap, HandCoins, Landmark, LineChart, PhoneCall, UsersRound } from 'lucide-react';
+import { INTERVIEW_ATTENDANCE_LABELS, INTERVIEW_ATTENDANCE_STATUSES, type DashboardData, type InterviewAttendanceStatus } from '@ims/shared';
+import { CalendarClock, ClipboardCheck, GraduationCap, HandCoins, Landmark, LineChart, PhoneCall, UserCheck, UsersRound } from 'lucide-react';
 import { Link } from 'react-router';
 import { useAuth } from '@/auth/AuthProvider';
 import { ChartCard, ColumnChart, DataTableView } from '@/components/charts/ChartKit';
@@ -95,6 +95,67 @@ function MonthlyGrowthCard({ data, loading, stale }: { data: DashboardData | und
   );
 }
 
+function InterviewStatsCard({
+  data,
+  selected,
+  onSelect,
+}: {
+  data: DashboardData | undefined;
+  selected: string;
+  onSelect: (status: string) => void;
+}) {
+  const stats = data?.interviewStats;
+  const items: { key: InterviewAttendanceStatus; count: number | undefined; tone: string }[] = [
+    { key: 'interview_scheduled', count: stats?.scheduled, tone: 'text-primary' },
+    { key: 'interview_attended', count: stats?.attended, tone: 'text-success' },
+    { key: 'interview_not_attended', count: stats?.notAttended, tone: 'text-danger' },
+    { key: 'interview_rescheduled', count: stats?.rescheduled, tone: 'text-warning' },
+    { key: 'interview_cancelled', count: stats?.cancelled, tone: 'text-danger' },
+  ];
+  return (
+    <Card className="p-5">
+      <header className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <UserCheck aria-hidden className="size-4 text-primary" />
+          <div>
+            <h3 className="text-sm font-semibold text-fg">Interview statistics</h3>
+            <p className="text-xs text-fg-subtle">
+              Attendance breakdown across scheduled candidate rounds
+              {stats ? ` (${number(stats.total)} total)` : ''}
+            </p>
+          </div>
+        </div>
+        {selected && (
+          <button type="button" onClick={() => onSelect('')} className="text-xs text-primary hover:underline">
+            Show all statuses
+          </button>
+        )}
+      </header>
+      <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-5">
+        {items.map((item) => {
+          const active = selected === item.key;
+          return (
+            <button
+              key={item.key}
+              type="button"
+              onClick={() => onSelect(active ? '' : item.key)}
+              className={cn(
+                'flex flex-col justify-between rounded-xl border bg-surface-raised p-3 text-left transition-colors hover:border-primary/40',
+                active && 'border-primary bg-primary/5 ring-1 ring-primary/30',
+              )}
+            >
+              <span className="text-xs font-medium text-fg-muted">{INTERVIEW_ATTENDANCE_LABELS[item.key]}</span>
+              <span className={cn('mt-1.5 text-2xl font-semibold tabular-nums', item.tone)}>
+                {item.count === undefined ? '—' : number(item.count)}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </Card>
+  );
+}
+
 function BatchProgressCard({ data, loading }: { data: DashboardData | undefined; loading: boolean }) {
   const batches = data?.batches ?? [];
   return (
@@ -116,7 +177,7 @@ function BatchProgressCard({ data, loading }: { data: DashboardData | undefined;
               <Link to={`/batches/${b.id}`} className="block rounded-lg p-1 -m-1 transition-colors hover:bg-surface-raised">
                 <div className="mb-1 flex items-baseline justify-between gap-2 text-sm">
                   <span className="min-w-0 truncate text-fg">
-                    {b.name} <span className="text-xs text-fg-subtle">{b.courseName}</span>
+                    {b.name} <span className="text-xs text-fg-subtle">{b.courseName}{b.batchTiming ? ` · ${b.batchTiming}` : ''}</span>
                   </span>
                   <StatusBadge status={b.status} />
                 </div>
@@ -171,11 +232,25 @@ export function DashboardPage() {
           <>
             {data && isFiltered && (
               <p className="text-xs text-fg-subtle">
-                Filtered to {[data.filters.courseName, data.filters.leadSourceName, data.filters.counsellorName].filter(Boolean).join(' · ')}. Expenses are institute-wide and are hidden while filtered.
+                Filtered to {[
+                  data.filters.courseName,
+                  data.filters.leadSourceName,
+                  data.filters.counsellorName,
+                  data.filters.batchTiming,
+                  data.filters.yearOfPassing ? `Year ${data.filters.yearOfPassing}` : null,
+                  data.filters.interviewStatus &&
+                    (INTERVIEW_ATTENDANCE_STATUSES.includes(data.filters.interviewStatus as InterviewAttendanceStatus)
+                      ? INTERVIEW_ATTENDANCE_LABELS[data.filters.interviewStatus as InterviewAttendanceStatus]
+                      : data.filters.interviewStatus),
+                ].filter(Boolean).join(' · ')}.
+                {(data.filters.courseName || data.filters.leadSourceName || data.filters.counsellorName || data.filters.batchTiming || data.filters.yearOfPassing)
+                  ? ' Expenses are institute-wide and are hidden while filtered.'
+                  : ''}
               </p>
             )}
             <KpiGrid data={data} loading={loading} stale={stale} />
             <LiveStrip data={data} />
+            <InterviewStatsCard data={data} selected={values.interviewStatus} onSelect={(v) => set({ interviewStatus: v })} />
             <div className="grid gap-4 xl:grid-cols-2">
               <EnquiryTrendCard data={data} loading={loading} stale={stale} />
               <CashTrendCard data={data} loading={loading} stale={stale} />

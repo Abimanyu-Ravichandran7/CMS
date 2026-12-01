@@ -15,7 +15,10 @@ export function AdmissionPicker({ value, onChange, outstandingOnly = false }: { 
     const id = window.setTimeout(() => setDebounced(q.trim()), 300);
     return () => window.clearTimeout(id);
   }, [q]);
-  const results = useAdmissions({ q: debounced, limit: 6, status: 'pending_payment,active,completed,withdrawn', ...(outstandingOnly && { outstanding: 'true' }) }, debounced.length >= 2);
+  const results = useAdmissions(
+    { q: debounced || undefined, limit: 6, status: 'pending_payment,active,completed,withdrawn', ...(outstandingOnly && { outstanding: 'true' }) },
+    debounced.length >= 2 || (outstandingOnly && debounced.length === 0),
+  );
 
   if (value) {
     return (
@@ -30,11 +33,17 @@ export function AdmissionPicker({ value, onChange, outstandingOnly = false }: { 
       </div>
     );
   }
+  const showSuggestions = debounced.length >= 2 || (outstandingOnly && debounced.length === 0 && (results.data?.items.length ?? 0) > 0);
   return (
     <div className="space-y-2">
       <Input aria-label="Find an admission" placeholder="Student name, phone or admission number…" value={q} onChange={(e) => setQ(e.target.value)} leading={<Search aria-hidden className="size-4" />} autoFocus />
-      {debounced.length >= 2 && (
+      {showSuggestions && (
         <ul className="divide-y rounded-control border bg-surface">
+          {debounced.length === 0 && (
+            <li className="bg-surface-raised px-3 py-1.5 text-[11px] font-medium tracking-wide text-fg-subtle uppercase">
+              Pending balance — select or type to search
+            </li>
+          )}
           {results.data?.items.length === 0 && <li className="p-3 text-sm text-fg-muted">No matching admissions{outstandingOnly ? ' with a balance' : ''}.</li>}
           {results.data?.items.map((a) => (
             <li key={a.id}>

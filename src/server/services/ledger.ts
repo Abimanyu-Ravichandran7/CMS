@@ -53,9 +53,9 @@ function cancelledExpr(asOf?: string): SQL<boolean> {
     : sql<boolean>`(${A.status} = 'cancelled')`;
 }
 
-/** max(0, agreed - adjustments - (paid - refunded)); zero once cancelled. */
+/** greatest(0, agreed - adjustments - (paid - refunded)); zero once cancelled. */
 export function outstandingExpr(asOf?: string): SQL<number> {
-  return sql<number>`case when ${cancelledExpr(asOf)} then 0 else max(0, ${A.agreedFeeMinor} - ${adjustmentsExpr(asOf)} - (${paidExpr(asOf)} - ${refundedExpr(asOf)})) end`;
+  return sql<number>`case when ${cancelledExpr(asOf)} then 0 else greatest(0, ${A.agreedFeeMinor} - ${adjustmentsExpr(asOf)} - (${paidExpr(asOf)} - ${refundedExpr(asOf)})) end`;
 }
 
 /**
@@ -72,7 +72,7 @@ export function instalmentPaidSql(asOf?: string): SQL<number> {
  * due on its date and overdue from the next day).
  */
 export function overdueExpr(day: string, asOf?: string): SQL<number> {
-  return sql<number>`case when ${cancelledExpr(asOf)} then 0 else coalesce((select sum(max(0, i.amount_minor - ${instalmentPaidSql(asOf)})) from instalments i where i.admission_id = ${A.id} and i.state = 'active' and i.due_date < ${day}), 0) end`;
+  return sql<number>`case when ${cancelledExpr(asOf)} then 0 else coalesce((select sum(greatest(0, i.amount_minor - ${instalmentPaidSql(asOf)})) from instalments i where i.admission_id = ${A.id} and i.state = 'active' and i.due_date < ${day}), 0) end`;
 }
 
 /** Whether the admission has a live fee plan. */

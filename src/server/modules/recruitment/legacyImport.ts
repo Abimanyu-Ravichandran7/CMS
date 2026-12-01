@@ -16,6 +16,7 @@ import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../../db';
 import { assessments, jobApplications } from '../../db/schema';
+import { first } from '../../db/query';
 
 const rowSchema = z.object({
   candidate_id: z.string().trim().min(1).max(100),
@@ -46,7 +47,7 @@ export async function importInterviewPortal(rows: unknown): Promise<PortalImport
     }
     const r = parsed.data;
     const legacyId = `interview-portal:${r.candidate_id}`;
-    if (await db.select({ id: jobApplications.id }).from(jobApplications).where(eq(jobApplications.legacyId, legacyId)).get()) {
+    if (first(await db.select({ id: jobApplications.id }).from(jobApplications).where(eq(jobApplications.legacyId, legacyId)))) {
       result.alreadyThere += 1;
       continue;
     }
@@ -64,7 +65,7 @@ export async function importInterviewPortal(rows: unknown): Promise<PortalImport
         createdAt: Number.isNaN(createdAt.getTime()) ? new Date() : createdAt,
         updatedAt: new Date(),
       })
-      .run();
+      ;
     result.imported += 1;
   }
   return result;
@@ -101,11 +102,11 @@ export async function seedPortalTopics(createdById: string | null = null): Promi
   const result = { created: 0, existing: 0 };
   for (const topic of PORTAL_TOPICS) {
     const title = `${topic} assessment`;
-    if (await db.select({ id: assessments.id }).from(assessments).where(eq(assessments.title, title)).get()) {
+    if (first(await db.select({ id: assessments.id }).from(assessments).where(eq(assessments.title, title)))) {
       result.existing += 1;
       continue;
     }
-    await db.insert(assessments).values({ title, topic, instructions: PORTAL_INSTRUCTIONS, durationMinutes: 20, passPercent: 60, status: 'draft', questions: [], createdById }).run();
+    await db.insert(assessments).values({ title, topic, instructions: PORTAL_INSTRUCTIONS, durationMinutes: 20, passPercent: 60, status: 'draft', questions: [], createdById });
     result.created += 1;
   }
   return result;

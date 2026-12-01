@@ -3,7 +3,7 @@
  * admission, with the actions each permission allows.
  */
 
-import type { AdmissionDto, PaymentDto } from '@ims/shared';
+import type { AdmissionDto, PaymentDto, PaymentType } from '@ims/shared';
 import { useMutation } from '@tanstack/react-query';
 import { BadgePercent, CalendarClock, Landmark, Receipt, RotateCcw, Undo2 } from 'lucide-react';
 import { useState } from 'react';
@@ -37,7 +37,7 @@ export function AdmissionFinancePanel({ admission }: { admission: AdmissionDto }
   const finance = useAdmissionFinance(admission.id);
   const invalidate = useInvalidateMoney();
   const reverse = useReversePayment();
-  const [recording, setRecording] = useState(false);
+  const [payDialog, setPayDialog] = useState<{ open: boolean; instalmentId?: string; amountMinor?: number; paymentType?: PaymentType | '' }>({ open: false });
   const [receiptId, setReceiptId] = useState<string | null>(null);
   const [planMode, setPlanMode] = useState<'create' | 'restructure' | null>(null);
   const [refundOpen, setRefundOpen] = useState(false);
@@ -63,12 +63,38 @@ export function AdmissionFinancePanel({ admission }: { admission: AdmissionDto }
   const a = f.admission;
   const live = a.status !== 'cancelled';
   const plan = f.activePlan;
+  const admissionFeeRemaining = a.status === 'pending_payment' ? Math.max(0, a.admissionFeeRequiredMinor - a.netPaidMinor) : 0;
+  const admissionFeeInst = plan?.instalments.find((row) => row.kind === 'admission_fee' && row.state === 'active' && row.remainingMinor > 0);
+  const canPay = live && auth.can('payments:write') && a.outstandingMinor > 0;
 
   return (
     <div className="space-y-6">
+      {admissionFeeRemaining > 0 && live && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-control border border-warning/40 bg-warning/10 px-3.5 py-2.5 text-sm">
+          <div>
+            <p className="font-medium text-fg">Admission fee pending: {money(admissionFeeRemaining)}</p>
+            <p className="text-xs text-fg-muted">This admission moves from Pending payment to Active once the admission fee is cleared.</p>
+          </div>
+          {canPay && (
+            <Button
+              size="sm"
+              onClick={() =>
+                setPayDialog({
+                  open: true,
+                  instalmentId: admissionFeeInst?.id,
+                  amountMinor: admissionFeeInst ? admissionFeeInst.remainingMinor : admissionFeeRemaining,
+                  paymentType: 'admission_fee',
+                })
+              }
+            >
+              Pay admission fee
+            </Button>
+          )}
+        </div>
+      )}
       <div className="flex flex-wrap gap-2">
-        {live && auth.can('payments:write') && a.outstandingMinor > 0 && (
-          <Button size="sm" onClick={() => setRecording(true)}><Receipt aria-hidden className="size-3.5" /> Record payment</Button>
+        {canPay && (
+          <Button size="sm" onClick={() => setPayDialog({ open: true })}><Receipt aria-hidden className="size-3.5" /> Record payment</Button>
         )}
         {auth.can('payments:refund') && a.netPaidMinor > 0 && (
           <Button size="sm" variant="secondary" onClick={() => setRefundOpen(true)}><Undo2 aria-hidden className="size-3.5" /> Refund</Button>
@@ -100,7 +126,9 @@ export function AdmissionFinancePanel({ admission }: { admission: AdmissionDto }
                   <th scope="col" className="px-3 py-2 font-medium">Due</th>
                   <th scope="col" className="px-3 py-2 text-right font-medium">Amount</th>
                   <th scope="col" className="px-3 py-2 text-right font-medium">Paid</th>
+                  <th scope="col" className="px-3 py-2 text-right font-medium">Remaining</th>
                   <th scope="col" className="px-3 py-2 font-medium">Status</th>
+                  {canPay && <th scope="col" className="px-3 py-2 text-right font-medium"><span className="sr-only">Action</span></th>}
                 </tr>
               </thead>
               <tbody>
@@ -110,7 +138,28 @@ export function AdmissionFinancePanel({ admission }: { admission: AdmissionDto }
                     <td className="px-3 py-2 tabular-nums">{date(row.dueDate)}</td>
                     <td className="px-3 py-2 text-right tabular-nums">{money(row.amountMinor)}</td>
                     <td className="px-3 py-2 text-right text-fg-muted tabular-nums">{money(row.paidMinor)}</td>
+                    <td className="px-3 py-2 text-right font-medium tabular-nums">{money(row.remainingMinor)}</td>
                     <td className="px-3 py-2"><StatusBadge status={row.status} /></td>
+                    {canPay && (
+                      <td className="px-3 py-1.5 text-right">
+                        {row.state === 'active' && row.remainingMinor > 0 && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() =>
+                              setPayDialog({
+                                open: true,
+                                instalmentId: row.id,
+                                amountMinor: row.remainingMinor,
+                                paymentType: row.kind === 'admission_fee' ? 'admission_fee' : row.kind === 'full_payment' ? 'full_payment' : 'instalment',
+                              })
+                            }
+                          >
+                            Pay
+                          </Button>
+                        )}
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -189,7 +238,15 @@ export function AdmissionFinancePanel({ admission }: { admission: AdmissionDto }
         </section>
       )}
 
-      <RecordPaymentDialog open={recording} onOpenChange={setRecording} admission={a} onRecorded={(p) => setReceiptId(p.id)} />
+      <RecordPaymentDialog
+        open={payDialog.open}
+        onOpenChange={(open) => setPayDialog((s) => ({ ...s, open }))}
+        admission={a}
+        initialInstalmentId={payDialog.instalmentId}
+        initialAmountMinor={payDialog.amountMinor}
+        initialPaymentType={payDialog.paymentType}
+        onRecorded={(p) => setReceiptId(p.id)}
+      />
       <ReceiptDialog paymentId={receiptId} onOpenChange={(open) => !open && setReceiptId(null)} />
       {planMode && <PlanDialog admission={a} open onOpenChange={(open) => !open && setPlanMode(null)} restructure={planMode === 'restructure'} />}
       <RefundDialog admission={a} open={refundOpen} onOpenChange={setRefundOpen} receipts={f.payments} />

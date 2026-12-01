@@ -3,20 +3,24 @@
  */
 
 import { type ChangePasswordInput, type LoginInput } from '@ims/shared';
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, gte, sql } from 'drizzle-orm';
 import { db } from '../../db';
-import { students, trainers, users, type User } from '../../db/schema';
+import { loginEvents, students, trainers, users, type User } from '../../db/schema';
 import { recordAudit } from '../../services/audit';
 import { ApiError } from '../../utils/ApiError';
 import type { RequestContext } from '../../utils/context';
 import { studentPortalBlocked } from '../users/serialize';
+import { selectAssessmentForCandidateLogin } from '../recruitment/candidate.service';
 import { hashPassword, verifyAgainstDummy, verifyPassword } from './password';
 import { issueRefreshToken, revokeAllForUser, rotateRefreshToken, signAccessToken } from './tokens';
-import { recordLoginEvent } from '../../services/loginHistory';
+import { pruneOldLoginEvents, recordLoginEvent } from '../../services/loginHistory';
+import { first, one } from '../../db/query';
 
 /** Failed attempts before a temporary lockout, and how long it lasts. */
 export const MAX_FAILED_LOGINS = 5;
 export const LOCKOUT_MINUTES = 15;
+/** Maximum successful sign-ins allowed per issued candidate credential. */
+export const CANDIDATE_MAX_LOGINS = 2;
 
 const INVALID_CREDENTIALS = () =>
   new ApiError(401, 'INVALID_CREDENTIALS', 'The email or password is incorrect.');
@@ -25,6 +29,7 @@ export interface IssuedSession {
   user: User;
   accessToken: string;
   refresh: { token: string; expiresAt: Date };
+  selectedAssessmentId?: string | null;
 }
 
 interface ClientMeta {
@@ -37,6 +42,9 @@ const FAILURE_REASON: Record<string, string> = {
   ACCOUNT_LOCKED: 'locked',
   ACCOUNT_DISABLED: 'deactivated',
   NOT_SUPER_ADMIN: 'not_super_admin',
+  LOGIN_LIMIT_REACHED: 'login_limit',
+  ASSESSMENT_UNAVAILABLE: 'assessment_unavailable',
+  NO_APPLICATION: 'no_application',
 };
 
 /**
@@ -47,10 +55,10 @@ export async function login(input: LoginInput, meta: ClientMeta): Promise<Issued
   const portal = input.portal ?? 'crm';
   try {
     const session = await attemptLogin(input, meta);
-    await recordLoginEvent({ userId: session.user.id, email: input.email, outcome: 'success', portal, ip: meta.ip, userAgent: meta.userAgent });
+    await pruneOldLoginEvents();
     return session;
   } catch (error) {
-    const known = await db.select({ id: users.id }).from(users).where(eq(users.email, input.email.trim().toLowerCase())).get();
+    const known = first(await db.select({ id: users.id }).from(users).where(eq(users.email, input.email.trim().toLowerCase())));
     const code = error instanceof ApiError ? error.code : 'ERROR';
     const reason = code === 'INVALID_CREDENTIALS' ? (known ? 'wrong_password' : 'unknown_account') : (FAILURE_REASON[code] ?? 'error');
     await recordLoginEvent({ userId: known?.id ?? null, email: input.email, outcome: 'failure', reason, portal, ip: meta.ip, userAgent: meta.userAgent });
@@ -60,7 +68,7 @@ export async function login(input: LoginInput, meta: ClientMeta): Promise<Issued
 
 async function attemptLogin(input: LoginInput, meta: ClientMeta): Promise<IssuedSession> {
   const cleanEmail = input.email.trim().toLowerCase();
-  const user = await db.select().from(users).where(eq(users.email, cleanEmail)).get();
+  const user = first(await db.select().from(users).where(eq(users.email, cleanEmail)));
 
   if (!user) {
     await verifyAgainstDummy(input.password);
@@ -91,25 +99,25 @@ async function attemptLogin(input: LoginInput, meta: ClientMeta): Promise<Issued
         lockedUntil: lock ? new Date(Date.now() + LOCKOUT_MINUTES * 60_000) : user.lockedUntil,
       })
       .where(eq(users.id, user.id))
-      .run();
+      ;
     throw INVALID_CREDENTIALS();
   }
 
   // Ensure trainer/student links are established if missing
   if (user.accountType === 'faculty') {
-    const linked = await db.select({ id: trainers.id }).from(trainers).where(eq(trainers.userId, user.id)).get();
+    const linked = first(await db.select({ id: trainers.id }).from(trainers).where(eq(trainers.userId, user.id)));
     if (!linked) {
-      const match = await db.select().from(trainers).where(sql`lower(${trainers.email}) = ${cleanEmail}`).get();
+      const match = first(await db.select().from(trainers).where(sql`lower(${trainers.email}) = ${cleanEmail}`));
       if (match) {
-        await db.update(trainers).set({ userId: user.id }).where(eq(trainers.id, match.id)).run();
+        await db.update(trainers).set({ userId: user.id }).where(eq(trainers.id, match.id));
       }
     }
   } else if (user.accountType === 'student') {
-    const linked = await db.select({ id: students.id }).from(students).where(eq(students.userId, user.id)).get();
+    const linked = first(await db.select({ id: students.id }).from(students).where(eq(students.userId, user.id)));
     if (!linked) {
-      const match = await db.select().from(students).where(sql`lower(${students.email}) = ${cleanEmail}`).get();
+      const match = first(await db.select().from(students).where(sql`lower(${students.email}) = ${cleanEmail}`));
       if (match) {
-        await db.update(students).set({ userId: user.id }).where(eq(students.id, match.id)).run();
+        await db.update(students).set({ userId: user.id }).where(eq(students.id, match.id));
       }
     }
   }
@@ -129,19 +137,54 @@ async function attemptLogin(input: LoginInput, meta: ClientMeta): Promise<Issued
   }
 
   return await db.transaction(async (tx) => {
-    const updated = await tx
+    // Serialize concurrent logins for this account so the 2-login candidate cap cannot race.
+    await tx.execute(sql`select id from users where id = ${user.id} for update`);
+
+    if (user.accountType === 'candidate') {
+      const loginCountWhere = user.passwordChangedAt
+        ? and(eq(loginEvents.userId, user.id), eq(loginEvents.outcome, 'success'), gte(loginEvents.occurredAt, user.passwordChangedAt))
+        : and(eq(loginEvents.userId, user.id), eq(loginEvents.outcome, 'success'));
+      const countRow = first(
+        await tx
+          .select({ n: sql<number>`count(*)`.mapWith(Number) })
+          .from(loginEvents)
+          .where(loginCountWhere),
+      );
+      if ((countRow?.n ?? 0) >= CANDIDATE_MAX_LOGINS) {
+        throw new ApiError(
+          403,
+          'LOGIN_LIMIT_REACHED',
+          'This candidate credential has already been used the maximum of 2 times. Please contact HR if you need access again.',
+        );
+      }
+    }
+
+    const selectedAssessmentId =
+      user.accountType === 'candidate' && input.assessmentId
+        ? await selectAssessmentForCandidateLogin(tx, user, input.assessmentId)
+        : undefined;
+
+    const updated = one(await tx
       .update(users)
       .set({ failedLoginCount: 0, lockedUntil: null, lastLoginAt: new Date() })
       .where(eq(users.id, user.id))
       .returning()
-      .get();
+      );
     const refresh = await issueRefreshToken(tx, user.id, meta);
+    await tx.insert(loginEvents).values({
+      userId: user.id,
+      email: user.email.trim().toLowerCase().slice(0, 200),
+      outcome: 'success',
+      portal: input.portal ?? 'crm',
+      ip: meta.ip?.slice(0, 64) ?? null,
+      userAgent: meta.userAgent?.slice(0, 300) ?? null,
+    });
     await recordAudit(
       tx,
       { actorId: user.id, actorName: user.name, permissions: [], isOwner: false, accountType: user.accountType, ip: meta.ip },
       { action: 'login', entityType: 'user', entityId: user.id, summary: `${user.name} signed in` },
     );
-    return { user: updated, accessToken: '', refresh };
+    return { user: updated, accessToken: '', refresh, ...(selectedAssessmentId !== undefined ? { selectedAssessmentId } : {}) };
   });
 }
 
@@ -158,7 +201,7 @@ export async function refreshSession(presented: string, meta: ClientMeta): Promi
       : new ApiError(401, 'SESSION_EXPIRED', 'Your session has expired. Please sign in again.');
   }
 
-  const user = await db.select().from(users).where(eq(users.id, rotation.userId)).get();
+  const user = first(await db.select().from(users).where(eq(users.id, rotation.userId)));
   if (!user || !user.isActive || (user.accountType === 'student' && await studentPortalBlocked(user.id))) {
     throw new ApiError(401, 'SESSION_REVOKED', 'Your session has ended. Please sign in again.');
   }
@@ -174,7 +217,7 @@ export async function changePassword(
   input: ChangePasswordInput,
   meta: ClientMeta,
 ): Promise<IssuedSession> {
-  const user = await db.select().from(users).where(eq(users.id, ctx.actorId)).get();
+  const user = first(await db.select().from(users).where(eq(users.id, ctx.actorId)));
   if (!user) throw ApiError.unauthorized();
 
   // Only require current password verification if not already in forced password change mode
@@ -188,7 +231,7 @@ export async function changePassword(
 
   const session = await db.transaction(async (tx) => {
     // Bumping the token version ends every other session for this account.
-    const updated = await tx
+    const updated = one(await tx
       .update(users)
       .set({
         passwordHash,
@@ -198,7 +241,7 @@ export async function changePassword(
       })
       .where(eq(users.id, user.id))
       .returning()
-      .get();
+      );
     await revokeAllForUser(tx, user.id);
     const refresh = await issueRefreshToken(tx, user.id, meta);
     await recordAudit(tx, ctx, {

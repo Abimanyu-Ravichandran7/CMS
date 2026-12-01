@@ -1,4 +1,13 @@
-import { LEAD_PRIORITIES, leadSchema, todayInZone, type LeadDetail, type LeadDto, type LeadInput } from '@ims/shared';
+import {
+  BATCH_TIMINGS,
+  getPassingYearOptions,
+  LEAD_PRIORITIES,
+  todayInZone,
+  type CompletedAssessmentCandidateDto,
+  type LeadDetail,
+  type LeadDto,
+  type LeadInput,
+} from '@ims/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
@@ -11,23 +20,39 @@ import { api } from '@/lib/api';
 import { handleFormError, useZodForm } from '@/lib/forms';
 import { getFormatConfig, humanize } from '@/utils/format';
 import { toOptions, useCourses, useLeadSources, useUserOptions } from '../shared/hooks';
+import { leadFormRequiredSchema } from '../shared/requiredForms';
 import { leadKeys, useDuplicateCheck } from './api';
 import { DuplicateWarning } from './DuplicateWarning';
 
 interface LeadFormDrawerProps {
   lead: LeadDto | null;
+  candidate?: CompletedAssessmentCandidateDto | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onChangeCandidate?: () => void;
   onSaved?: (lead: LeadDetail) => void;
 }
 
-export function LeadFormDrawer({ lead, open, onOpenChange, onSaved }: LeadFormDrawerProps) {
+export function LeadFormDrawer({ lead, candidate, open, onOpenChange, onChangeCandidate, onSaved }: LeadFormDrawerProps) {
   const auth = useAuth();
   const queryClient = useQueryClient();
   const sources = useLeadSources();
   const courses = useCourses(true);
   const people = useUserOptions();
   const [showTracking, setShowTracking] = useState(false);
+
+  const candidateNote = useMemo(() => {
+    if (!candidate) return '';
+    return [
+      candidate.jobTitle ? `Applied: ${candidate.jobTitle}` : null,
+      candidate.qualification ? `Qualification: ${candidate.qualification}` : null,
+      `Assessment: ${candidate.assessmentTitle}${
+        candidate.score !== null && candidate.totalMarks !== null ? ` (${candidate.score}/${candidate.totalMarks})` : ''
+      }`,
+    ]
+      .filter(Boolean)
+      .join(' · ');
+  }, [candidate]);
 
   const defaults = useMemo<LeadInput>(
     () =>
@@ -48,25 +73,29 @@ export function LeadFormDrawer({ lead, open, onOpenChange, onSaved }: LeadFormDr
             interestedCourseId: lead.interestedCourseId ?? '',
             counsellorId: lead.counsellorId ?? '',
             followUpDate: lead.followUpDate ?? '',
+            yearOfPassing: lead.yearOfPassing ?? '',
+            batchTiming: (lead.batchTiming as LeadInput['batchTiming']) ?? '',
             priority: lead.priority,
             notes: lead.notes ?? '',
           }
         : {
-            name: '',
-            phone: '',
-            email: '',
+            name: candidate?.candidateName ?? '',
+            phone: candidate?.phone ?? '',
+            email: candidate?.email ?? '',
             enquiryDate: todayInZone(getFormatConfig().timeZone),
             leadSourceId: '',
             interestedCourseId: '',
             counsellorId: auth.user?.id ?? '',
             followUpDate: '',
+            yearOfPassing: '',
+            batchTiming: '',
             priority: 'medium',
-            notes: '',
+            notes: candidateNote,
           },
-    [lead, auth.user?.id],
+    [lead, candidate, candidateNote, auth.user?.id],
   );
 
-  const form = useZodForm(leadSchema, { defaultValues: defaults });
+  const form = useZodForm(leadFormRequiredSchema, { defaultValues: defaults });
   useEffect(() => {
     if (open) {
       form.reset(defaults);
@@ -110,6 +139,18 @@ export function LeadFormDrawer({ lead, open, onOpenChange, onSaved }: LeadFormDr
         }
       >
         <form noValidate className="space-y-6" onSubmit={(e) => e.preventDefault()}>
+          {!lead && candidate && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-primary/30 bg-primary-soft px-3 py-2 text-xs">
+              <span className="text-fg-muted">
+                Pre-filled from <strong className="text-fg">{candidate.candidateName}</strong> ({candidate.assessmentTitle})
+              </span>
+              {onChangeCandidate && (
+                <button type="button" className="font-medium text-primary hover:underline" onClick={onChangeCandidate}>
+                  Choose another
+                </button>
+              )}
+            </div>
+          )}
           <FormSection title="Contact">
             <Field label="Name" error={errors.name?.message} required>
               <Input autoComplete="off" {...form.register('name')} />
@@ -118,7 +159,7 @@ export function LeadFormDrawer({ lead, open, onOpenChange, onSaved }: LeadFormDr
               <Field label="Phone" error={errors.phone?.message} required>
                 <Input type="tel" autoComplete="off" {...form.register('phone')} />
               </Field>
-              <Field label="Email" error={errors.email?.message}>
+              <Field label="Email" error={errors.email?.message} required>
                 <Input type="email" autoComplete="off" {...form.register('email')} />
               </Field>
             </div>
@@ -142,17 +183,31 @@ export function LeadFormDrawer({ lead, open, onOpenChange, onSaved }: LeadFormDr
                 </Field>
               )}
               {converted && <input type="hidden" {...form.register('leadSourceId')} />}
-              <Field label="Interested course" error={errors.interestedCourseId?.message}>
-                <Select options={toOptions(courses.data)} placeholder="Not decided" {...form.register('interestedCourseId')} />
+              <Field label="Interested course" error={errors.interestedCourseId?.message} required>
+                <Select options={toOptions(courses.data)} placeholder="Select a course…" {...form.register('interestedCourseId')} />
               </Field>
-              <Field label="Counsellor" error={errors.counsellorId?.message}>
-                <Select options={toOptions(people.data)} placeholder="Unassigned" {...form.register('counsellorId')} />
+              <Field label="Counsellor" error={errors.counsellorId?.message} required>
+                <Select options={toOptions(people.data)} placeholder="Select counsellor…" {...form.register('counsellorId')} />
               </Field>
-              <Field label="Priority" error={errors.priority?.message}>
+              <Field label="Priority" error={errors.priority?.message} required>
                 <Select options={LEAD_PRIORITIES.map((p) => ({ value: p, label: humanize(p) }))} {...form.register('priority')} />
               </Field>
-              <Field label="Follow-up date" error={errors.followUpDate?.message}>
+              <Field label="Follow-up date" error={errors.followUpDate?.message} required>
                 <Input type="date" {...form.register('followUpDate')} />
+              </Field>
+              <Field label="Year of passing" error={errors.yearOfPassing?.message} required>
+                <Select
+                  placeholder="Select year…"
+                  options={getPassingYearOptions(lead?.yearOfPassing).map((y) => ({ value: String(y), label: String(y) }))}
+                  {...form.register('yearOfPassing')}
+                />
+              </Field>
+              <Field label="Batch timing" error={errors.batchTiming?.message} required>
+                <Select
+                  placeholder="Select timing…"
+                  options={BATCH_TIMINGS.map((t) => ({ value: t, label: t }))}
+                  {...form.register('batchTiming')}
+                />
               </Field>
             </div>
             <Field label="Notes" error={errors.notes?.message}>

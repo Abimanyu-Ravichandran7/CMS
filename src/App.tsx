@@ -49,6 +49,7 @@ const BatchesPage = lazyPage(() => import('@/features/batches/BatchesPage'), 'Ba
 const BatchDetailPage = lazyPage(() => import('@/features/batches/BatchDetailPage'), 'BatchDetailPage');
 const PlacementsPage = lazyPage(() => import('@/features/placements/PlacementsPage'), 'PlacementsPage');
 const ReportsPage = lazyPage(() => import('@/features/reports/ReportsPage'), 'ReportsPage');
+const DataExchangePage = lazyPage(() => import('@/features/import/DataExchangePage'), 'DataExchangePage');
 const NotificationsPage = lazyPage(() => import('@/features/notifications/NotificationsPage'), 'NotificationsPage');
 const DocumentsPage = lazyPage(() => import('@/features/documents/DocumentsPage'), 'DocumentsPage');
 const StaffPage = lazyPage(() => import('@/features/staff/StaffPage'), 'StaffPage');
@@ -166,6 +167,7 @@ export const routes: RouteObject[] = [
           { path: 'placements/:track', element: gated('placements:read', PlacementsPage) },
           { path: 'drives', element: gated('placements:read', DrivesPage) },
           { path: 'reports', element: gated('reports:read', ReportsPage) },
+          { path: 'data', element: gated('data:import', DataExchangePage) },
           { path: 'notifications', element: <NotificationsPage /> },
           // Every kind of account: requests and messages to the Super Admin.
           { path: 'requests', element: <RequestsPage /> },

@@ -28,10 +28,11 @@ import {
   type ReportType,
 } from '@ims/shared';
 import { and, count, desc, eq, inArray, lte } from 'drizzle-orm';
-import { alias } from 'drizzle-orm/sqlite-core';
 import { env } from '../../config/env';
 import { logger } from '../../config/logger';
 import { db } from '../../db';
+import { alias } from '../../db/dialect';
+import { affected, first, one } from '../../db/query';
 import { reportDeliveries, reportJobs, reportSchedules, users, type ReportJob, type ReportSchedule } from '../../db/schema';
 import { recordAudit } from '../../services/audit';
 import { mailTransportName, sendMail } from '../../services/mailer';
@@ -91,7 +92,7 @@ interface JobRequest {
 export async function createReportJob(req: JobRequest): Promise<{ job: ReportJob; file: GeneratedFile; data: ReportDataset }> {
   const now = req.now ?? new Date();
   const reportType: ReportType = req.query.type ?? 'custom';
-  const job = await db
+  const job = one(await db
     .insert(reportJobs)
     .values({
       reportType,
@@ -103,20 +104,20 @@ export async function createReportJob(req: JobRequest): Promise<{ job: ReportJob
       startedAt: now,
     })
     .returning()
-    .get();
+    );
   try {
     const data = await buildReport(req.query, { includeFinance: req.includeFinance, now });
     const file = await renderReport(data, req.format, now);
     await saveFile(storageKeyFor(job), file.buffer);
-    const done = await db
+    const done = one(await db
       .update(reportJobs)
       .set({ status: 'succeeded', fileName: file.fileName, sizeBytes: file.buffer.length, finishedAt: new Date() })
       .where(eq(reportJobs.id, job.id))
       .returning()
-      .get();
+      );
     return { job: done, file, data };
   } catch (error) {
-    await db.update(reportJobs).set({ status: 'failed', error: errorText(error), finishedAt: new Date() }).where(eq(reportJobs.id, job.id)).run();
+    await db.update(reportJobs).set({ status: 'failed', error: errorText(error), finishedAt: new Date() }).where(eq(reportJobs.id, job.id));
     logger.error({ err: error, jobId: job.id }, 'Report generation failed');
     await safely('report_failed', async () => {
       await notifyUsers(req.requestedById ? [req.requestedById] : await ownerIds(), {
@@ -187,7 +188,7 @@ function emailBody(data: ReportDataset, message: string | undefined): { text: st
 
 /** One attempt: updates the delivery row and notifies on failure. Never throws for a send error. */
 async function attemptDelivery(deliveryId: string, file: GeneratedFile, body: { text: string; html: string }, notifyIds: string[]): Promise<void> {
-  const delivery = await db.select().from(reportDeliveries).where(eq(reportDeliveries.id, deliveryId)).get();
+  const delivery = first(await db.select().from(reportDeliveries).where(eq(reportDeliveries.id, deliveryId)));
   if (!delivery) return;
   const attempt = delivery.attempts + 1;
   try {
@@ -201,10 +202,10 @@ async function attemptDelivery(deliveryId: string, file: GeneratedFile, body: { 
     await db.update(reportDeliveries)
       .set({ status: 'sent', attempts: attempt, lastError: null, sentAt: new Date(), providerMessageId: `${result.transport}:${result.messageId}`.slice(0, 250) })
       .where(eq(reportDeliveries.id, deliveryId))
-      .run();
+      ;
   } catch (error) {
     const reason = errorText(error);
-    await db.update(reportDeliveries).set({ status: 'failed', attempts: attempt, lastError: reason }).where(eq(reportDeliveries.id, deliveryId)).run();
+    await db.update(reportDeliveries).set({ status: 'failed', attempts: attempt, lastError: reason }).where(eq(reportDeliveries.id, deliveryId));
     logger.warn({ deliveryId, attempt, reason }, 'Report email failed');
     await safely('email_failed', async () => {
       await notifyUsers(notifyIds, {
@@ -230,11 +231,11 @@ export async function emailReport(ctx: RequestContext, raw: unknown): Promise<Re
   const { format, recipients, subject, message, ...query } = reportEmailSchema.parse(raw);
   const includeFinance = hasPermission(ctx.permissions, 'reports:financial');
   const { job, file, data } = await createReportJob({ query, format, includeFinance, requestedById: ctx.actorId || null });
-  const delivery = await db
+  const delivery = one(await db
     .insert(reportDeliveries)
     .values({ reportJobId: job.id, recipients, subject: subject ?? defaultSubject(data), message: message ?? null, createdById: ctx.actorId || null })
     .returning()
-    .get();
+    );
   await attemptDelivery(delivery.id, file, emailBody(data, message), ctx.actorId ? [ctx.actorId] : await ownerIds());
   await recordAudit(db, ctx, {
     action: 'email',
@@ -247,11 +248,11 @@ export async function emailReport(ctx: RequestContext, raw: unknown): Promise<Re
 }
 
 export async function retryDelivery(ctx: RequestContext, deliveryId: string): Promise<ReportJobDto> {
-  const delivery = await db.select().from(reportDeliveries).where(eq(reportDeliveries.id, deliveryId)).get();
+  const delivery = first(await db.select().from(reportDeliveries).where(eq(reportDeliveries.id, deliveryId)));
   if (!delivery) throw ApiError.notFound('Email delivery');
   if (delivery.status === 'sent') throw ApiError.conflict('This email was already sent.', 'ALREADY_SENT');
   if (delivery.attempts >= MAX_DELIVERY_ATTEMPTS) throw ApiError.conflict(`Gave up after ${MAX_DELIVERY_ATTEMPTS} attempts. Check the email settings, then send the report again.`, 'TOO_MANY_ATTEMPTS');
-  const job = await db.select().from(reportJobs).where(eq(reportJobs.id, delivery.reportJobId)).get();
+  const job = first(await db.select().from(reportJobs).where(eq(reportJobs.id, delivery.reportJobId)));
   if (!job || job.status !== 'succeeded') throw ApiError.conflict('The report file for this email is not available.', 'NO_FILE');
   const buffer = await readStoredFile(storageKeyFor(job));
   if (!buffer) throw ApiError.conflict('The stored report file is missing. Send the report again to regenerate it.', 'NO_FILE');
@@ -293,12 +294,12 @@ async function jobRows(where: ReturnType<typeof eq> | undefined, limit: number, 
     .orderBy(desc(reportJobs.createdAt), desc(reportJobs.id))
     .limit(limit)
     .offset(offset)
-    .all();
+    ;
 }
 
 async function toJobDtos(rows: Awaited<ReturnType<typeof jobRows>>): Promise<ReportJobDto[]> {
   const ids = rows.map((r) => r.job.id);
-  const deliveries = ids.length ? await db.select().from(reportDeliveries).where(inArray(reportDeliveries.reportJobId, ids)).orderBy(desc(reportDeliveries.createdAt)).all() : [];
+  const deliveries = ids.length ? await db.select().from(reportDeliveries).where(inArray(reportDeliveries.reportJobId, ids)).orderBy(desc(reportDeliveries.createdAt)) : [];
   return rows.map(({ job, requestedByName, scheduleName }) => ({
     id: job.id,
     reportType: job.reportType,
@@ -325,13 +326,13 @@ export async function getJob(id: string): Promise<ReportJobDto> {
 }
 
 export async function listJobs(page: number, limit: number) {
-  const total = (await db.select({ n: count() }).from(reportJobs).get())?.n ?? 0;
+  const total = (first(await db.select({ n: count() }).from(reportJobs)))?.n ?? 0;
   const window = pageWindow(page, limit);
   return paginated(await toJobDtos(await jobRows(undefined, window.limit, window.offset)), total, page, limit);
 }
 
 export async function jobFile(ctx: RequestContext, id: string): Promise<GeneratedFile> {
-  const job = await db.select().from(reportJobs).where(eq(reportJobs.id, id)).get();
+  const job = first(await db.select().from(reportJobs).where(eq(reportJobs.id, id)));
   if (!job) throw ApiError.notFound('Report');
   if (job.status !== 'succeeded') throw ApiError.conflict('This report has no file.', 'NO_FILE');
   // A file generated with money in it needs the money permission to download.
@@ -399,11 +400,11 @@ function scheduleQuery() {
 }
 
 export async function listSchedules(): Promise<ReportScheduleDto[]> {
-  return (await scheduleQuery().orderBy(desc(reportSchedules.isActive), reportSchedules.name).all()).map(toScheduleDto);
+  return (await scheduleQuery().orderBy(desc(reportSchedules.isActive), reportSchedules.name)).map(toScheduleDto);
 }
 
 export async function getSchedule(id: string): Promise<ReportScheduleDto> {
-  const row = await scheduleQuery().where(eq(reportSchedules.id, id)).get();
+  const row = first(await scheduleQuery().where(eq(reportSchedules.id, id)));
   if (!row) throw ApiError.notFound('Schedule');
   return toScheduleDto(row);
 }
@@ -412,11 +413,11 @@ export async function createSchedule(ctx: RequestContext, raw: unknown, now: Dat
   const input = reportScheduleSchema.parse(raw);
   const shape = { cadence: input.cadence, timeOfDay: input.timeOfDay, dayOfWeek: input.cadence === 'weekly' ? (input.dayOfWeek ?? null) : null, dayOfMonth: input.cadence === 'monthly' ? (input.dayOfMonth ?? null) : null };
   const row = await db.transaction(async (tx) => {
-    const created = await tx
+    const created = one(await tx
       .insert(reportSchedules)
       .values({ name: input.name, reportType: REPORT_FOR[input.cadence], format: input.format, ...shape, recipients: input.recipients, filters: input.filters, isActive: input.isActive, nextRunAt: computeNextRun(shape, now, getSettings().timezone), createdById: ctx.actorId || null })
       .returning()
-      .get();
+      );
     await recordAudit(tx, ctx, { action: 'create', entityType: 'report_schedule', entityId: created.id, summary: `Scheduled "${created.name}" (${created.cadence}) to ${created.recipients.join(', ')}`, after: input });
     return created;
   });
@@ -424,7 +425,7 @@ export async function createSchedule(ctx: RequestContext, raw: unknown, now: Dat
 }
 
 export async function updateSchedule(ctx: RequestContext, id: string, raw: unknown, now: Date = new Date()): Promise<ReportScheduleDto> {
-  const existing = await db.select().from(reportSchedules).where(eq(reportSchedules.id, id)).get();
+  const existing = first(await db.select().from(reportSchedules).where(eq(reportSchedules.id, id)));
   if (!existing) throw ApiError.notFound('Schedule');
   const input = reportScheduleSchema.parse(raw);
   const shape = { cadence: input.cadence, timeOfDay: input.timeOfDay, dayOfWeek: input.cadence === 'weekly' ? (input.dayOfWeek ?? null) : null, dayOfMonth: input.cadence === 'monthly' ? (input.dayOfMonth ?? null) : null };
@@ -432,7 +433,7 @@ export async function updateSchedule(ctx: RequestContext, id: string, raw: unkno
     await tx.update(reportSchedules)
       .set({ name: input.name, reportType: REPORT_FOR[input.cadence], format: input.format, ...shape, recipients: input.recipients, filters: input.filters, isActive: input.isActive, nextRunAt: computeNextRun(shape, now, getSettings().timezone) })
       .where(eq(reportSchedules.id, id))
-      .run();
+      ;
     await recordAudit(tx, ctx, { action: 'update', entityType: 'report_schedule', entityId: id, summary: `Updated schedule "${input.name}"`, before: { name: existing.name, cadence: existing.cadence, recipients: existing.recipients, isActive: existing.isActive }, after: input });
   });
   return await getSchedule(id);
@@ -440,11 +441,11 @@ export async function updateSchedule(ctx: RequestContext, id: string, raw: unkno
 
 /** Schedules are configuration, not financial records: removing one keeps its past jobs. */
 export async function deleteSchedule(ctx: RequestContext, id: string): Promise<void> {
-  const existing = await db.select().from(reportSchedules).where(eq(reportSchedules.id, id)).get();
+  const existing = first(await db.select().from(reportSchedules).where(eq(reportSchedules.id, id)));
   if (!existing) throw ApiError.notFound('Schedule');
   await db.transaction(async (tx) => {
-    await tx.update(reportJobs).set({ scheduleId: null }).where(eq(reportJobs.scheduleId, id)).run();
-    await tx.delete(reportSchedules).where(eq(reportSchedules.id, id)).run();
+    await tx.update(reportJobs).set({ scheduleId: null }).where(eq(reportJobs.scheduleId, id));
+    await tx.delete(reportSchedules).where(eq(reportSchedules.id, id));
     await recordAudit(tx, ctx, { action: 'delete', entityType: 'report_schedule', entityId: id, summary: `Deleted schedule "${existing.name}"`, before: { name: existing.name, cadence: existing.cadence, recipients: existing.recipients } });
   });
 }
@@ -455,33 +456,32 @@ export async function deleteSchedule(ctx: RequestContext, id: string): Promise<v
  * on another), only one gets true, so only one sends the email.
  */
 async function claimDueSchedule(scheduleId: string, now: Date): Promise<boolean> {
-  const s = await db.select().from(reportSchedules).where(eq(reportSchedules.id, scheduleId)).get();
+  const s = first(await db.select().from(reportSchedules).where(eq(reportSchedules.id, scheduleId)));
   if (!s || !s.isActive || s.nextRunAt > now) return false;
   const result = await db
     .update(reportSchedules)
     .set({ lastRunAt: now, nextRunAt: computeNextRun(s, now, getSettings().timezone) })
-    .where(and(eq(reportSchedules.id, s.id), eq(reportSchedules.isActive, true), eq(reportSchedules.nextRunAt, s.nextRunAt)))
-    .run();
-  return result.rowsAffected === 1;
+    .where(and(eq(reportSchedules.id, s.id), eq(reportSchedules.isActive, true), eq(reportSchedules.nextRunAt, s.nextRunAt)));
+  return affected(result) === 1;
 }
 
 /** Run one schedule now: the complete previous period, emailed to its recipients. */
 export async function runSchedule(scheduleId: string, now: Date = new Date(), { claimed = false } = {}): Promise<ReportJobDto | null> {
-  const s = await db.select().from(reportSchedules).where(eq(reportSchedules.id, scheduleId)).get();
+  const s = first(await db.select().from(reportSchedules).where(eq(reportSchedules.id, scheduleId)));
   if (!s) throw ApiError.notFound('Schedule');
   const tz = getSettings().timezone;
   const runDay = dateInZone(now, tz);
   // Advance first, so a crash mid-run cannot make the runner fire it in a loop.
-  if (!claimed) await db.update(reportSchedules).set({ lastRunAt: now, nextRunAt: computeNextRun(s, now, tz) }).where(eq(reportSchedules.id, s.id)).run();
+  if (!claimed) await db.update(reportSchedules).set({ lastRunAt: now, nextRunAt: computeNextRun(s, now, tz) }).where(eq(reportSchedules.id, s.id));
 
-  const owner = s.createdById ? await db.select().from(users).where(eq(users.id, s.createdById)).get() : undefined;
+  const owner = s.createdById ? first(await db.select().from(users).where(eq(users.id, s.createdById))) : undefined;
   const includeFinance = Boolean(owner?.isActive && hasPermission(owner.permissions, 'reports:financial'));
   const filters = s.filters as { courseId?: string; leadSourceId?: string; counsellorId?: string };
   const query: ReportQuery = { type: REPORT_FOR[s.cadence], reference: scheduledReference(s.cadence, runDay), ...filters };
   const notifyIds = [...new Set([...(owner?.isActive ? [owner.id] : []), ...await ownerIds()])];
   try {
     const { job, file, data } = await createReportJob({ query, format: s.format, includeFinance, requestedById: null, scheduleId: s.id, now });
-    const delivery = await db.insert(reportDeliveries).values({ reportJobId: job.id, recipients: s.recipients, subject: `${defaultSubject(data)} · ${s.name}`, message: null, createdById: null }).returning().get();
+    const delivery = one(await db.insert(reportDeliveries).values({ reportJobId: job.id, recipients: s.recipients, subject: `${defaultSubject(data)} · ${s.name}`, message: null, createdById: null }).returning());
     await attemptDelivery(delivery.id, file, emailBody(data, undefined), notifyIds);
     await recordAudit(db, systemContext(), { action: 'email', entityType: 'report_schedule', entityId: s.id, summary: `Scheduled report "${s.name}" sent to ${s.recipients.join(', ')}` });
     return await getJob(job.id);
@@ -502,7 +502,7 @@ export async function runDueSchedules(now: Date = new Date()): Promise<number> {
   if (running) return 0;
   running = true;
   try {
-    const due = await db.select({ id: reportSchedules.id }).from(reportSchedules).where(and(eq(reportSchedules.isActive, true), lte(reportSchedules.nextRunAt, now))).all();
+    const due = await db.select({ id: reportSchedules.id }).from(reportSchedules).where(and(eq(reportSchedules.isActive, true), lte(reportSchedules.nextRunAt, now)));
     let ran = 0;
     for (const { id } of due) {
       if (!(await claimDueSchedule(id, now))) continue;

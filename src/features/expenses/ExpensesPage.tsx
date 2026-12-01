@@ -1,7 +1,6 @@
 import {
   EXPENSE_APPROVAL_STATUSES,
   PAYMENT_METHODS,
-  expenseFormSchema,
   toDecimalString,
   todayInZone,
   type ExpenseDto,
@@ -9,7 +8,7 @@ import {
   type ExpenseList,
 } from '@ims/shared';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Clock, HandCoins, MoreHorizontal, Paperclip, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { Check, Clock, FileUp, HandCoins, MoreHorizontal, Paperclip, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { useAuth } from '@/auth/AuthProvider';
@@ -36,6 +35,9 @@ import { api, toQuery } from '@/lib/api';
 import { handleFormError, toastError, useZodForm } from '@/lib/forms';
 import { date, getFormatConfig, humanize, money, moneyCompact, number } from '@/utils/format';
 import { toOptions, useActionParam, useLookup, useUserOptions } from '../shared/hooks';
+import { expenseFormRequiredSchema } from '../shared/requiredForms';
+import { ExportMenu } from '../import/ExportMenu';
+import { ImportDialog } from '../import/ImportDialog';
 
 const FILTERS = ['from', 'to', 'categoryId', 'status', 'method', 'recordedById', 'includeVoided'] as const;
 
@@ -50,7 +52,7 @@ function ExpenseDrawer({ expense, open, onOpenChange }: { expense: ExpenseDto | 
         : { expenseDate: today, categoryId: '', description: '', amountMinor: '', paymentMethod: 'bank_transfer', payee: '', referenceNumber: '' },
     [expense, today],
   );
-  const form = useZodForm(expenseFormSchema, { defaultValues: defaults as never });
+  const form = useZodForm(expenseFormRequiredSchema, { defaultValues: defaults as never });
   useEffect(() => {
     if (open) form.reset(defaults as never);
   }, [open, defaults, form]);
@@ -86,7 +88,7 @@ function ExpenseDrawer({ expense, open, onOpenChange }: { expense: ExpenseDto | 
             <Field label="Category" error={errors.categoryId?.message} required><Select placeholder="Select…" options={toOptions(categories.data)} {...form.register('categoryId')} /></Field>
             <Field label="Amount" error={errors.amountMinor?.message} required><MoneyInput {...form.register('amountMinor')} /></Field>
             <Field label="Paid by" error={errors.paymentMethod?.message} required><Select options={PAYMENT_METHODS.filter((m) => m !== 'finance_disbursement').map((m) => ({ value: m, label: humanize(m) }))} {...form.register('paymentMethod')} /></Field>
-            <Field label="Payee / vendor" error={errors.payee?.message}><Input {...form.register('payee')} /></Field>
+            <Field label="Payee / vendor" error={errors.payee?.message} required><Input {...form.register('payee')} /></Field>
             <Field label="Reference" error={errors.referenceNumber?.message}><Input {...form.register('referenceNumber')} /></Field>
           </div>
           <Field label="Description" error={errors.description?.message} required><Textarea rows={2} {...form.register('description')} /></Field>
@@ -107,6 +109,7 @@ export function ExpensesPage() {
   const [open, setOpen] = useState(false);
   const [voiding, setVoiding] = useState<ExpenseDto | null>(null);
   const [rejecting, setRejecting] = useState<ExpenseDto | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
   const [attaching, setAttaching] = useState<ExpenseDto | null>(null);
   const [attachOpen, setAttachOpen] = useState(false);
   const downloadReceipt = useDownloadDocument();
@@ -180,7 +183,13 @@ export function ExpensesPage() {
         title="Expenses"
         description="Money the institute spent, by date and category. This is cash outflow, not accounting profit or loss."
         breadcrumbs={[{ label: 'Finance' }, { label: 'Expenses' }]}
-        actions={auth.can('expenses:write') && <Button onClick={openNew}><Plus aria-hidden className="size-4" /> Record expense</Button>}
+        actions={
+          <div className="flex flex-wrap gap-2">
+            <ExportMenu endpoint="/expenses/export" fileBase="expenses" query={list.query} />
+            {auth.can('data:import') && auth.can('expenses:write') && <Button variant="secondary" onClick={() => setImportOpen(true)}><FileUp aria-hidden className="size-4" /> Import</Button>}
+            {auth.can('expenses:write') && <Button onClick={openNew}><Plus aria-hidden className="size-4" /> Record expense</Button>}
+          </div>
+        }
       />
       <div className="mb-5 grid gap-4 lg:grid-cols-[1fr_1.2fr]">
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
@@ -224,6 +233,7 @@ export function ExpensesPage() {
       <UploadDialog open={attachOpen} onOpenChange={setAttachOpen} owner={attaching ? { ownerType: 'expense', ownerId: attaching.id, label: `${attaching.expenseCode} · ${attaching.description}` } : undefined} defaultKind="Expense receipt" />
       <ConfirmDialog open={!!voiding} onOpenChange={(o) => !o && setVoiding(null)} title={`Void ${voiding?.expenseCode ?? ''}?`} description="It stays on record but leaves every total." tone="danger" confirmLabel="Void" requireReason loading={act.isPending} onConfirm={(reason) => voiding && act.mutate({ id: voiding.id, path: 'void', body: { reason } })} />
       <ConfirmDialog open={!!rejecting} onOpenChange={(o) => !o && setRejecting(null)} title={`Reject ${rejecting?.expenseCode ?? ''}?`} tone="danger" confirmLabel="Reject" requireReason loading={act.isPending} onConfirm={(reason) => rejecting && act.mutate({ id: rejecting.id, path: 'decision', body: { decision: 'reject', reason } })} />
+      <ImportDialog entity="expenses" open={importOpen} onOpenChange={setImportOpen} />
     </>
   );
 }

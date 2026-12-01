@@ -14,6 +14,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { legacyRedirectTarget, PAGE_CSP, pageSurfaceForPath } from '../server/middleware/csp';
 
 const root = resolve(__dirname, '../..');
 
@@ -64,5 +65,25 @@ describe('content security policy', () => {
     expect(directive(csp, 'script-src')).not.toContain("'unsafe-inline'");
     expect(csp).not.toContain("'unsafe-eval'");
     expect(directive(csp, 'frame-ancestors')).toBe("frame-ancestors 'none'");
+  });
+
+  it('keeps standalone Express page CSPs and routing helpers aligned with vercel.json', () => {
+    expect(PAGE_CSP.app).toBe(cspFor((s) => s.startsWith('/app')));
+    expect(PAGE_CSP.admin).toBe(cspFor((s) => s.startsWith('/admin')));
+    expect(PAGE_CSP.site).toBe(cspFor((s) => s.startsWith('/((?!app')));
+
+    expect(pageSurfaceForPath('/app')).toBe('app');
+    expect(pageSurfaceForPath('/app/login')).toBe('app');
+    expect(pageSurfaceForPath('/admin')).toBe('admin');
+    expect(pageSurfaceForPath('/admin/learning')).toBe('admin');
+    expect(pageSurfaceForPath('/')).toBe('site');
+    expect(pageSurfaceForPath('/courses/python')).toBe('site');
+
+    expect(legacyRedirectTarget('/login')).toBe('/app/login');
+    expect(legacyRedirectTarget('/verify/CERT-1')).toBe('/app/verify/CERT-1');
+    expect(legacyRedirectTarget('/portal/fees')).toBe('/app/portal/fees');
+    expect(legacyRedirectTarget('/about.html')).toBe('/about');
+    expect(legacyRedirectTarget('/contact.html')).toBe('/contact');
+    expect(legacyRedirectTarget('/courses/python')).toBeNull();
   });
 });

@@ -1,31 +1,29 @@
-/**
- * CLI: apply pending migrations.   npm run db:migrate
- *
- * Kept as its own entry file (rather than a main-module check inside
- * migrator.ts) so bundling can never cause the server to run it on boot.
- */
-
+import { env } from '../config/env';
 import { logger } from '../config/logger';
-import { client, closeDatabase, databaseLocation, db } from './index';
+import { closeDatabase, openDatabase } from './index';
 import { getMigrationStatus, runMigrations } from './migrator';
 
+// Schema migrations prefer the direct (non-pooled) Neon endpoint when configured.
+const handle = openDatabase(env.DATABASE_URL_UNPOOLED ?? env.DATABASE_URL);
+
 try {
-  const before = await getMigrationStatus(client);
+  const before = await getMigrationStatus(handle.pool);
   logger.info(
-    { database: databaseLocation, pending: before.pending },
+    { database: handle.location, pending: before.pending },
     `Applying ${before.pending.length} pending migration(s)`,
   );
 
-  await runMigrations(db);
+  await runMigrations(handle.db);
 
-  const after = await getMigrationStatus(client);
+  const after = await getMigrationStatus(handle.pool);
   if (after.pending.length > 0) {
     throw new Error(`Migrations still pending after apply: ${after.pending.join(', ')}`);
   }
   logger.info({ applied: after.applied }, 'Database schema is up to date');
-  closeDatabase();
 } catch (error) {
   logger.error({ err: error }, 'Migration failed');
-  closeDatabase();
   process.exitCode = 1;
+} finally {
+  await handle.pool.end();
+  await closeDatabase();
 }

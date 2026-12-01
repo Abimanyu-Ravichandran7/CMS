@@ -20,9 +20,9 @@ try {
   await runMigrations(db);
   const r = await seedPortalTopics();
   console.log(`created ${r.created} draft assessments   already there ${r.existing}`);
-  closeDatabase();
+  await closeDatabase();
 } catch (error) {
   console.error(`Failed: ${error instanceof Error ? error.message : String(error)}`);
-  closeDatabase();
+  await closeDatabase();
   process.exitCode = 1;
 }

@@ -135,6 +135,19 @@ describe('recording payments', () => {
     expect((await finance(a.id)).admission.status).toBe('active');
   });
 
+  it('infers admission_fee when clearing admission fee without a fee plan and filters by paymentType', async () => {
+    const a = await admission();
+    const feeReceipt = (await pay(a.id, 1_000_000).expect(201)).body.data;
+    expect(feeReceipt.paymentType).toBe('admission_fee');
+    expect((await finance(a.id)).admission.status).toBe('active');
+
+    const part = (await pay(a.id, 500_000).expect(201)).body.data;
+    expect(part.paymentType).toBe('part_payment');
+
+    const onlyFees = (await owner.get(`/api/v1/payments?admissionId=${a.id}&paymentType=admission_fee`).expect(200)).body.data;
+    expect(onlyFees.items.map((p: { id: string }) => p.id)).toEqual([feeReceipt.id]);
+  });
+
   it('allocates manually when told to, and validates the split', async () => {
     const a = await admission(monthly);
     const rows = (await finance(a.id)).activePlan.instalments;
@@ -171,7 +184,7 @@ describe('recording payments', () => {
     const first = await pay(a.id, 300_000).set('Idempotency-Key', key).expect(201);
     const replay = await pay(a.id, 300_000).set('Idempotency-Key', key).expect(200);
     expect(replay.body.data.id).toBe(first.body.data.id);
-    expect(await db.select().from(payments).where(eq(payments.idempotencyKey, key)).all()).toHaveLength(1);
+    expect(await db.select().from(payments).where(eq(payments.idempotencyKey, key))).toHaveLength(1);
 
     const reused = await pay(a.id, 999).set('Idempotency-Key', key).expect(409);
     expect(reused.body.error.code).toBe('IDEMPOTENCY_KEY_REUSED');

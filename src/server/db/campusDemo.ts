@@ -43,6 +43,7 @@ import {
   trainers,
   users,
 } from './schema';
+import { first } from './query';
 
 const MARK = '[DEMO DATA]';
 
@@ -138,7 +139,7 @@ export interface CampusDemoResult {
 export async function campusAreasEmpty(): Promise<boolean> {
   const tables = [classSessions, exams, materials, certificates, placementDrives, leaveRequests, tasks, inventoryItems] as const;
   for (const t of tables) {
-    if (((await db.select({ n: count() }).from(t).get())?.n ?? 0) > 0) return false;
+    if (((first(await db.select({ n: count() }).from(t)))?.n ?? 0) > 0) return false;
   }
   return true;
 }
@@ -158,8 +159,8 @@ export async function loadCampusDemo(owner: RequestContext): Promise<CampusDemoR
   };
   const counts = { classes: 0, registers: 0, exams: 0, attempts: 0, materials: 0, certificates: 0, drives: 0, driveApplicants: 0, leave: 0, tasks: 0, inventoryItems: 0, inventoryRequests: 0 };
 
-  const running = await db.select().from(batches).where(and(eq(batches.status, 'running'), like(batches.notes, `%${MARK}%`))).orderBy(asc(batches.batchCode)).all();
-  const completed = await db.select().from(batches).where(and(eq(batches.status, 'completed'), like(batches.notes, `%${MARK}%`))).orderBy(asc(batches.batchCode)).all();
+  const running = await db.select().from(batches).where(and(eq(batches.status, 'running'), like(batches.notes, `%${MARK}%`))).orderBy(asc(batches.batchCode));
+  const completed = await db.select().from(batches).where(and(eq(batches.status, 'completed'), like(batches.notes, `%${MARK}%`))).orderBy(asc(batches.batchCode));
   if (running.length === 0) throw new Error('No running demo batches found. Load the main demo first with "npm run db:demo".');
   const prefix = (code: string) => code.split('-')[0]!;
   const roster = async (batchId: string) =>
@@ -169,7 +170,7 @@ export async function loadCampusDemo(owner: RequestContext): Promise<CampusDemoR
       .innerJoin(students, eq(students.id, batchAssignments.studentId))
       .where(and(eq(batchAssignments.batchId, batchId), eq(batchAssignments.status, 'active')))
       .orderBy(asc(students.studentCode))
-      .all();
+      ;
   // The batch and student whose portal login the demo hands out.
   const showcase = running[0]!;
   const showcaseStudent = (await roster(showcase.id)).find((p) => p.email);
@@ -178,7 +179,7 @@ export async function loadCampusDemo(owner: RequestContext): Promise<CampusDemoR
   const password = `Demo-${randomBytes(6).toString('base64url')}-26`;
   let studentLogin: string | null = null;
   if (showcaseStudent && (await attempt('student login', async () => await grantStudentPortal(owner, showcaseStudent.studentId, { temporaryPassword: password })))) studentLogin = showcaseStudent.email;
-  const trainer = showcase.trainerId ? await db.select().from(trainers).where(eq(trainers.id, showcase.trainerId)).get() : undefined;
+  const trainer = showcase.trainerId ? first(await db.select().from(trainers).where(eq(trainers.id, showcase.trainerId))) : undefined;
   let facultyLogin: string | null = null;
   if (trainer?.email && (await attempt('faculty login', async () => await grantFacultyLogin(owner, trainer.id, { temporaryPassword: password })))) facultyLogin = trainer.email;
 
@@ -276,7 +277,7 @@ export async function loadCampusDemo(owner: RequestContext): Promise<CampusDemoR
         .select({ questionId: examOptions.questionId, id: examOptions.id })
         .from(examOptions)
         .where(and(inArray(examOptions.questionId, paper.questions.map((q) => q.id)), eq(examOptions.isCorrect, true)))
-        .all())
+        )
         .map((o) => [o.questionId, o.id]),
     );
     for (const q of paper.questions) {
@@ -301,7 +302,7 @@ export async function loadCampusDemo(owner: RequestContext): Promise<CampusDemoR
   }
 
   /* Certificates for completed courses ------------------------------------- */
-  const done = (await db.select({ id: admissions.id, studentId: admissions.studentId }).from(admissions).where(eq(admissions.status, 'completed')).orderBy(asc(admissions.admissionNumber)).all()).slice(0, 10);
+  const done = (await db.select({ id: admissions.id, studentId: admissions.studentId }).from(admissions).where(eq(admissions.status, 'completed')).orderBy(asc(admissions.admissionNumber))).slice(0, 10);
   // A mix of every stage; "requested" ones come from the student, through the portal path.
   const CERT_FLOW = ['issued', 'requested', 'issued', 'approved', 'under_review', 'issued'] as const;
   for (const [i, a] of done.entries()) {
@@ -347,7 +348,7 @@ export async function loadCampusDemo(owner: RequestContext): Promise<CampusDemoR
       .from(placementProfiles)
       .innerJoin(batchAssignments, eq(batchAssignments.admissionId, placementProfiles.admissionId))
       .where(and(inArray(batchAssignments.batchId, d.batchList.map((b) => b.id)), eq(placementProfiles.track, d.track)))
-      .all())
+      )
       .map((p) => p.id)
       .filter(() => chance(0.6))
       .slice(0, 8);
@@ -358,8 +359,8 @@ export async function loadCampusDemo(owner: RequestContext): Promise<CampusDemoR
   }
 
   /* Staff: leave, tasks, inventory ------------------------------------------ */
-  const team = await db.select().from(users).where(and(eq(users.role, 'staff'), eq(users.accountType, 'team'), like(users.email, '%@demo.invalid'), eq(users.isActive, true))).orderBy(asc(users.email)).all();
-  const facultyUser = facultyLogin ? await db.select().from(users).where(eq(users.email, facultyLogin)).get() : undefined;
+  const team = await db.select().from(users).where(and(eq(users.role, 'staff'), eq(users.accountType, 'team'), like(users.email, '%@demo.invalid'), eq(users.isActive, true))).orderBy(asc(users.email));
+  const facultyUser = facultyLogin ? first(await db.select().from(users).where(eq(users.email, facultyLogin))) : undefined;
   const as = (u: typeof users.$inferSelect): RequestContext =>
     u.accountType === 'faculty'
       ? { actorId: u.id, actorName: u.name, permissions: [...u.permissions], isOwner: false, accountType: 'faculty', trainerId: trainer?.id ?? null }

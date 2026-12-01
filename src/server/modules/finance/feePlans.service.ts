@@ -20,7 +20,7 @@ import {
   type InstalmentDto,
 } from '@ims/shared';
 import { and, asc, desc, eq, sql } from 'drizzle-orm';
-import { alias } from 'drizzle-orm/sqlite-core';
+import { alias } from '../../db/dialect';
 import type { z } from 'zod';
 import { db } from '../../db';
 import { feePlans, instalments, type Admission, type FeePlan } from '../../db/schema';
@@ -32,6 +32,7 @@ import { ApiError } from '../../utils/ApiError';
 import type { RequestContext } from '../../utils/context';
 import { getAdmission, getAdmissionRow } from '../admissions/admissions.service';
 import { admissionHooks } from '../admissions/hooks';
+import { first, one } from '../../db/query';
 
 type PlanInput = z.output<typeof feePlanSchema>;
 type Kind = 'admission_fee' | 'instalment' | 'full_payment' | 'loan_disbursement';
@@ -130,7 +131,7 @@ export async function instalmentsForPlan(planId: string, database: DbLike = db):
     .from(i)
     .where(eq(i.feePlanId, planId))
     .orderBy(asc(i.sequence))
-    .all())
+    )
     .map(toInstalmentDto);
 }
 
@@ -152,7 +153,7 @@ async function toPlanDto(plan: FeePlan, database: DbLike = db): Promise<FeePlanD
 }
 
 export async function plansForAdmission(admissionId: string): Promise<{ active: FeePlanDto | null; previous: FeePlanDto[] }> {
-  const plans = await db.select().from(feePlans).where(eq(feePlans.admissionId, admissionId)).orderBy(desc(feePlans.createdAt)).all();
+  const plans = await db.select().from(feePlans).where(eq(feePlans.admissionId, admissionId)).orderBy(desc(feePlans.createdAt));
   const active = plans.find((p) => p.status === 'active');
   return {
     active: active ? await toPlanDto(active) : null,
@@ -167,7 +168,7 @@ export async function openInstalments(tx: DbLike, admissionId: string): Promise<
     .from(i)
     .where(and(eq(i.admissionId, admissionId), eq(i.state, 'active')))
     .orderBy(asc(i.dueDate), asc(i.sequence))
-    .all())
+    )
     .map(toInstalmentDto)
     .filter((row) => row.remainingMinor > 0)
     .map((row) => ({ id: row.id, kind: row.kind, remainingMinor: row.remainingMinor }));
@@ -191,7 +192,7 @@ async function insertPlan(tx: Tx, ctx: RequestContext, admission: Admission, pla
   }
 
   const rows = buildSchedule(plan, total, admissionFee);
-  const created = await tx
+  const created = one(await tx
     .insert(feePlans)
     .values({
       admissionId: admission.id,
@@ -204,12 +205,12 @@ async function insertPlan(tx: Tx, ctx: RequestContext, admission: Admission, pla
       createdById: ctx.actorId || null,
     })
     .returning()
-    .get();
+    );
 
   for (const [index, row] of rows.entries()) {
     await tx.insert(instalments)
       .values({ feePlanId: created.id, admissionId: admission.id, sequence: index + 1, kind: row.kind, dueDate: row.dueDate, amountMinor: row.amountMinor })
-      .run();
+      ;
   }
 
   await recordAudit(tx, ctx, {
@@ -228,7 +229,7 @@ export async function createFeePlan(ctx: RequestContext, admissionId: string, ra
   if (admission.status === 'cancelled') throw ApiError.unprocessable('This admission is cancelled.', 'ADMISSION_CANCELLED');
 
   const created = await db.transaction(async (tx) => {
-    const existing = await tx.select({ id: feePlans.id }).from(feePlans).where(and(eq(feePlans.admissionId, admissionId), eq(feePlans.status, 'active'))).get();
+    const existing = first(await tx.select({ id: feePlans.id }).from(feePlans).where(and(eq(feePlans.admissionId, admissionId), eq(feePlans.status, 'active'))));
     if (existing) {
       throw ApiError.conflict('This admission already has a payment plan. Restructure it instead.', 'PLAN_EXISTS');
     }
@@ -243,15 +244,15 @@ export async function restructureFeePlan(ctx: RequestContext, admissionId: strin
   if (admission.status === 'cancelled') throw ApiError.unprocessable('This admission is cancelled.', 'ADMISSION_CANCELLED');
 
   const created = await db.transaction(async (tx) => {
-    const current = await tx.select().from(feePlans).where(and(eq(feePlans.admissionId, admissionId), eq(feePlans.status, 'active'))).get();
+    const current = first(await tx.select().from(feePlans).where(and(eq(feePlans.admissionId, admissionId), eq(feePlans.status, 'active'))));
     if (current) {
       // Close what was unpaid on the old schedule; paid rows stay as history.
       for (const row of await instalmentsForPlan(current.id, tx)) {
         if (row.state === 'active' && row.remainingMinor > 0) {
-          await tx.update(instalments).set({ state: 'cancelled', stateReason: 'Superseded by a restructured plan' }).where(eq(instalments.id, row.id)).run();
+          await tx.update(instalments).set({ state: 'cancelled', stateReason: 'Superseded by a restructured plan' }).where(eq(instalments.id, row.id));
         }
       }
-      await tx.update(feePlans).set({ status: 'superseded', supersededAt: new Date() }).where(eq(feePlans.id, current.id)).run();
+      await tx.update(feePlans).set({ status: 'superseded', supersededAt: new Date() }).where(eq(feePlans.id, current.id));
     }
     return await insertPlan(tx, ctx, admission, plan, current ? 'Restructured payment plan' : 'Created payment plan');
   });
@@ -264,7 +265,7 @@ export async function restructureFeePlan(ctx: RequestContext, admissionId: strin
 
 async function closeOpenInstalments(tx: Tx, admissionId: string, state: 'cancelled' | 'waived', reason: string): Promise<void> {
   for (const row of await openInstalments(tx, admissionId)) {
-    await tx.update(instalments).set({ state, stateReason: reason }).where(eq(instalments.id, row.id)).run();
+    await tx.update(instalments).set({ state, stateReason: reason }).where(eq(instalments.id, row.id));
   }
 }
 

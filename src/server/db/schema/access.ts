@@ -18,7 +18,7 @@ export const roles = table(
     description: str('description'),
     permissions: json<string[]>('permissions')
       .notNull()
-      .default(sql`'[]'`),
+      .default(sql`'[]'::jsonb`),
     isSystem: bool('is_system').notNull().default(false),
     createdById: ref('created_by_id').references(() => users.id),
     ...timestamps(),

@@ -23,7 +23,7 @@ import {
   leadStatusChangeSchema,
 } from '@ims/shared';
 import { and, asc, count, desc, eq, gt, inArray, isNull, lt, notInArray, or, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
-import { alias } from 'drizzle-orm/sqlite-core';
+import { alias } from '../../db/dialect';
 import type { z } from 'zod';
 import { db } from '../../db';
 import { admissions, courses, leadActivities, leadSources, leads, users, type Lead } from '../../db/schema';
@@ -35,6 +35,7 @@ import { getSettings } from '../../services/settings';
 import { ApiError } from '../../utils/ApiError';
 import type { RequestContext } from '../../utils/context';
 import { containsText, pageWindow, paginated } from '../../utils/pagination';
+import { first, one } from '../../db/query';
 
 const counsellor = alias(users, 'counsellor');
 const actor = alias(users, 'actor');
@@ -73,6 +74,8 @@ function toDto(row: LeadRow): LeadDto {
     counsellorId: l.counsellorId,
     counsellorName: row.counsellorName,
     followUpDate: l.followUpDate,
+    yearOfPassing: l.yearOfPassing,
+    batchTiming: l.batchTiming,
     priority: l.priority,
     status: l.status,
     lostReason: l.lostReason,
@@ -94,19 +97,19 @@ function baseQuery(database: DbLike = db) {
 }
 
 export async function getLeadRow(id: string, database: DbLike = db): Promise<Lead> {
-  const lead = await database.select().from(leads).where(eq(leads.id, id)).get();
+  const lead = first(await database.select().from(leads).where(eq(leads.id, id)));
   if (!lead) throw ApiError.notFound('Lead');
   return lead;
 }
 
 async function assertReferences(input: { leadSourceId?: string; interestedCourseId?: string; counsellorId?: string }): Promise<void> {
-  if (input.leadSourceId && !await db.select({ id: leadSources.id }).from(leadSources).where(eq(leadSources.id, input.leadSourceId)).get()) {
+  if (input.leadSourceId && !first(await db.select({ id: leadSources.id }).from(leadSources).where(eq(leadSources.id, input.leadSourceId)))) {
     throw ApiError.validation([{ path: 'leadSourceId', message: 'Choose a valid lead source' }]);
   }
-  if (input.interestedCourseId && !await db.select({ id: courses.id }).from(courses).where(eq(courses.id, input.interestedCourseId)).get()) {
+  if (input.interestedCourseId && !first(await db.select({ id: courses.id }).from(courses).where(eq(courses.id, input.interestedCourseId)))) {
     throw ApiError.validation([{ path: 'interestedCourseId', message: 'Choose a valid course' }]);
   }
-  if (input.counsellorId && !await db.select({ id: users.id }).from(users).where(and(eq(users.id, input.counsellorId), eq(users.isActive, true))).get()) {
+  if (input.counsellorId && !first(await db.select({ id: users.id }).from(users).where(and(eq(users.id, input.counsellorId), eq(users.isActive, true))))) {
     throw ApiError.validation([{ path: 'counsellorId', message: 'Choose an active staff member' }]);
   }
 }
@@ -128,7 +131,7 @@ async function logActivity(
       metadata: entry.metadata ?? null,
       actorId: ctx.actorId || null,
     })
-    .run();
+    ;
 }
 
 /* ------------------------------------------------------------------ *
@@ -141,8 +144,16 @@ function filters(query: ListQuery, includeStatus = true): SQL[] {
   const conditions: SQL[] = [];
   if (query.q) {
     const digits = query.q.replace(/\D/g, '');
-    const text = [containsText(leads.name, query.q), containsText(leads.email, query.q), containsText(leads.leadCode, query.q)];
-    if (digits.length >= 4) text.push(containsText(leads.phoneNormalized, digits));
+    const text = [
+      containsText(leads.name, query.q),
+      containsText(leads.email, query.q),
+      containsText(leads.leadCode, query.q),
+      containsText(leads.batchTiming, query.q),
+    ];
+    if (digits.length >= 4) {
+      text.push(containsText(leads.phoneNormalized, digits));
+      text.push(containsText(sql`cast(${leads.yearOfPassing} as text)`, digits));
+    }
     conditions.push(or(...text)!);
   }
   if (includeStatus && query.status?.length) conditions.push(inArray(leads.status, query.status));
@@ -151,6 +162,8 @@ function filters(query: ListQuery, includeStatus = true): SQL[] {
   if (query.counsellorId === 'unassigned') conditions.push(isNull(leads.counsellorId));
   else if (query.counsellorId) conditions.push(eq(leads.counsellorId, query.counsellorId));
   if (query.priority) conditions.push(eq(leads.priority, query.priority));
+  if (query.yearOfPassing) conditions.push(eq(leads.yearOfPassing, query.yearOfPassing));
+  if (query.batchTiming) conditions.push(eq(leads.batchTiming, query.batchTiming));
   if (query.from) conditions.push(sql`${leads.enquiryDate} >= ${query.from}`);
   if (query.to) conditions.push(sql`${leads.enquiryDate} <= ${query.to}`);
   if (query.followUpFrom) conditions.push(sql`${leads.followUpDate} >= ${query.followUpFrom}`);
@@ -178,7 +191,7 @@ const SORTS: Record<string, SQLWrapper> = {
 
 export async function listLeads(query: ListQuery) {
   const where = and(...filters(query));
-  const total = (await db.select({ n: count() }).from(leads).where(where).get())?.n ?? 0;
+  const total = (first(await db.select({ n: count() }).from(leads).where(where)))?.n ?? 0;
   const sortColumn = SORTS[query.sort ?? 'enquiryDate'] ?? leads.enquiryDate;
   const { limit, offset } = pageWindow(query.page, query.limit);
   const rows = await baseQuery()
@@ -186,20 +199,20 @@ export async function listLeads(query: ListQuery) {
     .orderBy(query.order === 'asc' ? asc(sortColumn) : desc(sortColumn), desc(leads.id))
     .limit(limit)
     .offset(offset)
-    .all();
+    ;
   return paginated(rows.map(toDto), total, query.page, query.limit);
 }
 
 /** Every lead matching the list filters, for export. Capped so one request cannot stall the server. */
 export async function leadsForExport(query: ListQuery, cap = 10_000): Promise<{ rows: LeadDto[]; total: number }> {
   const where = and(...filters(query));
-  const total = (await db.select({ n: count() }).from(leads).where(where).get())?.n ?? 0;
+  const total = (first(await db.select({ n: count() }).from(leads).where(where)))?.n ?? 0;
   const sortColumn = SORTS[query.sort ?? 'enquiryDate'] ?? leads.enquiryDate;
   const rows = await baseQuery()
     .where(where)
     .orderBy(query.order === 'asc' ? asc(sortColumn) : desc(sortColumn), desc(leads.id))
     .limit(cap)
-    .all();
+    ;
   return { rows: rows.map(toDto), total };
 }
 
@@ -208,8 +221,8 @@ export async function leadBoard(query: ListQuery, perColumn = 50): Promise<LeadB
   const base = filters(query, false);
   return (await Promise.all(LEAD_STATUSES.map(async (status) => {
     const where = and(...base, eq(leads.status, status));
-    const total = (await db.select({ n: count() }).from(leads).where(where).get())?.n ?? 0;
-    const rows = await baseQuery().where(where).orderBy(desc(leads.updatedAt)).limit(perColumn).all();
+    const total = (first(await db.select({ n: count() }).from(leads).where(where)))?.n ?? 0;
+    const rows = await baseQuery().where(where).orderBy(desc(leads.updatedAt)).limit(perColumn);
     return { status, total, leads: rows.map(toDto) };
   })));
 }
@@ -217,11 +230,11 @@ export async function leadBoard(query: ListQuery, perColumn = 50): Promise<LeadB
 /** Leads by id (e.g. those linked to one student), newest enquiry first. */
 export async function leadsByIds(ids: string[]): Promise<LeadDto[]> {
   if (ids.length === 0) return [];
-  return (await baseQuery().where(inArray(leads.id, ids)).orderBy(desc(leads.enquiryDate)).all()).map(toDto);
+  return (await baseQuery().where(inArray(leads.id, ids)).orderBy(desc(leads.enquiryDate))).map(toDto);
 }
 
 export async function getLead(id: string): Promise<LeadDetail> {
-  const row = await baseQuery().where(eq(leads.id, id)).get();
+  const row = first(await baseQuery().where(eq(leads.id, id)));
   if (!row) throw ApiError.notFound('Lead');
   const activities = await db
     .select({ activity: leadActivities, actorName: actor.name })
@@ -229,8 +242,8 @@ export async function getLead(id: string): Promise<LeadDetail> {
     .leftJoin(actor, eq(actor.id, leadActivities.actorId))
     .where(eq(leadActivities.leadId, id))
     .orderBy(desc(leadActivities.occurredAt), desc(leadActivities.id))
-    .all();
-  const admission = await db.select({ id: admissions.id }).from(admissions).where(eq(admissions.leadId, id)).get();
+    ;
+  const admission = first(await db.select({ id: admissions.id }).from(admissions).where(eq(admissions.leadId, id)));
   return {
     ...toDto(row),
     admissionId: admission?.id ?? null,
@@ -270,6 +283,8 @@ function columnsFrom(input: LeadInput) {
     interestedCourseId: input.interestedCourseId ?? null,
     counsellorId: input.counsellorId ?? null,
     followUpDate: input.followUpDate ?? null,
+    yearOfPassing: input.yearOfPassing ?? null,
+    batchTiming: input.batchTiming ?? null,
     priority: input.priority,
     notes: input.notes ?? null,
   };
@@ -279,11 +294,11 @@ export async function createLead(ctx: RequestContext, raw: unknown): Promise<Lea
   const input = leadSchema.parse(raw);
   await assertReferences(input);
   const id = await db.transaction(async (tx) => {
-    const lead = await tx
+    const lead = one(await tx
       .insert(leads)
       .values({ ...columnsFrom(input), leadCode: await nextCode(tx, getSettings().leadCodePrefix, input.enquiryDate), createdById: ctx.actorId })
       .returning()
-      .get();
+      );
     if (lead.counsellorId) await logActivity(tx, ctx, lead.id, { type: 'assignment', metadata: { counsellorId: lead.counsellorId } });
     if (lead.followUpDate) await logActivity(tx, ctx, lead.id, { type: 'follow_up_set', note: `Follow-up on ${lead.followUpDate}` });
     await recordAudit(tx, ctx, { action: 'create', entityType: 'lead', entityId: lead.id, summary: `Recorded enquiry ${lead.leadCode} from ${lead.name}`, after: lead });
@@ -301,7 +316,7 @@ export async function updateLead(ctx: RequestContext, id: string, raw: unknown):
   await assertReferences(input);
 
   await db.transaction(async (tx) => {
-    const updated = await tx.update(leads).set(columnsFrom(input)).where(eq(leads.id, id)).returning().get();
+    const updated = one(await tx.update(leads).set(columnsFrom(input)).where(eq(leads.id, id)).returning());
     if (updated.counsellorId !== existing.counsellorId) {
       await logActivity(tx, ctx, id, { type: 'assignment', metadata: { from: existing.counsellorId, to: updated.counsellorId } });
     }
@@ -335,7 +350,7 @@ export async function changeLeadStatus(ctx: RequestContext, id: string, raw: unk
         ...(input.followUpDate !== undefined && { followUpDate: input.followUpDate }),
       })
       .where(eq(leads.id, id))
-      .run();
+      ;
     if (existing.status !== input.status) {
       await logActivity(tx, ctx, id, { type: 'status_change', fromStatus: existing.status, toStatus: input.status, note: input.note ?? input.lostReason ?? null });
     }
@@ -360,15 +375,15 @@ export async function addLeadActivity(ctx: RequestContext, id: string, raw: unkn
     await logActivity(tx, ctx, id, { type: input.type, note: input.note });
     // Logging real contact moves a brand-new lead forward automatically.
     if (existing.status === 'new' && input.type !== 'note') {
-      await tx.update(leads).set({ status: 'contacted' }).where(eq(leads.id, id)).run();
+      await tx.update(leads).set({ status: 'contacted' }).where(eq(leads.id, id));
       await logActivity(tx, ctx, id, { type: 'status_change', fromStatus: 'new', toStatus: 'contacted' });
     }
     if (input.followUpDate) {
-      await tx.update(leads).set({ followUpDate: input.followUpDate }).where(eq(leads.id, id)).run();
+      await tx.update(leads).set({ followUpDate: input.followUpDate }).where(eq(leads.id, id));
       await logActivity(tx, ctx, id, { type: 'follow_up_set', note: `Follow-up on ${input.followUpDate}` });
     } else {
       // Touching the lead counts as activity for "recently updated" ordering.
-      await tx.update(leads).set({ updatedAt: new Date() }).where(eq(leads.id, id)).run();
+      await tx.update(leads).set({ updatedAt: new Date() }).where(eq(leads.id, id));
     }
   });
   return await getLead(id);
@@ -377,13 +392,13 @@ export async function addLeadActivity(ctx: RequestContext, id: string, raw: unkn
 export async function assignLeads(ctx: RequestContext, raw: unknown): Promise<{ updated: number }> {
   const input = bulkAssignSchema.parse(raw);
   await assertReferences({ counsellorId: input.counsellorId });
-  const targets = await db.select().from(leads).where(inArray(leads.id, input.leadIds)).all();
+  const targets = await db.select().from(leads).where(inArray(leads.id, input.leadIds));
   if (targets.length !== input.leadIds.length) throw ApiError.notFound('One or more leads');
 
   await db.transaction(async (tx) => {
     for (const lead of targets) {
       if (lead.counsellorId === input.counsellorId) continue;
-      await tx.update(leads).set({ counsellorId: input.counsellorId }).where(eq(leads.id, lead.id)).run();
+      await tx.update(leads).set({ counsellorId: input.counsellorId }).where(eq(leads.id, lead.id));
       await logActivity(tx, ctx, lead.id, { type: 'assignment', metadata: { from: lead.counsellorId, to: input.counsellorId } });
     }
     await recordAudit(tx, ctx, {
@@ -401,7 +416,7 @@ export async function markLeadConverted(tx: DbLike, ctx: RequestContext, lead: L
   await tx.update(leads)
     .set({ status: 'converted', convertedOn: admissionDate, studentId, lostReason: null })
     .where(eq(leads.id, lead.id))
-    .run();
+    ;
   await logActivity(tx, ctx, lead.id, {
     type: 'conversion',
     fromStatus: lead.status,
@@ -435,26 +450,26 @@ export interface WebsiteLeadInput {
  */
 export async function recordWebsiteLead(tx: DbLike, ctx: RequestContext, input: WebsiteLeadInput): Promise<{ leadId: string; created: boolean }> {
   const phoneNormalized = normalisePhone(input.phone);
-  const open = await tx
+  const open = first(await tx
     .select({ id: leads.id })
     .from(leads)
     .where(and(eq(leads.phoneNormalized, phoneNormalized), notInArray(leads.status, [...CLOSED_STATUSES])))
     .orderBy(desc(leads.createdAt))
     .limit(1)
-    .get();
+    );
   if (open) {
     await logActivity(tx, ctx, open.id, { type: 'note', note: input.note });
-    await tx.update(leads).set({ updatedAt: new Date() }).where(eq(leads.id, open.id)).run();
+    await tx.update(leads).set({ updatedAt: new Date() }).where(eq(leads.id, open.id));
     return { leadId: open.id, created: false };
   }
 
   const sourceId = await leadSourceNamed(tx, input.sourceName);
   const interest = input.interest?.trim().toLowerCase();
   const course = interest
-    ? await tx.select({ id: courses.id }).from(courses).where(sql`lower(${courses.name}) = ${interest}`).get()
+    ? first(await tx.select({ id: courses.id }).from(courses).where(sql`lower(${courses.name}) = ${interest}`))
     : undefined;
   const enquiryDate = instituteToday();
-  const lead = await tx
+  const lead = one(await tx
     .insert(leads)
     .values({
       leadCode: await nextCode(tx, getSettings().leadCodePrefix, enquiryDate),
@@ -470,19 +485,19 @@ export async function recordWebsiteLead(tx: DbLike, ctx: RequestContext, input: 
       createdById: ctx.actorId || null,
     })
     .returning()
-    .get();
+    );
   await recordAudit(tx, ctx, { action: 'create', entityType: 'lead', entityId: lead.id, summary: `Recorded website enquiry ${lead.leadCode} from ${lead.name}`, after: lead });
   return { leadId: lead.id, created: true };
 }
 
 async function leadSourceNamed(tx: DbLike, name: string): Promise<string> {
-  const existing = await tx.select({ id: leadSources.id }).from(leadSources).where(sql`lower(${leadSources.name}) = ${name.toLowerCase()}`).get();
+  const existing = first(await tx.select({ id: leadSources.id }).from(leadSources).where(sql`lower(${leadSources.name}) = ${name.toLowerCase()}`));
   if (existing) return existing.id;
-  const last = await tx.select({ max: sql<number>`coalesce(max(${leadSources.sortOrder}), 0)` }).from(leadSources).get();
-  const created = await tx
+  const last = first(await tx.select({ max: sql<number>`coalesce(max(${leadSources.sortOrder}), 0)` }).from(leadSources));
+  const created = one(await tx
     .insert(leadSources)
     .values({ name, sortOrder: (last?.max ?? 0) + 1 })
     .returning({ id: leadSources.id })
-    .get();
+    );
   return created.id;
 }

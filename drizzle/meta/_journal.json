@@ -1,103 +1,33 @@
 {
   "version": "7",
-  "dialect": "sqlite",
+  "dialect": "postgresql",
   "entries": [
     {
       "idx": 0,
-      "version": "6",
-      "when": 1791625609609,
-      "tag": "0000_foundation",
+      "version": "7",
+      "when": 1795851512975,
+      "tag": "0000_init_postgres",
       "breakpoints": true
     },
     {
       "idx": 1,
-      "version": "6",
-      "when": 1791629730064,
-      "tag": "0001_full_domain",
-      "breakpoints": true
-    },
-    {
-      "idx": 2,
-      "version": "6",
-      "when": 1791813576832,
-      "tag": "0002_academics_portals",
+      "version": "7",
+      "when": 1796000000000,
+      "tag": "0001_crm_enhancements",
       "breakpoints": true
     },
     {
       "idx": 3,
-      "version": "6",
-      "when": 1791863070492,
-      "tag": "0003_job_role",
+      "version": "7",
+      "when": 1796045000000,
+      "tag": "0003_import_entities",
       "breakpoints": true
     },
     {
       "idx": 4,
-      "version": "6",
-      "when": 1793630529978,
-      "tag": "0004_import_previews",
-      "breakpoints": true
-    },
-    {
-      "idx": 5,
-      "version": "6",
-      "when": 1795690870507,
-      "tag": "0005_website",
-      "breakpoints": true
-    },
-    {
-      "idx": 6,
-      "version": "6",
-      "when": 1795706913749,
-      "tag": "0006_receipts",
-      "breakpoints": true
-    },
-    {
-      "idx": 7,
-      "version": "6",
-      "when": 1795708198325,
-      "tag": "0007_recruitment",
-      "breakpoints": true
-    },
-    {
-      "idx": 8,
-      "version": "6",
-      "when": 1795710572929,
-      "tag": "0008_candidates",
-      "breakpoints": true
-    },
-    {
-      "idx": 9,
-      "version": "6",
-      "when": 1795711072173,
-      "tag": "0009_bills",
-      "breakpoints": true
-    },
-    {
-      "idx": 10,
-      "version": "6",
-      "when": 1795712250750,
-      "tag": "0010_application_selected",
-      "breakpoints": true
-    },
-    {
-      "idx": 11,
-      "version": "6",
-      "when": 1795753832747,
-      "tag": "0011_roles",
-      "breakpoints": true
-    },
-    {
-      "idx": 12,
-      "version": "6",
-      "when": 1795761121007,
-      "tag": "0012_login_history",
-      "breakpoints": true
-    },
-    {
-      "idx": 13,
-      "version": "6",
-      "when": 1795764412034,
-      "tag": "0013_requests",
+      "version": "7",
+      "when": 1796060000000,
+      "tag": "0004_placement_collection",
       "breakpoints": true
     }
   ]

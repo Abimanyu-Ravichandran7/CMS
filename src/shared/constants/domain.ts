@@ -349,6 +349,52 @@ export type InterviewMode = (typeof INTERVIEW_MODES)[number];
 export const INTERVIEW_RESULTS = ['scheduled', 'passed', 'failed', 'no_show', 'cancelled'] as const;
 export type InterviewResult = (typeof INTERVIEW_RESULTS)[number];
 
+export const INTERVIEW_ATTENDANCE_STATUSES = [
+  'interview_scheduled',
+  'interview_attended',
+  'interview_not_attended',
+  'interview_rescheduled',
+  'interview_cancelled',
+] as const;
+export type InterviewAttendanceStatus = (typeof INTERVIEW_ATTENDANCE_STATUSES)[number];
+
+export const INTERVIEW_ATTENDANCE_LABELS: Record<InterviewAttendanceStatus, string> = {
+  interview_scheduled: 'Interview Scheduled',
+  interview_attended: 'Interview Attended',
+  interview_not_attended: 'Interview Not Attended',
+  interview_rescheduled: 'Interview Rescheduled',
+  interview_cancelled: 'Interview Cancelled',
+};
+
+export const BATCH_TIMINGS = [
+  '9 AM – 10 AM',
+  '10 AM – 11 AM',
+  '11 AM – 12 PM',
+  '12 PM – 1 PM',
+  '1 PM – 2 PM',
+  '2 PM – 3 PM',
+  '3 PM – 4 PM',
+  '4 PM – 5 PM',
+  '5 PM – 6 PM',
+  '6 PM – 7 PM',
+  '7 PM – 8 PM',
+] as const;
+export type BatchTiming = (typeof BATCH_TIMINGS)[number];
+
+export const PASSING_YEAR_MIN = 1950;
+export const PASSING_YEAR_MAX = 2100;
+
+export function getPassingYearOptions(extraYear?: number | null): number[] {
+  const maxYear = Math.max(new Date().getFullYear() + 4, 2030);
+  const years: number[] = [];
+  for (let y = maxYear; y >= 1990; y -= 1) years.push(y);
+  if (extraYear && extraYear >= PASSING_YEAR_MIN && extraYear <= PASSING_YEAR_MAX && !years.includes(extraYear)) {
+    years.push(extraYear);
+    years.sort((a, b) => b - a);
+  }
+  return years;
+}
+
 /** Seed values for the configurable `job_categories` table. */
 export const DEFAULT_TECHNICAL_JOB_CATEGORIES = [
   'Software Development',

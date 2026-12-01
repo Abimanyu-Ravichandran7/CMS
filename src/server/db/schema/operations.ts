@@ -133,7 +133,7 @@ export const reportSchedules = table(
   (t) => [
     index('report_schedules_due_idx').on(t.isActive, t.nextRunAt),
     check('report_schedules_cadence_check', inList(t.cadence, SCHEDULE_CADENCES)),
-    check('report_schedules_time_format', sql`${t.timeOfDay} glob '[0-2][0-9]:[0-5][0-9]'`),
+    check('report_schedules_time_format', sql`${t.timeOfDay} ~ '^[0-2][0-9]:[0-5][0-9]$'`),
     check('report_schedules_dow_range', sql`${t.dayOfWeek} is null or ${t.dayOfWeek} between 0 and 6`),
     check('report_schedules_dom_range', sql`${t.dayOfMonth} is null or ${t.dayOfMonth} between 1 and 28`),
   ],

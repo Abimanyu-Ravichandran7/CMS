@@ -18,6 +18,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const NAV = [
   ['/admin/dashboard', 'layout-dashboard'],
   ['/admin/content', 'panels-top-left'],
+  ['/admin/placements', 'award'],
   ['/admin/learning', 'book-open'],
   ['/admin/business-solutions', 'building'],
   ['/admin/csr', 'heart-handshake'],

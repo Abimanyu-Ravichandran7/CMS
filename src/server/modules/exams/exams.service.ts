@@ -32,6 +32,7 @@ import { and, asc, count, desc, eq, inArray, isNull, or, sql, type SQL } from 'd
 import type { z } from 'zod';
 import { db } from '../../db';
 import { qualified } from '../../db/dialect';
+import { affected, first, one, rawOne } from '../../db/query';
 import { batches, courses, examAnswers, examAttempts, examOptions, examQuestions, exams, students, users, type Exam, type ExamAttempt } from '../../db/schema';
 import { recordAudit } from '../../services/audit';
 import { ApiError } from '../../utils/ApiError';
@@ -49,10 +50,10 @@ const GRACE_MS = 30_000;
 
 const E_ID = qualified('exams', 'id');
 const examStats = {
-  questionCount: sql<number>`(select count(*) from exam_questions q where q.exam_id = ${E_ID} and q.is_active = 1)`.mapWith(Number),
+  questionCount: sql<number>`(select count(*) from exam_questions q where q.exam_id = ${E_ID} and q.is_active = true)`.mapWith(Number),
   submissions: sql<number>`(select count(*) from exam_attempts a where a.exam_id = ${E_ID} and a.submitted_at is not null)`.mapWith(Number),
   averageBps: sql<number | null>`(select avg(a.percent_bps) from exam_attempts a where a.exam_id = ${E_ID} and a.submitted_at is not null)`,
-  passes: sql<number>`(select count(*) from exam_attempts a where a.exam_id = ${E_ID} and a.passed = 1)`.mapWith(Number),
+  passes: sql<number>`(select count(*) from exam_attempts a where a.exam_id = ${E_ID} and a.passed = true)`.mapWith(Number),
 };
 
 function examQuery() {
@@ -64,7 +65,7 @@ function examQuery() {
     .leftJoin(users, eq(users.id, exams.authorId));
 }
 
-type ExamRow = Awaited<ReturnType<ReturnType<typeof examQuery>['all']>>[number];
+type ExamRow = Awaited<ReturnType<typeof examQuery>>[number];
 
 async function toExamDto(r: ExamRow): Promise<ExamDto> {
   const e = r.e;
@@ -97,20 +98,20 @@ async function toExamDto(r: ExamRow): Promise<ExamDto> {
 }
 
 async function draftMarks(examId: string): Promise<number> {
-  return Number((await db.get<{ n: number }>(sql`select coalesce(sum(marks), 0) as n from exam_questions where exam_id = ${examId} and is_active = 1`))?.n ?? 0);
+  return Number((await rawOne<{ n: number }>(db, sql`select coalesce(sum(marks), 0) as n from exam_questions where exam_id = ${examId} and is_active = true`))?.n ?? 0);
 }
 
 /** Faculty: exams for their batches, plus course-wide exams of the courses they teach. */
 async function examScope(ctx: RequestContext): Promise<SQL | undefined> {
   const ids = await facultyBatchIds(ctx);
   if (ids === null) return undefined;
-  if (ids.length === 0) return sql`0`;
-  const courseIds = (await db.select({ courseId: batches.courseId }).from(batches).where(inArray(batches.id, ids)).all()).map((b) => b.courseId);
+  if (ids.length === 0) return sql`false`;
+  const courseIds = (await db.select({ courseId: batches.courseId }).from(batches).where(inArray(batches.id, ids))).map((b) => b.courseId);
   return or(inArray(exams.batchId, ids), inArray(exams.courseId, courseIds));
 }
 
 async function examForStaff(ctx: RequestContext, id: string, forWrite = false): Promise<Exam> {
-  const exam = await db.select().from(exams).where(and(eq(exams.id, id), await examScope(ctx))).get();
+  const exam = first(await db.select().from(exams).where(and(eq(exams.id, id), await examScope(ctx))));
   if (!exam) throw ApiError.notFound('Exam');
   // Faculty may change only their batch exams, or course-wide exams they wrote.
   if (forWrite && ctx.accountType === 'faculty' && !exam.batchId && exam.authorId !== ctx.actorId) throw ApiError.forbidden('Only the author can change a course-wide exam.');
@@ -125,17 +126,17 @@ export async function listExams(ctx: RequestContext, q: z.output<typeof examList
   if (q.kind) conditions.push(eq(exams.kind, q.kind));
   if (q.status?.length) conditions.push(inArray(exams.status, q.status));
   const where = and(...conditions);
-  const total = (await db.select({ n: count() }).from(exams).leftJoin(batches, eq(batches.id, exams.batchId)).where(where).get())?.n ?? 0;
+  const total = (first(await db.select({ n: count() }).from(exams).leftJoin(batches, eq(batches.id, exams.batchId)).where(where)))?.n ?? 0;
   const { limit, offset } = pageWindow(q.page, q.limit);
-  const rows = await examQuery().where(where).orderBy(desc(exams.createdAt)).limit(limit).offset(offset).all();
+  const rows = await examQuery().where(where).orderBy(desc(exams.createdAt)).limit(limit).offset(offset);
   return paginated((await Promise.all(rows.map(toExamDto))), total, q.page, q.limit);
 }
 
 export async function getExam(ctx: RequestContext, id: string): Promise<ExamDetail> {
   await examForStaff(ctx, id);
-  const row = (await examQuery().where(eq(exams.id, id)).get())!;
-  const questions = await db.select().from(examQuestions).where(eq(examQuestions.examId, id)).orderBy(asc(examQuestions.position), asc(examQuestions.createdAt)).all();
-  const options = questions.length ? await db.select().from(examOptions).where(inArray(examOptions.questionId, questions.map((q) => q.id))).orderBy(asc(examOptions.position)).all() : [];
+  const row = (first(await examQuery().where(eq(exams.id, id))))!;
+  const questions = await db.select().from(examQuestions).where(eq(examQuestions.examId, id)).orderBy(asc(examQuestions.position), asc(examQuestions.createdAt));
+  const options = questions.length ? await db.select().from(examOptions).where(inArray(examOptions.questionId, questions.map((q) => q.id))).orderBy(asc(examOptions.position)) : [];
   return {
     ...await toExamDto(row),
     questions: questions.map((q) => ({
@@ -155,14 +156,14 @@ export async function getExam(ctx: RequestContext, id: string): Promise<ExamDeta
 
 async function assertTarget(ctx: RequestContext, batchId: string | undefined, courseId: string | undefined): Promise<void> {
   if (batchId) {
-    if (!await db.select({ id: batches.id }).from(batches).where(eq(batches.id, batchId)).get()) throw ApiError.validation([{ path: 'batchId', message: 'Choose a valid batch' }]);
+    if (!first(await db.select({ id: batches.id }).from(batches).where(eq(batches.id, batchId)))) throw ApiError.validation([{ path: 'batchId', message: 'Choose a valid batch' }]);
     const ids = await facultyBatchIds(ctx);
     if (ids && !ids.includes(batchId)) throw ApiError.forbidden('You can only set exams for your own batches.');
   }
   if (courseId) {
-    if (!await db.select({ id: courses.id }).from(courses).where(eq(courses.id, courseId)).get()) throw ApiError.validation([{ path: 'courseId', message: 'Choose a valid course' }]);
+    if (!first(await db.select({ id: courses.id }).from(courses).where(eq(courses.id, courseId)))) throw ApiError.validation([{ path: 'courseId', message: 'Choose a valid course' }]);
     const ids = await facultyBatchIds(ctx);
-    if (ids && !await db.select({ id: batches.id }).from(batches).where(and(eq(batches.courseId, courseId), inArray(batches.id, ids.length ? ids : ['-']))).get()) {
+    if (ids && !first(await db.select({ id: batches.id }).from(batches).where(and(eq(batches.courseId, courseId), inArray(batches.id, ids.length ? ids : ['-']))))) {
       throw ApiError.forbidden('You can only set exams for courses you teach.');
     }
   }
@@ -172,7 +173,7 @@ export async function createExam(ctx: RequestContext, raw: unknown): Promise<Exa
   const input = examSchema.parse(raw);
   await assertTarget(ctx, input.batchId, input.courseId);
   const id = await db.transaction(async (tx) => {
-    const row = await tx
+    const row = one(await tx
       .insert(exams)
       .values({
         title: input.title,
@@ -189,7 +190,7 @@ export async function createExam(ctx: RequestContext, raw: unknown): Promise<Exa
         shuffleQuestions: input.shuffleQuestions,
       })
       .returning()
-      .get();
+      );
     await recordAudit(tx, ctx, { action: 'create', entityType: 'exam', entityId: row.id, summary: `Created exam "${row.title}"` });
     return row.id;
   });
@@ -197,7 +198,7 @@ export async function createExam(ctx: RequestContext, raw: unknown): Promise<Exa
 }
 
 async function attemptsExist(examId: string): Promise<boolean> {
-  return Boolean(await db.select({ id: examAttempts.id }).from(examAttempts).where(eq(examAttempts.examId, examId)).get());
+  return Boolean(first(await db.select({ id: examAttempts.id }).from(examAttempts).where(eq(examAttempts.examId, examId))));
 }
 
 export async function updateExam(ctx: RequestContext, id: string, raw: unknown): Promise<ExamDetail> {
@@ -226,7 +227,7 @@ export async function updateExam(ctx: RequestContext, id: string, raw: unknown):
         shuffleQuestions: input.shuffleQuestions,
       })
       .where(eq(exams.id, id))
-      .run();
+      ;
     await recordAudit(tx, ctx, { action: 'update', entityType: 'exam', entityId: id, summary: `Updated exam "${input.title}"` });
   });
   return await getExam(ctx, id);
@@ -240,18 +241,18 @@ export async function addQuestion(ctx: RequestContext, examId: string, raw: unkn
   const exam = await examForStaff(ctx, examId, true);
   assertDraft(exam);
   const input = examQuestionSchema.parse(raw);
-  const position = Number((await db.get<{ n: number }>(sql`select coalesce(max(position), 0) + 1 as n from exam_questions where exam_id = ${examId}`))?.n ?? 1);
+  const position = Number((await rawOne<{ n: number }>(db, sql`select coalesce(max(position), 0) + 1 as n from exam_questions where exam_id = ${examId}`))?.n ?? 1);
   await db.transaction(async (tx) => {
-    const q = await tx.insert(examQuestions).values({ examId, position, text: input.text, marks: input.marks }).returning().get();
+    const q = one(await tx.insert(examQuestions).values({ examId, position, text: input.text, marks: input.marks }).returning());
     for (const [i, o] of input.options.entries()) {
-      await tx.insert(examOptions).values({ questionId: q.id, position: i + 1, text: o.text, isCorrect: o.isCorrect }).run();
+      await tx.insert(examOptions).values({ questionId: q.id, position: i + 1, text: o.text, isCorrect: o.isCorrect });
     }
   });
   return await getExam(ctx, examId);
 }
 
 async function questionForStaff(ctx: RequestContext, questionId: string) {
-  const q = await db.select().from(examQuestions).where(eq(examQuestions.id, questionId)).get();
+  const q = first(await db.select().from(examQuestions).where(eq(examQuestions.id, questionId)));
   if (!q) throw ApiError.notFound('Question');
   const exam = await examForStaff(ctx, q.examId, true);
   assertDraft(exam);
@@ -262,11 +263,11 @@ export async function updateQuestion(ctx: RequestContext, questionId: string, ra
   const q = await questionForStaff(ctx, questionId);
   const input = examQuestionSchema.parse(raw);
   await db.transaction(async (tx) => {
-    await tx.update(examQuestions).set({ text: input.text, marks: input.marks }).where(eq(examQuestions.id, q.id)).run();
+    await tx.update(examQuestions).set({ text: input.text, marks: input.marks }).where(eq(examQuestions.id, q.id));
     // A draft has no attempts, so its options can be replaced outright.
-    await tx.delete(examOptions).where(eq(examOptions.questionId, q.id)).run();
+    await tx.delete(examOptions).where(eq(examOptions.questionId, q.id));
     for (const [i, o] of input.options.entries()) {
-      await tx.insert(examOptions).values({ questionId: q.id, position: i + 1, text: o.text, isCorrect: o.isCorrect }).run();
+      await tx.insert(examOptions).values({ questionId: q.id, position: i + 1, text: o.text, isCorrect: o.isCorrect });
     }
   });
   return await getExam(ctx, q.examId);
@@ -275,8 +276,8 @@ export async function updateQuestion(ctx: RequestContext, questionId: string, ra
 export async function removeQuestion(ctx: RequestContext, questionId: string): Promise<ExamDetail> {
   const q = await questionForStaff(ctx, questionId);
   await db.transaction(async (tx) => {
-    await tx.delete(examOptions).where(eq(examOptions.questionId, q.id)).run();
-    await tx.delete(examQuestions).where(eq(examQuestions.id, q.id)).run();
+    await tx.delete(examOptions).where(eq(examOptions.questionId, q.id));
+    await tx.delete(examQuestions).where(eq(examQuestions.id, q.id));
   });
   return await getExam(ctx, q.examId);
 }
@@ -291,7 +292,7 @@ async function examAudience(exam: Pick<Exam, 'batchId' | 'courseId'>): Promise<s
     .from(students)
     .innerJoin(users, eq(users.id, students.userId))
     .where(and(eq(users.isActive, true), who))
-    .all())
+    )
     .map((r) => r.userId!)
     .filter(Boolean);
 }
@@ -318,7 +319,7 @@ export async function setExamStatus(ctx: RequestContext, id: string, raw: unknow
     await tx.update(exams)
       .set({ status, totalMarks, ...(status === 'published' && !exam.publishedAt && { publishedAt: new Date() }) })
       .where(eq(exams.id, id))
-      .run();
+      ;
     await recordAudit(tx, ctx, { action: 'status_change', entityType: 'exam', entityId: id, summary: `Exam "${exam.title}": ${exam.status} → ${status}`, before: { status: exam.status }, after: { status, totalMarks } });
   });
   if (status === 'published' && exam.status === 'draft') {
@@ -338,7 +339,7 @@ export async function examResults(ctx: RequestContext, id: string): Promise<Exam
     .innerJoin(students, eq(students.id, examAttempts.studentId))
     .where(eq(examAttempts.examId, id))
     .orderBy(asc(students.fullName), asc(examAttempts.attemptNumber))
-    .all())
+    )
     .map(({ a, studentName, studentCode }) => ({
       attemptId: a.id,
       studentId: a.studentId,
@@ -380,15 +381,15 @@ export async function finalizeExpired(filter: { examId?: string; studentId?: str
     .select()
     .from(examAttempts)
     .where(and(isNull(examAttempts.submittedAt), sql`${examAttempts.deadlineAt} < ${cutoff}`, filter.examId ? eq(examAttempts.examId, filter.examId) : undefined, filter.studentId ? eq(examAttempts.studentId, filter.studentId) : undefined))
-    .all();
+    ;
   for (const attempt of open) await grade(attempt, true);
 }
 
 export async function portalExams(studentId: string): Promise<PortalExam[]> {
   await finalizeExpired({ studentId });
-  const rows = await examQuery().where(and(inArray(exams.status, ['published', 'closed']), studentCanSee(studentId))).orderBy(desc(exams.publishedAt)).all();
+  const rows = await examQuery().where(and(inArray(exams.status, ['published', 'closed']), studentCanSee(studentId))).orderBy(desc(exams.publishedAt));
   if (rows.length === 0) return [];
-  const attempts = await db.select().from(examAttempts).where(and(eq(examAttempts.studentId, studentId), inArray(examAttempts.examId, rows.map((r) => r.e.id)))).all();
+  const attempts = await db.select().from(examAttempts).where(and(eq(examAttempts.studentId, studentId), inArray(examAttempts.examId, rows.map((r) => r.e.id))));
   return rows.map((r) => {
     const e = r.e;
     const mine = attempts.filter((a) => a.examId === e.id);
@@ -430,29 +431,29 @@ function shuffled<T>(items: T[]): T[] {
 
 export async function startAttempt(studentId: string, examId: string): Promise<ExamPaper> {
   await finalizeExpired({ studentId, examId });
-  const exam = await db.select().from(exams).where(and(eq(exams.id, examId), studentCanSee(studentId))).get();
+  const exam = first(await db.select().from(exams).where(and(eq(exams.id, examId), studentCanSee(studentId))));
   if (!exam) throw ApiError.notFound('Exam');
-  const open = await db.select().from(examAttempts).where(and(eq(examAttempts.examId, examId), eq(examAttempts.studentId, studentId), isNull(examAttempts.submittedAt))).get();
+  const open = first(await db.select().from(examAttempts).where(and(eq(examAttempts.examId, examId), eq(examAttempts.studentId, studentId), isNull(examAttempts.submittedAt))));
   if (open) return await getPaper(studentId, open.id);
   const closed = isOpen(exam);
   if (closed) throw ApiError.unprocessable(closed, 'EXAM_NOT_OPEN');
-  const used = (await db.select({ n: count() }).from(examAttempts).where(and(eq(examAttempts.examId, examId), eq(examAttempts.studentId, studentId))).get())?.n ?? 0;
+  const used = (first(await db.select({ n: count() }).from(examAttempts).where(and(eq(examAttempts.examId, examId), eq(examAttempts.studentId, studentId)))))?.n ?? 0;
   if (used >= exam.maxAttempts) throw ApiError.unprocessable(`You have used all ${exam.maxAttempts} attempt(s).`, 'NO_ATTEMPTS_LEFT');
 
-  const questionIds = (await db.select({ id: examQuestions.id }).from(examQuestions).where(and(eq(examQuestions.examId, examId), eq(examQuestions.isActive, true))).orderBy(asc(examQuestions.position)).all()).map((q) => q.id);
+  const questionIds = (await db.select({ id: examQuestions.id }).from(examQuestions).where(and(eq(examQuestions.examId, examId), eq(examQuestions.isActive, true))).orderBy(asc(examQuestions.position))).map((q) => q.id);
   const now = new Date();
   const byDuration = now.getTime() + exam.durationMinutes * 60_000;
   const deadline = new Date(exam.availableUntil ? Math.min(byDuration, exam.availableUntil.getTime()) : byDuration);
-  const attempt = await db
+  const attempt = one(await db
     .insert(examAttempts)
     .values({ examId, studentId, attemptNumber: used + 1, questionOrder: exam.shuffleQuestions ? shuffled(questionIds) : questionIds, startedAt: now, deadlineAt: deadline })
     .returning()
-    .get();
+    );
   return await getPaper(studentId, attempt.id);
 }
 
 async function attemptFor(studentId: string, attemptId: string): Promise<ExamAttempt> {
-  const attempt = await db.select().from(examAttempts).where(and(eq(examAttempts.id, attemptId), eq(examAttempts.studentId, studentId))).get();
+  const attempt = first(await db.select().from(examAttempts).where(and(eq(examAttempts.id, attemptId), eq(examAttempts.studentId, studentId))));
   if (!attempt) throw ApiError.notFound('Attempt');
   return attempt;
 }
@@ -464,10 +465,10 @@ export async function getPaper(studentId: string, attemptId: string): Promise<Ex
     await grade(attempt, true);
     throw ApiError.conflict('Time is up: your saved answers were submitted.', 'TIME_UP');
   }
-  const exam = (await db.select().from(exams).where(eq(exams.id, attempt.examId)).get())!;
-  const questions = attempt.questionOrder.length ? await db.select().from(examQuestions).where(inArray(examQuestions.id, attempt.questionOrder)).all() : [];
-  const options = questions.length ? await db.select({ id: examOptions.id, questionId: examOptions.questionId, text: examOptions.text, position: examOptions.position }).from(examOptions).where(inArray(examOptions.questionId, questions.map((q) => q.id))).orderBy(asc(examOptions.position)).all() : [];
-  const answers = await db.select().from(examAnswers).where(eq(examAnswers.attemptId, attempt.id)).all();
+  const exam = (first(await db.select().from(exams).where(eq(exams.id, attempt.examId))))!;
+  const questions = attempt.questionOrder.length ? await db.select().from(examQuestions).where(inArray(examQuestions.id, attempt.questionOrder)) : [];
+  const options = questions.length ? await db.select({ id: examOptions.id, questionId: examOptions.questionId, text: examOptions.text, position: examOptions.position }).from(examOptions).where(inArray(examOptions.questionId, questions.map((q) => q.id))).orderBy(asc(examOptions.position)) : [];
+  const answers = await db.select().from(examAnswers).where(eq(examAnswers.attemptId, attempt.id));
   return {
     attemptId: attempt.id,
     examId: exam.id,
@@ -493,24 +494,24 @@ export async function saveAnswer(studentId: string, attemptId: string, raw: unkn
   const input = examAnswerSchema.parse(raw);
   if (!attempt.questionOrder.includes(input.questionId)) throw ApiError.validation([{ path: 'questionId', message: 'That question is not part of this paper' }]);
   if (input.optionId) {
-    const option = await db.select({ questionId: examOptions.questionId }).from(examOptions).where(eq(examOptions.id, input.optionId)).get();
+    const option = first(await db.select({ questionId: examOptions.questionId }).from(examOptions).where(eq(examOptions.id, input.optionId)));
     if (!option || option.questionId !== input.questionId) throw ApiError.unprocessable('That answer does not belong to the question.', 'INVALID_OPTION');
   }
   await db.insert(examAnswers)
     .values({ attemptId, questionId: input.questionId, optionId: input.optionId, answeredAt: new Date() })
     .onConflictDoUpdate({ target: [examAnswers.attemptId, examAnswers.questionId], set: { optionId: input.optionId, answeredAt: new Date() } })
-    .run();
+    ;
   return { saved: true };
 }
 
 /** Score an attempt from the saved answers. The only place scores are written. */
 async function grade(attempt: ExamAttempt, auto: boolean): Promise<void> {
-  const exam = (await db.select().from(exams).where(eq(exams.id, attempt.examId)).get())!;
-  const questions = attempt.questionOrder.length ? await db.select().from(examQuestions).where(inArray(examQuestions.id, attempt.questionOrder)).all() : [];
+  const exam = (first(await db.select().from(exams).where(eq(exams.id, attempt.examId))))!;
+  const questions = attempt.questionOrder.length ? await db.select().from(examQuestions).where(inArray(examQuestions.id, attempt.questionOrder)) : [];
   const correct = new Map(
-    questions.length ? (await db.select({ questionId: examOptions.questionId, id: examOptions.id }).from(examOptions).where(and(inArray(examOptions.questionId, questions.map((q) => q.id)), eq(examOptions.isCorrect, true))).all()).map((o) => [o.questionId, o.id]) : [],
+    questions.length ? (await db.select({ questionId: examOptions.questionId, id: examOptions.id }).from(examOptions).where(and(inArray(examOptions.questionId, questions.map((q) => q.id)), eq(examOptions.isCorrect, true)))).map((o) => [o.questionId, o.id]) : [],
   );
-  const answers = await db.select().from(examAnswers).where(eq(examAnswers.attemptId, attempt.id)).all();
+  const answers = await db.select().from(examAnswers).where(eq(examAnswers.attemptId, attempt.id));
   const total = questions.reduce((s, q) => s + q.marks, 0);
   await db.transaction(async (tx) => {
     let score = 0;
@@ -519,15 +520,14 @@ async function grade(attempt: ExamAttempt, auto: boolean): Promise<void> {
       const right = Boolean(q && a.optionId && correct.get(q.id) === a.optionId);
       const marks = right ? q!.marks : 0;
       score += marks;
-      await tx.update(examAnswers).set({ isCorrect: right, marksAwarded: marks }).where(eq(examAnswers.id, a.id)).run();
+      await tx.update(examAnswers).set({ isCorrect: right, marksAwarded: marks }).where(eq(examAnswers.id, a.id));
     }
     const percentBps = total > 0 ? Math.round((score * 10_000) / total) : 0;
     const updated = await tx
       .update(examAttempts)
       .set({ submittedAt: new Date(), autoSubmitted: auto, score, totalMarks: total, percentBps, passed: percentBps >= exam.passPercent * 100 })
-      .where(and(eq(examAttempts.id, attempt.id), isNull(examAttempts.submittedAt)))
-      .run();
-    if (updated.rowsAffected === 0) return; // graded concurrently
+      .where(and(eq(examAttempts.id, attempt.id), isNull(examAttempts.submittedAt)));
+    if (affected(updated) === 0) return; // graded concurrently
   });
 }
 
@@ -544,8 +544,8 @@ export async function attemptResult(studentId: string, attemptId: string): Promi
     await grade(attempt, true);
     attempt = await attemptFor(studentId, attemptId);
   }
-  const exam = (await db.select({ title: exams.title }).from(exams).where(eq(exams.id, attempt.examId)).get())!;
-  const answers = await db.select().from(examAnswers).where(eq(examAnswers.attemptId, attempt.id)).all();
+  const exam = (first(await db.select({ title: exams.title }).from(exams).where(eq(exams.id, attempt.examId))))!;
+  const answers = await db.select().from(examAnswers).where(eq(examAnswers.attemptId, attempt.id));
   return {
     attemptId: attempt.id,
     examId: attempt.examId,
@@ -570,6 +570,6 @@ export async function myResults(studentId: string): Promise<AttemptResult[]> {
     .from(examAttempts)
     .where(and(eq(examAttempts.studentId, studentId), sql`${examAttempts.submittedAt} is not null`))
     .orderBy(desc(examAttempts.submittedAt))
-    .all())
+    )
     .map(async (a) => await attemptResult(studentId, a.id))));
 }

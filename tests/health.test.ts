@@ -10,7 +10,7 @@ import { DEFAULT_LEAD_SOURCES, healthResponseSchema, livenessResponseSchema } fr
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { createApp } from '../src/server/app';
-import { client, db } from '../src/server/db';
+import { db, pool } from '../src/server/db';
 import { getMigrationStatus, runMigrations } from '../src/server/db/migrator';
 import { seedDatabase } from '../src/server/db/seeders';
 import { toApiError } from '../src/server/middleware/errorHandler';
@@ -36,13 +36,13 @@ describe('health readiness lifecycle', () => {
   });
 
   it('applies every committed migration', async () => {
-    const before = await getMigrationStatus(client);
+    const before = await getMigrationStatus(pool);
     expect(before.available).toBeGreaterThan(0);
     expect(before.pending.length).toBe(before.available);
 
     await runMigrations(db);
 
-    const after = await getMigrationStatus(client);
+    const after = await getMigrationStatus(pool);
     expect(after.pending).toEqual([]);
     expect(after.applied).toBe(after.available);
   });
@@ -98,33 +98,28 @@ describe('liveness', () => {
 });
 
 describe('database integrity guarantees', () => {
-  it('enforces foreign keys', async () => {
-    const result = await client.execute('pragma foreign_keys');
-    expect(Number(result.rows[0]?.[0])).toBe(1);
-  });
-
   it('rejects a second institute settings row', async () => {
     await expect(
-      client.execute(
-        "insert into institute_settings (id, name, timezone, currency, locale, created_at, updated_at) values ('other', 'X', 'UTC', 'INR', 'en-IN', 0, 0)",
+      pool.query(
+        "insert into institute_settings (id, name, timezone, currency, locale, created_at, updated_at) values ('other', 'X', 'UTC', 'INR', 'en-IN', now(), now())",
       ),
-    ).rejects.toThrow(/CHECK constraint failed/);
+    ).rejects.toThrow(/check constraint/i);
   });
 
   it('rejects a role outside the shared vocabulary', async () => {
     await expect(
-      client.execute(
-        "insert into users (id, email, name, password_hash, role, permissions, created_at, updated_at) values ('0190a0a0-0000-7000-8000-000000000001', 'a@b.com', 'A', 'h', 'superuser', '[]', 0, 0)",
+      pool.query(
+        "insert into users (id, email, name, password_hash, role, permissions, created_at, updated_at) values ('0190a0a0-0000-7000-8000-000000000001', 'a@b.com', 'A', 'h', 'superuser', '[]'::jsonb, now(), now())",
       ),
-    ).rejects.toThrow(/CHECK constraint failed/);
+    ).rejects.toThrow(/check constraint/i);
   });
 
   it('maps a real unique-constraint violation to a 409, not a 500', async () => {
     const insert = (id: string) =>
-      client.execute({
-        sql: "insert into users (id, email, name, password_hash, role, permissions, created_at, updated_at) values (?, 'dup@example.com', 'A', 'h', 'staff', '[]', 0, 0)",
-        args: [id],
-      });
+      pool.query(
+        "insert into users (id, email, name, password_hash, role, permissions, created_at, updated_at) values ($1, 'dup@example.com', 'A', 'h', 'staff', '[]'::jsonb, now(), now())",
+        [id],
+      );
     await insert('0190a0a0-0000-7000-8000-0000000000a1');
 
     let thrown: unknown;
@@ -142,12 +137,12 @@ describe('database integrity guarantees', () => {
     expect(mapped?.message).not.toMatch(/users\.email/);
   });
 
-  it('maps a hosted (Turso) constraint error, which has no extended code, by its message', () => {
-    const hosted = (message: string) => Object.assign(new Error(`SQLITE_CONSTRAINT: ${message}`), { code: 'SQLITE_CONSTRAINT' });
-    expect(toApiError(hosted('UNIQUE constraint failed: users.email'))?.status).toBe(409);
-    expect(toApiError(hosted('FOREIGN KEY constraint failed'))?.status).toBe(409);
-    expect(toApiError(hosted('CHECK constraint failed: role_check'))?.code).toBe('CONSTRAINT_VIOLATION');
-    expect(toApiError(Object.assign(new Error('SQLITE_BUSY: database is locked'), { code: 'SQLITE_BUSY', extendedCode: 'SQLITE_BUSY_SNAPSHOT' }))?.status).toBe(503);
+  it('maps PostgreSQL SQLSTATE errors safely', () => {
+    const pgErr = (code: string, message: string) => Object.assign(new Error(message), { code });
+    expect(toApiError(pgErr('23505', 'duplicate key value violates unique constraint'))?.status).toBe(409);
+    expect(toApiError(pgErr('23503', 'violates foreign key constraint'))?.status).toBe(409);
+    expect(toApiError(pgErr('23514', 'violates check constraint'))?.code).toBe('CONSTRAINT_VIOLATION');
+    expect(toApiError(pgErr('40001', 'could not serialize access'))?.status).toBe(503);
   });
 
   it('treats an unknown error as a bug, not a client mistake', () => {
@@ -156,10 +151,10 @@ describe('database integrity guarantees', () => {
 
   it('rejects an email that is not normalised to lowercase', async () => {
     await expect(
-      client.execute(
-        "insert into users (id, email, name, password_hash, role, permissions, created_at, updated_at) values ('0190a0a0-0000-7000-8000-000000000002', 'Mixed@Case.com', 'A', 'h', 'staff', '[]', 0, 0)",
+      pool.query(
+        "insert into users (id, email, name, password_hash, role, permissions, created_at, updated_at) values ('0190a0a0-0000-7000-8000-000000000002', 'Mixed@Case.com', 'A', 'h', 'staff', '[]'::jsonb, now(), now())",
       ),
-    ).rejects.toThrow(/CHECK constraint failed/);
+    ).rejects.toThrow(/check constraint/i);
   });
 });
 

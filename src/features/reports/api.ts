@@ -4,7 +4,7 @@ import { useCallback, useMemo } from 'react';
 import { useSearchParams } from 'react-router';
 import { api, toQuery } from '@/lib/api';
 
-const DIMENSIONS = ['courseId', 'leadSourceId', 'counsellorId'] as const;
+const DIMENSIONS = ['courseId', 'leadSourceId', 'counsellorId', 'batchTiming', 'yearOfPassing', 'interviewStatus'] as const;
 type Dimension = (typeof DIMENSIONS)[number];
 
 export interface ReportParams {
@@ -16,6 +16,9 @@ export interface ReportParams {
   courseId: string;
   leadSourceId: string;
   counsellorId: string;
+  batchTiming: string;
+  yearOfPassing: string;
+  interviewStatus: string;
 }
 
 /**
@@ -37,6 +40,9 @@ export function useReportParams(mode: 'dashboard' | 'report') {
       courseId: params.get('courseId') ?? '',
       leadSourceId: params.get('leadSourceId') ?? '',
       counsellorId: params.get('counsellorId') ?? '',
+      batchTiming: params.get('batchTiming') ?? '',
+      yearOfPassing: params.get('yearOfPassing') ?? '',
+      interviewStatus: params.get('interviewStatus') ?? '',
     };
   }, [params]);
 

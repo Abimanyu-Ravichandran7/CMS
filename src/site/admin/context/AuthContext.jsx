@@ -17,6 +17,7 @@ const PERMISSION_MAP = {
   'csr.read': 'website:read',
   'learning.read': 'website:read',
   'business.read': 'website:read',
+  'placement.read': 'website:read',
   'mou.create': 'website:write',
   'mou.update': 'website:write',
   'csr.create': 'website:write',
@@ -25,12 +26,15 @@ const PERMISSION_MAP = {
   'learning.update': 'website:write',
   'business.create': 'website:write',
   'business.update': 'website:write',
+  'placement.create': 'website:write',
+  'placement.update': 'website:write',
   'home.update': 'website:write',
   'content.update': 'website:write',
   'mou.delete': 'website:publish',
   'csr.delete': 'website:publish',
   'learning.delete': 'website:publish',
   'business.delete': 'website:publish',
+  'placement.delete': 'website:publish',
   'website.publish': 'website:publish',
   'careers.read': 'jobPostings:read',
   'careers.create': 'jobPostings:write',
@@ -93,7 +97,7 @@ export function AuthProvider({ children }) {
       // Signing out locally is what matters; the cookies are cleared server-side when reachable.
     }
     setAdmin(null);
-    window.location.assign('/app/login');
+    window.location.assign('/');
   };
 
   const refreshMe = async () => {

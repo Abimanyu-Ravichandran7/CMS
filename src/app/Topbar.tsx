@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
-import { Activity, Bell, KeyRound, LogOut, Menu as MenuIcon, Plus, Search } from 'lucide-react';
+import { Activity, Bell, Globe, KeyRound, LogOut, Menu as MenuIcon, Plus, Search } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { useAuth } from '@/auth/AuthProvider';
 import { ThemeToggle } from '@/components/layout/ThemeToggle';
 import { Button } from '@/components/ui/Button';
@@ -58,9 +58,9 @@ export function Topbar({ onOpenMobileNav, onOpenPalette }: TopbarProps) {
         <Button variant="ghost" size="icon" onClick={onOpenMobileNav} aria-label="Open navigation">
           <MenuIcon aria-hidden className="size-5" />
         </Button>
-        <div className="rounded-lg bg-white/95 px-2 py-0.5 shadow-sm border border-white/20 shrink-0">
+        <Link to="/" className="rounded-lg bg-white/95 px-2 py-0.5 shadow-sm border border-white/20 shrink-0">
           <img src="/logo.png" alt="Qaroo India Private Limited" className="h-6 w-auto object-contain" />
-        </div>
+        </Link>
       </div>
 
       {/* Global search / command palette trigger */}
@@ -120,11 +120,22 @@ export function Topbar({ onOpenMobileNav, onOpenPalette }: TopbarProps) {
             <MenuItem icon={<KeyRound />} onSelect={() => navigate('/account')}>
               Account &amp; password
             </MenuItem>
+            <MenuItem icon={<Globe />} onSelect={() => window.location.assign('/')}>
+              Public website
+            </MenuItem>
             <MenuItem icon={<Activity />} onSelect={() => navigate('/status')}>
               System status
             </MenuItem>
             <MenuSeparator />
-            <MenuItem icon={<LogOut />} tone="danger" onSelect={() => void auth.signOut().then(() => navigate('/login'))}>
+            <MenuItem
+              icon={<LogOut />}
+              tone="danger"
+              onSelect={() => {
+                void auth.signOut().then(() => {
+                  window.location.assign('/');
+                });
+              }}
+            >
               Sign out
             </MenuItem>
           </MenuContent>

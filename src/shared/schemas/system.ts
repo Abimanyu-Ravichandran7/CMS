@@ -34,7 +34,7 @@ export const documentDeleteSchema = z.object({
   reason: nonEmptyString(500, 'Reason'),
 });
 
-export const IMPORT_ENTITIES = ['leads', 'students'] as const;
+export const IMPORT_ENTITIES = ['leads', 'students', 'courses', 'admissions', 'expenses'] as const;
 export type ImportEntity = (typeof IMPORT_ENTITIES)[number];
 
 export const importCommitSchema = z.object({

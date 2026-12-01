@@ -15,7 +15,7 @@ import type { RequestContext } from './context';
 export async function facultyBatchIds(ctx: RequestContext): Promise<string[] | null> {
   if (ctx.accountType !== 'faculty') return null;
   if (!ctx.trainerId) return [];
-  return (await db.select({ id: batches.id }).from(batches).where(eq(batches.trainerId, ctx.trainerId)).all()).map((b) => b.id);
+  return (await db.select({ id: batches.id }).from(batches).where(eq(batches.trainerId, ctx.trainerId))).map((b) => b.id);
 }
 
 /** A WHERE fragment limiting `column` (a batch id column) to the caller's scope, or undefined. */

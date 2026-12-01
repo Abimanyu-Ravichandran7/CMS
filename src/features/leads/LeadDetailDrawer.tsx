@@ -175,6 +175,10 @@ export function LeadDetailDrawer({ leadId, onOpenChange, onEdit }: LeadDetailDra
               <dd className="text-fg">{date(data.enquiryDate)}</dd>
               <dt className="text-fg-subtle">Course</dt>
               <dd className="text-fg">{data.courseName ?? 'Not decided'}</dd>
+              <dt className="text-fg-subtle">Year of passing</dt>
+              <dd className="text-fg tabular-nums">{data.yearOfPassing ?? '—'}</dd>
+              <dt className="text-fg-subtle">Batch timing</dt>
+              <dd className="text-fg">{data.batchTiming ?? '—'}</dd>
               <dt className="text-fg-subtle">Counsellor</dt>
               <dd className="text-fg">{data.counsellorName ?? 'Unassigned'}</dd>
               {data.campaignName && (<><dt className="text-fg-subtle">Campaign</dt><dd className="text-fg">{data.campaignName}</dd></>)}

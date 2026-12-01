@@ -1,4 +1,4 @@
-import { BATCH_STATUSES, addMonths, diffDays, startOfMonth, todayInZone, trainerSchema, type QueueItem, type TrainerDto } from '@ims/shared';
+import { BATCH_STATUSES, BATCH_TIMINGS, addMonths, diffDays, startOfMonth, todayInZone, type QueueItem, type TrainerDto } from '@ims/shared';
 import { CalendarRange, GraduationCap, Hourglass, Plus, UserRound } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
@@ -23,16 +23,18 @@ import { handleFormError, useZodForm } from '@/lib/forms';
 import { date, getFormatConfig, humanize, month, number, relative } from '@/utils/format';
 import { useTeachingCourses } from '../campus/api';
 import { toOptions } from '../shared/hooks';
+import { trainerFormRequiredSchema } from '../shared/requiredForms';
 import { PortalAccessCard } from '../staff/PortalAccessCard';
 import { useBatches, useBatchMutation, useQueue, useTrainers } from './api';
 import { AssignDialog, BatchFormDrawer, CapacityMeter } from './components';
 import { generateTemporaryPassword } from '../staff/permissionGroups';
+import { ExportMenu } from '../import/ExportMenu';
 
 type Tab = 'batches' | 'queue' | 'schedule' | 'trainers';
 const TAB_LABELS: Record<Tab, string> = { batches: 'Batches', queue: 'Assignment queue', schedule: 'Schedule', trainers: 'Trainers' };
 
-function BatchGrid({ courseId, status, q }: { courseId: string; status: string; q: string }) {
-  const batches = useBatches({ courseId, status, q, limit: 100, order: 'asc' });
+function BatchGrid({ courseId, status, batchTiming, q }: { courseId: string; status: string; batchTiming: string; q: string }) {
+  const batches = useBatches({ courseId, status, batchTiming, q, limit: 100, order: 'asc' });
   if (batches.isPending) return <LoadingBlock />;
   if (batches.isError) return <ErrorState error={batches.error} onRetry={() => void batches.refetch()} />;
   if (batches.data.items.length === 0) return <EmptyState icon={GraduationCap} title="No batches match" />;
@@ -47,7 +49,7 @@ function BatchGrid({ courseId, status, q }: { courseId: string; status: string; 
             </div>
             <StatusBadge status={b.status} />
           </div>
-          <p className="mt-3 text-xs text-fg-muted">{date(b.startDate)}{b.endDate ? ` – ${date(b.endDate)}` : ''}{b.schedule ? ` · ${b.schedule}` : ''}</p>
+          <p className="mt-3 text-xs text-fg-muted">{date(b.startDate)}{b.endDate ? ` – ${date(b.endDate)}` : ''}{b.batchTiming ? ` · ${b.batchTiming}` : ''}{b.schedule ? ` · ${b.schedule}` : ''}</p>
           <p className="text-xs text-fg-muted">Trainer: {b.trainerName ?? 'not assigned'}</p>
           <CapacityMeter className="mt-3" enrolled={b.enrolled} capacity={b.capacity} />
         </Link>
@@ -177,7 +179,7 @@ function ScheduleTab({ courseId }: { courseId: string }) {
 
 function TrainerDrawer({ trainer, open, onOpenChange }: { trainer: TrainerDto | null; open: boolean; onOpenChange: (o: boolean) => void }) {
   const defaults = useMemo(() => ({ name: trainer?.name ?? '', email: trainer?.email ?? '', phone: trainer?.phone ?? '', expertise: trainer?.expertise ?? '', isActive: trainer?.isActive ?? true }), [trainer]);
-  const form = useZodForm(trainerSchema, { defaultValues: defaults });
+  const form = useZodForm(trainerFormRequiredSchema, { defaultValues: defaults });
   const [enableFacultyLogin, setEnableFacultyLogin] = useState(true);
   const [portalPassword, setPortalPassword] = useState(generateTemporaryPassword);
 
@@ -208,9 +210,9 @@ function TrainerDrawer({ trainer, open, onOpenChange }: { trainer: TrainerDto | 
       <DrawerContent title={trainer ? `Edit ${trainer.name}` : 'Add trainer'} width="md" footer={<><Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button><Button loading={save.isPending} onClick={form.handleSubmit((v) => save.mutate(v, { onSuccess: () => onOpenChange(false), onError: (e) => handleFormError(form, e) }))}>Save</Button></>}>
         <form noValidate className="space-y-4" onSubmit={(e) => e.preventDefault()}>
           <Field label="Name" error={errors.name?.message} required><Input {...form.register('name')} /></Field>
-          <Field label="Email" error={errors.email?.message}><Input type="email" {...form.register('email')} /></Field>
-          <Field label="Phone"><Input type="tel" {...form.register('phone')} /></Field>
-          <Field label="Expertise"><Input {...form.register('expertise')} /></Field>
+          <Field label="Email" error={errors.email?.message} required><Input type="email" {...form.register('email')} /></Field>
+          <Field label="Phone" error={errors.phone?.message} required><Input type="tel" {...form.register('phone')} /></Field>
+          <Field label="Expertise" error={errors.expertise?.message} required><Input {...form.register('expertise')} /></Field>
           <Switch id="trainer-active" checked={form.watch('isActive') ?? true} onCheckedChange={(v) => form.setValue('isActive', v)} label="Active" />
 
           {Boolean(form.watch('email')) && (
@@ -289,7 +291,7 @@ function TrainersTab() {
 export function BatchesPage() {
   const auth = useAuth();
   const [params, setParams] = useSearchParams();
-  const list = useListParams(['courseId', 'status'] as const, { sort: { key: 'startDate', order: 'asc' } });
+  const list = useListParams(['courseId', 'status', 'batchTiming'] as const, { sort: { key: 'startDate', order: 'asc' } });
   const courses = useTeachingCourses();
   const [creating, setCreating] = useState(false);
   // Faculty see their own batches; the queue and trainer list are office work.
@@ -302,7 +304,12 @@ export function BatchesPage() {
         title="Batches & trainers"
         description="Batches by course, the queue of students waiting for one, and who teaches what."
         breadcrumbs={[{ label: 'Delivery' }, { label: 'Batches & trainers' }]}
-        actions={auth.can('batches:write') && <Button onClick={() => setCreating(true)}><Plus aria-hidden className="size-4" /> New batch</Button>}
+        actions={
+          <div className="flex flex-wrap gap-2">
+            <ExportMenu endpoint="/batches/export" fileBase="batches" query={list.query} />
+            {auth.can('batches:write') && <Button onClick={() => setCreating(true)}><Plus aria-hidden className="size-4" /> New batch</Button>}
+          </div>
+        }
       />
       <SegmentedList label="Batch views" className="mb-4 flex flex-wrap gap-1 rounded-control border bg-surface p-1">
         {tabs.map((t) => (
@@ -315,11 +322,16 @@ export function BatchesPage() {
         <Toolbar>
           <SearchInput value={list.q} onChange={list.setQ} placeholder={tab === 'queue' ? 'Student, phone or admission' : 'Batch name or code'} />
           <FilterSelect label="Course" value={list.filters.courseId} onChange={(v) => list.setFilter('courseId', v)} options={toOptions(courses.data)} />
-          {tab === 'batches' && <FilterSelect label="Status" value={list.filters.status} onChange={(v) => list.setFilter('status', v)} options={BATCH_STATUSES.map((s) => ({ value: s, label: humanize(s) }))} />}
+          {tab === 'batches' && (
+            <>
+              <FilterSelect label="Batch timing" value={list.filters.batchTiming} onChange={(v) => list.setFilter('batchTiming', v)} options={BATCH_TIMINGS.map((t) => ({ value: t, label: t }))} />
+              <FilterSelect label="Status" value={list.filters.status} onChange={(v) => list.setFilter('status', v)} options={BATCH_STATUSES.map((s) => ({ value: s, label: humanize(s) }))} />
+            </>
+          )}
           <ResetFilters onReset={list.reset} disabled={!list.isFiltered} />
         </Toolbar>
       )}
-      {tab === 'batches' && <BatchGrid courseId={list.filters.courseId} status={list.filters.status} q={list.q} />}
+      {tab === 'batches' && <BatchGrid courseId={list.filters.courseId} status={list.filters.status} batchTiming={list.filters.batchTiming} q={list.q} />}
       {tab === 'queue' && <QueueTab courseId={list.filters.courseId} q={list.q} />}
       {tab === 'schedule' && <ScheduleTab courseId={list.filters.courseId} />}
       {tab === 'trainers' && <TrainersTab />}

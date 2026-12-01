@@ -121,4 +121,33 @@ describe('global search', () => {
     const limited = await coursesOnly.get('/api/v1/search?q=Searchable').expect(200);
     expect(limited.body.data).toEqual([]);
   });
+
+  it('saves, edits, searches and filters yearOfPassing and batchTiming', async () => {
+    const created = await newLead({ name: 'YearTiming Student', yearOfPassing: 2023, batchTiming: '10 AM – 11 AM' });
+    expect(created).toMatchObject({ yearOfPassing: 2023, batchTiming: '10 AM – 11 AM' });
+
+    const updated = (
+      await owner
+        .put(`/api/v1/leads/${created.id}`, {
+          name: created.name,
+          phone: created.phone,
+          enquiryDate: created.enquiryDate,
+          leadSourceId: created.leadSourceId,
+          yearOfPassing: 2024,
+          batchTiming: '5 PM – 6 PM',
+          priority: 'medium',
+        })
+        .expect(200)
+    ).body.data;
+    expect(updated).toMatchObject({ yearOfPassing: 2024, batchTiming: '5 PM – 6 PM' });
+
+    const byYear = (await owner.get('/api/v1/leads?yearOfPassing=2024').expect(200)).body.data.items;
+    expect(byYear.some((l: { id: string }) => l.id === created.id)).toBe(true);
+
+    const bySearch = (await owner.get('/api/v1/leads?q=2024').expect(200)).body.data.items;
+    expect(bySearch.some((l: { id: string }) => l.id === created.id)).toBe(true);
+
+    const byTiming = (await owner.get(`/api/v1/leads?batchTiming=${encodeURIComponent('5 PM – 6 PM')}`).expect(200)).body.data.items;
+    expect(byTiming.some((l: { id: string }) => l.id === created.id)).toBe(true);
+  });
 });

@@ -7,11 +7,13 @@
  */
 
 import {
+  ALL_PERMISSIONS,
   DEFAULT_EXPENSE_CATEGORIES,
   DEFAULT_LEAD_SOURCES,
   DEFAULT_NON_TECHNICAL_JOB_CATEGORIES,
+  DEFAULT_RECEIPT_NOTE,
+  DEFAULT_RECEIPT_TERMS,
   DEFAULT_TECHNICAL_JOB_CATEGORIES,
-  ALL_PERMISSIONS,
   JOB_ROLES,
   JOB_ROLE_LABELS,
   JOB_ROLE_PERMISSIONS,
@@ -21,6 +23,8 @@ import { count, eq } from 'drizzle-orm';
 import { env } from '../config/env';
 import { hashPassword } from '../modules/auth/password';
 import type { Db } from './index';
+import { affected, first } from './query';
+import { seedPlacements } from './seedPlacements';
 import {
   expenseCategories,
   INSTITUTE_SETTINGS_ID,
@@ -45,14 +49,15 @@ export async function seedInstituteSettings(database: Db | Tx): Promise<SeedResu
       name: env.INSTITUTE_NAME,
       legalName: 'Qaroo India Private Limited',
       logoUrl: '/logo.png',
+      receiptNote: DEFAULT_RECEIPT_NOTE,
+      receiptTerms: DEFAULT_RECEIPT_TERMS,
       timezone: env.INSTITUTE_TIMEZONE,
       currency: env.INSTITUTE_CURRENCY,
       locale: env.INSTITUTE_LOCALE,
     })
-    .onConflictDoNothing({ target: instituteSettings.id })
-    .run();
+    .onConflictDoNothing({ target: instituteSettings.id });
 
-  return { name: 'institute_settings', inserted: result.rowsAffected };
+  return { name: 'institute_settings', inserted: affected(result) };
 }
 
 /** Insert names that are not present yet (case-insensitive), preserving order. */
@@ -65,14 +70,13 @@ async function seedNames(
   const existing = new Set(
     (await database
       .select({ name: table.name })
-      .from(table)
-      .all())
+      .from(table))
       .map((row) => row.name.toLowerCase()),
   );
   let inserted = 0;
   for (const [index, value] of values.entries()) {
     if (existing.has(value.toLowerCase())) continue;
-    await database.insert(table).values({ name: value, sortOrder: index + 1 }).run();
+    await database.insert(table).values({ name: value, sortOrder: index + 1 });
     inserted += 1;
   }
   return { name, inserted };
@@ -82,8 +86,7 @@ async function seedJobCategories(database: Db | Tx): Promise<SeedResult> {
   const existing = new Set(
     (await database
       .select({ track: jobCategories.track, name: jobCategories.name })
-      .from(jobCategories)
-      .all())
+      .from(jobCategories))
       .map((row) => `${row.track}:${row.name.toLowerCase()}`),
   );
   let inserted = 0;
@@ -94,23 +97,18 @@ async function seedJobCategories(database: Db | Tx): Promise<SeedResult> {
   for (const [track, names] of lists) {
     for (const [index, name] of names.entries()) {
       if (existing.has(`${track}:${name.toLowerCase()}`)) continue;
-      await database.insert(jobCategories).values({ track, name, sortOrder: index + 1 }).run();
+      await database.insert(jobCategories).values({ track, name, sortOrder: index + 1 });
       inserted += 1;
     }
   }
   return { name: 'job_categories', inserted };
 }
 
-/**
- * Create the first owner when the institute has none. The account must change
- * its password at first sign-in, so the configured initial password is only
- * ever a one-time key.
- */
 async function seedOwner(database: Db | Tx, passwordHash: string): Promise<SeedResult> {
-  const owners = (await database.select({ n: count() }).from(users).where(eq(users.role, 'owner')).get())?.n ?? 0;
+  const owners = first(await database.select({ n: count() }).from(users).where(eq(users.role, 'owner')))?.n ?? 0;
   if (owners > 0) return { name: 'owner_account', inserted: 0 };
 
-  const emailTaken = await database.select({ id: users.id }).from(users).where(eq(users.email, env.OWNER_EMAIL)).get();
+  const emailTaken = first(await database.select({ id: users.id }).from(users).where(eq(users.email, env.OWNER_EMAIL)));
   if (emailTaken) return { name: 'owner_account', inserted: 0 };
 
   await database
@@ -122,12 +120,10 @@ async function seedOwner(database: Db | Tx, passwordHash: string): Promise<SeedR
       role: 'owner',
       permissions: [ALL_PERMISSIONS],
       mustChangePassword: true,
-    })
-    .run();
+    });
   return { name: 'owner_account', inserted: 1 };
 }
 
-/** What each system role is for (shown in the Super Admin console). */
 const ROLE_DESCRIPTIONS: Record<string, string> = {
   administrator: 'Runs the whole back office; cannot change owners, manage roles or generate bills.',
   crm_manager: 'The whole CRM: enquiries to placement, money, teaching and reports.',
@@ -140,18 +136,13 @@ const ROLE_DESCRIPTIONS: Record<string, string> = {
   interviewer: 'The interview rounds assigned to them, and their feedback.',
 };
 
-/**
- * One system role per job role, with the job role's preset permissions.
- * Only missing roles are inserted: once seeded, the Super Admin may edit a
- * system role's permissions and a later seed never overwrites them.
- */
 async function seedRoles(database: Db | Tx): Promise<SeedResult> {
-  const existing = new Set((await database.select({ key: roles.key }).from(roles).all()).map((r) => r.key));
+  const existing = new Set((await database.select({ key: roles.key }).from(roles)).map((r) => r.key));
   let inserted = 0;
   for (const key of JOB_ROLES) {
     if (existing.has(key)) continue;
     const permissions = JOB_ROLE_PERMISSIONS[key].filter((p) => !OWNER_GRANTED_PERMISSIONS.includes(p));
-    await database.insert(roles).values({ key, name: JOB_ROLE_LABELS[key], description: ROLE_DESCRIPTIONS[key] ?? null, permissions: [...permissions], isSystem: true }).run();
+    await database.insert(roles).values({ key, name: JOB_ROLE_LABELS[key], description: ROLE_DESCRIPTIONS[key] ?? null, permissions: [...permissions], isSystem: true });
     inserted += 1;
   }
   return { name: 'roles', inserted };
@@ -159,8 +150,6 @@ async function seedRoles(database: Db | Tx): Promise<SeedResult> {
 
 /** Run all seeders inside one transaction, so a failure leaves nothing half-seeded. */
 export async function seedDatabase(database: Db): Promise<SeedResult[]> {
-  // Hash before opening the transaction: it holds the database's write lock,
-  // so nothing slow should run inside it.
   const ownerHash = await hashPassword(env.OWNER_INITIAL_PASSWORD);
 
   return await database.transaction(async (tx) => [
@@ -170,5 +159,6 @@ export async function seedDatabase(database: Db): Promise<SeedResult[]> {
     await seedNames(tx, 'expense_categories', expenseCategories, DEFAULT_EXPENSE_CATEGORIES),
     await seedJobCategories(tx),
     await seedRoles(tx),
+    await seedPlacements(tx),
   ]);
 }

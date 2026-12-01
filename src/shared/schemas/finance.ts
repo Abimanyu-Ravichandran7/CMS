@@ -168,6 +168,7 @@ export const paymentListQuerySchema = paginationSchema.extend({
   method: csvEnum(PAYMENT_METHODS),
   status: csvEnum(TRANSACTION_STATUSES),
   direction: z.enum(PAYMENT_DIRECTIONS).optional(),
+  paymentType: z.enum(PAYMENT_TYPES).optional(),
   courseId: idSchema.optional(),
   recordedById: idSchema.optional(),
   admissionId: idSchema.optional(),

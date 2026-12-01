@@ -1,12 +1,13 @@
-import { loginSchema } from '@ims/shared';
+import { loginSchema, type AssessmentModuleOption } from '@ims/shared';
+import { useQuery } from '@tanstack/react-query';
 import { Briefcase, GraduationCap, LockKeyhole, Mail, Presentation, type LucideIcon } from 'lucide-react';
 import { useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { Button } from '@/components/ui/Button';
 import { Field } from '@/components/ui/Field';
-import { Input } from '@/components/ui/Input';
+import { Input, Select } from '@/components/ui/Input';
 import { SegmentedItem, SegmentedList } from '@/components/ui/Segmented';
-import { ApiRequestError } from '@/lib/api';
+import { api, ApiRequestError } from '@/lib/api';
 import { useZodForm } from '@/lib/forms';
 import { AuthLayout } from './AuthLayout';
 import { useAuth } from './AuthProvider';
@@ -114,14 +115,35 @@ export function LoginPage({ portal = 'crm' }: { portal?: Portal }) {
   const copy = portal === 'crm' ? AUDIENCES[audience] : PORTAL_COPY[portal];
   const [formError, setFormError] = useState<string | null>(null);
 
-  const form = useZodForm(loginSchema, { defaultValues: { email: params.get('email') ?? '', password: '' } });
+  const form = useZodForm(loginSchema, {
+    defaultValues: {
+      email: params.get('email') ?? '',
+      password: '',
+      assessmentId: portal === 'interview' ? (params.get('assessment') ?? '') : '',
+    },
+  });
+
+  const modulesQuery = useQuery({
+    queryKey: ['public', 'assessment-modules'],
+    queryFn: async () => {
+      try {
+        return await api.get<AssessmentModuleOption[]>('/public/assessment/modules');
+      } catch {
+        return [];
+      }
+    },
+    enabled: portal === 'interview',
+    staleTime: 60_000,
+    retry: false,
+  });
 
   if (auth.status === 'authenticated') {
-    if (OTHER_PAGE.test(next)) {
-      window.location.replace(next);
+    const landing = auth.selectedAssessmentId ? `/candidate/assessments/${auth.selectedAssessmentId}` : next;
+    if (OTHER_PAGE.test(landing)) {
+      window.location.replace(landing);
       return null;
     }
-    return <Navigate to={next} replace />;
+    return <Navigate to={landing} replace />;
   }
 
   const choose = (value: Audience) => {
@@ -140,9 +162,14 @@ export function LoginPage({ portal = 'crm' }: { portal?: Portal }) {
   const onSubmit = form.handleSubmit(async (values) => {
     setFormError(null);
     try {
-      await auth.signIn({ ...values, portal });
+      const payload =
+        portal === 'interview' && values.assessmentId
+          ? { email: values.email, password: values.password, assessmentId: values.assessmentId }
+          : { email: values.email, password: values.password };
+      const session = await auth.signIn({ ...payload, portal });
       if (portal === 'crm') remember(audience);
-      go(navigate, next);
+      const target = session.selectedAssessmentId ? `/candidate/assessments/${session.selectedAssessmentId}` : next;
+      go(navigate, target);
     } catch (error) {
       setFormError(error instanceof ApiRequestError ? error.message : 'Could not sign in. Please try again.');
     }
@@ -198,6 +225,28 @@ export function LoginPage({ portal = 'crm' }: { portal?: Portal }) {
             {...form.register('password')}
           />
         </Field>
+        {portal === 'interview' && (
+          <Field
+            label="Assessment title / module"
+            hint="Candidates: choose your assessment module (each credential allows up to 2 sign-ins)."
+            error={form.formState.errors.assessmentId?.message}
+          >
+            <Select
+              placeholder={
+                modulesQuery.isPending
+                  ? 'Loading assessment modules…'
+                  : (modulesQuery.data?.length ?? 0) > 0
+                    ? 'Select an assessment module (candidates)'
+                    : 'No published modules available yet'
+              }
+              options={(modulesQuery.data ?? []).map((m) => ({
+                value: m.id,
+                label: `${m.title}${m.topic && m.topic.toLowerCase() !== m.title.toLowerCase() ? ` — ${m.topic}` : ''} (${m.questionCount} Qs · ${m.durationMinutes} min)`,
+              }))}
+              {...form.register('assessmentId')}
+            />
+          </Field>
+        )}
         <Button type="submit" className="w-full" loading={form.formState.isSubmitting}>
           Sign in
         </Button>
@@ -216,7 +265,7 @@ export function LoginPage({ portal = 'crm' }: { portal?: Portal }) {
         {portal === 'crm' && audience === 'office' && <p className="text-fg-subtle">Staff accounts are created by the owner.</p>}
         {portal === 'interview' && (
           <p className="text-fg-subtle">
-            Not applied yet? <a href="/careers" className="text-primary hover:underline">See our open positions</a>
+            Not applied yet? <a href="/careers#apply" className="text-primary hover:underline">Fill out the application form</a>
           </p>
         )}
         {portal === 'interview' && (
@@ -224,6 +273,9 @@ export function LoginPage({ portal = 'crm' }: { portal?: Portal }) {
             Office staff? <Link to="/login" className="text-primary hover:underline">Use CRM Login</Link>
           </p>
         )}
+        <p className="pt-1 text-fg-subtle">
+          <a href="/" className="text-primary hover:underline">Back to public website</a>
+        </p>
       </div>
     </AuthLayout>
   );

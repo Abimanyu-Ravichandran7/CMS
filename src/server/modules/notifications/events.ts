@@ -8,17 +8,18 @@ import { db } from '../../db';
 import { admissions, courses, students } from '../../db/schema';
 import { admissionHooks } from '../admissions/hooks';
 import { notifyUsers, ownerIds, safely } from './notifications.service';
+import { first } from '../../db/query';
 
 admissionHooks.registerAfterCommit(async (event, admissionId) => {
   if (event !== 'created') return;
   await safely('new_admission', async () => {
-    const row = await db
+    const row = first(await db
       .select({ number: admissions.admissionNumber, createdById: admissions.createdById, student: students.fullName, course: courses.name })
       .from(admissions)
       .innerJoin(students, eq(students.id, admissions.studentId))
       .innerJoin(courses, eq(courses.id, admissions.courseId))
       .where(eq(admissions.id, admissionId))
-      .get();
+      );
     if (!row) return;
     await notifyUsers(
       (await ownerIds()).filter((id) => id !== row.createdById),

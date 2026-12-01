@@ -8,6 +8,7 @@ import { eq, sql } from 'drizzle-orm';
 import { db } from '../../db';
 import { roles, students, trainers, userRoles, type InstituteSettings, type PublicUser, type User } from '../../db/schema';
 import type { DbLike } from '../../db/types';
+import { first } from '../../db/query';
 
 /**
  * Owners always hold the wildcard, whatever their stored list says. Student
@@ -23,7 +24,7 @@ export async function rolesOf(userId: string, database: DbLike = db): Promise<{ 
     .from(userRoles)
     .innerJoin(roles, eq(roles.id, userRoles.roleId))
     .where(eq(userRoles.userId, userId))
-    .all();
+    ;
 }
 
 /**
@@ -62,20 +63,20 @@ export const PORTAL_BLOCKED_STUDENT_STATUSES: readonly string[] = ['inactive', '
 
 /** True when the student record behind a student login is inactive or suspended. */
 export async function studentPortalBlocked(userId: string, database: DbLike = db): Promise<boolean> {
-  const record = await database.select({ status: students.status }).from(students).where(eq(students.userId, userId)).get();
+  const record = first(await database.select({ status: students.status }).from(students).where(eq(students.userId, userId)));
   return Boolean(record && PORTAL_BLOCKED_STUDENT_STATUSES.includes(record.status));
 }
 
 /** The student or trainer record a portal login belongs to. */
 export async function accountLinks(user: Pick<User, 'id' | 'accountType'> & { email?: string }, database: DbLike = db): Promise<AccountLinks> {
   if (user.accountType === 'student') {
-    let studentId = (await database.select({ id: students.id }).from(students).where(eq(students.userId, user.id)).get())?.id ?? null;
+    let studentId = (first(await database.select({ id: students.id }).from(students).where(eq(students.userId, user.id))))?.id ?? null;
     if (!studentId && user.email) {
-      const match = await database.select({ id: students.id }).from(students).where(sql`lower(${students.email}) = ${user.email.toLowerCase()}`).get();
+      const match = first(await database.select({ id: students.id }).from(students).where(sql`lower(${students.email}) = ${user.email.toLowerCase()}`));
       if (match) {
         studentId = match.id;
         try {
-          await database.update(students).set({ userId: user.id }).where(eq(students.id, match.id)).run();
+          await database.update(students).set({ userId: user.id }).where(eq(students.id, match.id));
         } catch {
           // ignore unique constraint if already linked elsewhere
         }
@@ -84,13 +85,13 @@ export async function accountLinks(user: Pick<User, 'id' | 'accountType'> & { em
     return { studentId, trainerId: null };
   }
   if (user.accountType === 'faculty') {
-    let trainerId = (await database.select({ id: trainers.id }).from(trainers).where(eq(trainers.userId, user.id)).get())?.id ?? null;
+    let trainerId = (first(await database.select({ id: trainers.id }).from(trainers).where(eq(trainers.userId, user.id))))?.id ?? null;
     if (!trainerId && user.email) {
-      const match = await database.select({ id: trainers.id }).from(trainers).where(sql`lower(${trainers.email}) = ${user.email.toLowerCase()}`).get();
+      const match = first(await database.select({ id: trainers.id }).from(trainers).where(sql`lower(${trainers.email}) = ${user.email.toLowerCase()}`));
       if (match) {
         trainerId = match.id;
         try {
-          await database.update(trainers).set({ userId: user.id }).where(eq(trainers.id, match.id)).run();
+          await database.update(trainers).set({ userId: user.id }).where(eq(trainers.id, match.id));
         } catch {
           // ignore unique constraint if already linked elsewhere
         }

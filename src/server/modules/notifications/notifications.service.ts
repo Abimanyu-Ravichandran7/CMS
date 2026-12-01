@@ -19,6 +19,7 @@ import type { z } from 'zod';
 import type { notificationListQuerySchema } from '@ims/shared';
 import { logger } from '../../config/logger';
 import { db } from '../../db';
+import { affected, first, one, rawAll, rawOne } from '../../db/query';
 import { notifications, roles, userRoles, users } from '../../db/schema';
 import type { DbLike } from '../../db/types';
 import { instituteToday } from '../../services/clock';
@@ -42,17 +43,17 @@ export interface NotifyInput {
 
 /** Active users holding a permission (the owner wildcard included). */
 export async function usersWithPermission(permission: Permission, database: DbLike = db): Promise<string[]> {
-  const active = await database.select().from(users).where(eq(users.isActive, true)).all();
+  const active = await database.select().from(users).where(eq(users.isActive, true));
   // Every role link in one query; roles, revocations and modules then count
   // exactly as they do for a request.
-  const links = await database.select({ userId: userRoles.userId, permissions: roles.permissions }).from(userRoles).innerJoin(roles, eq(roles.id, userRoles.roleId)).all();
+  const links = await database.select({ userId: userRoles.userId, permissions: roles.permissions }).from(userRoles).innerJoin(roles, eq(roles.id, userRoles.roleId));
   const byUser = new Map<string, string[]>();
   for (const l of links) byUser.set(l.userId, [...(byUser.get(l.userId) ?? []), ...l.permissions]);
   return active.filter((u) => hasPermission(computePermissions(u, byUser.get(u.id) ?? []), permission)).map((u) => u.id);
 }
 
 export async function ownerIds(database: DbLike = db): Promise<string[]> {
-  return (await database.select({ id: users.id }).from(users).where(and(eq(users.isActive, true), eq(users.role, 'owner'))).all()).map((u) => u.id);
+  return (await database.select({ id: users.id }).from(users).where(and(eq(users.isActive, true), eq(users.role, 'owner')))).map((u) => u.id);
 }
 
 /** Insert for each user; an existing (user, dedupeKey) is left alone. Returns how many were new. */
@@ -74,9 +75,8 @@ export async function notifyUsers(userIds: readonly string[], input: NotifyInput
         entityId: input.entityId ?? null,
         dedupeKey: input.dedupeKey,
       })
-      .onConflictDoNothing({ target: [notifications.userId, notifications.dedupeKey] })
-      .run();
-    created += result.rowsAffected;
+      .onConflictDoNothing({ target: [notifications.userId, notifications.dedupeKey] });
+    created += affected(result);
   }
   return created;
 }
@@ -119,26 +119,26 @@ export async function listNotifications(userId: string, q: z.output<typeof notif
   if (q.unread === 'false') conditions.push(sql`${notifications.readAt} is not null`);
   if (q.type) conditions.push(eq(notifications.type, q.type));
   const where = and(...conditions);
-  const total = (await db.select({ n: count() }).from(notifications).where(where).get())?.n ?? 0;
+  const total = (first(await db.select({ n: count() }).from(notifications).where(where)))?.n ?? 0;
   const { limit, offset } = pageWindow(q.page, q.limit);
-  const rows = await db.select().from(notifications).where(where).orderBy(desc(notifications.createdAt), desc(notifications.id)).limit(limit).offset(offset).all();
+  const rows = await db.select().from(notifications).where(where).orderBy(desc(notifications.createdAt), desc(notifications.id)).limit(limit).offset(offset);
   return paginated(rows.map(toDto), total, q.page, q.limit);
 }
 
 export async function unreadCount(userId: string): Promise<number> {
-  return (await db.select({ n: count() }).from(notifications).where(and(eq(notifications.userId, userId), isNull(notifications.readAt))).get())?.n ?? 0;
+  return (first(await db.select({ n: count() }).from(notifications).where(and(eq(notifications.userId, userId), isNull(notifications.readAt)))))?.n ?? 0;
 }
 
 export async function markRead(userId: string, id: string): Promise<NotificationDto> {
-  const row = await db.select().from(notifications).where(and(eq(notifications.id, id), eq(notifications.userId, userId))).get();
+  const row = first(await db.select().from(notifications).where(and(eq(notifications.id, id), eq(notifications.userId, userId))));
   // Someone else's notification is reported as missing, not forbidden.
   if (!row) throw ApiError.notFound('Notification');
   if (row.readAt) return toDto(row);
-  return toDto(await db.update(notifications).set({ readAt: new Date() }).where(eq(notifications.id, id)).returning().get());
+  return toDto(one(await db.update(notifications).set({ readAt: new Date() }).where(eq(notifications.id, id)).returning()));
 }
 
 export async function markAllRead(userId: string): Promise<number> {
-  return (await db.update(notifications).set({ readAt: new Date() }).where(and(eq(notifications.userId, userId), isNull(notifications.readAt))).run()).rowsAffected;
+  return affected(await db.update(notifications).set({ readAt: new Date() }).where(and(eq(notifications.userId, userId), isNull(notifications.readAt))));
 }
 
 /* ------------------------------------------------------------------ *
@@ -155,8 +155,8 @@ export async function runNotificationSweep(now: Date = new Date()): Promise<{ cr
 
   // Instalments falling due soon, and already overdue.
   const dueBy = addDays(today, Math.max(0, settings.dueReminderDays));
-  const unpaid = sql`max(0, i.amount_minor - ${instalmentPaidSql()})`;
-  const due = await db.get<{ n: number; amount: number }>(sql`
+  const unpaid = sql`greatest(0, i.amount_minor - ${instalmentPaidSql()})`;
+  const due = await rawOne<{ n: number; amount: number }>(db, sql`
     select count(*) as n, coalesce(sum(${unpaid}), 0) as amount
     from instalments i join admissions on admissions.id = i.admission_id
     where i.state = 'active' and admissions.status <> 'cancelled' and i.due_date between ${today} and ${dueBy} and ${unpaid} > 0`);
@@ -169,7 +169,7 @@ export async function runNotificationSweep(now: Date = new Date()): Promise<{ cr
       dedupeKey: `instalment_due:${today}`,
     });
   }
-  const overdue = await db.get<{ n: number; amount: number; students: number }>(sql`
+  const overdue = await rawOne<{ n: number; amount: number; students: number }>(db, sql`
     select count(*) as n, coalesce(sum(${unpaid}), 0) as amount, count(distinct i.admission_id) as students
     from instalments i join admissions on admissions.id = i.admission_id
     where i.state = 'active' and admissions.status <> 'cancelled' and i.due_date < ${today} and ${unpaid} > 0`);
@@ -185,13 +185,13 @@ export async function runNotificationSweep(now: Date = new Date()): Promise<{ cr
   }
 
   // Follow-ups: each counsellor hears about their own leads; unassigned ones go to owners.
-  const followUps = await db.all<{ counsellorId: string | null; dueToday: number; missed: number }>(sql`
-    select l.counsellor_id as counsellorId,
-           sum(case when l.follow_up_date = ${today} then 1 else 0 end) as dueToday,
+  const followUps = await rawAll<{ counsellorId: string | null; dueToday: number; missed: number }>(db, sql`
+    select l.counsellor_id as "counsellorId",
+           sum(case when l.follow_up_date = ${today} then 1 else 0 end) as "dueToday",
            sum(case when l.follow_up_date < ${today} then 1 else 0 end) as missed
     from leads l where ${OPEN_LEAD} and l.follow_up_date is not null and l.follow_up_date <= ${today}
     group by l.counsellor_id`);
-  const activeIds = new Set((await db.select({ id: users.id }).from(users).where(eq(users.isActive, true)).all()).map((u) => u.id));
+  const activeIds = new Set((await db.select({ id: users.id }).from(users).where(eq(users.isActive, true))).map((u) => u.id));
   for (const row of followUps) {
     const recipients = row.counsellorId && activeIds.has(row.counsellorId) ? [row.counsellorId] : await ownerIds();
     const scope = row.counsellorId ? '' : ' (unassigned leads)';
@@ -205,7 +205,7 @@ export async function runNotificationSweep(now: Date = new Date()): Promise<{ cr
 
   // Students waiting too long without a batch.
   const waitingSince = addDays(today, -Math.max(0, settings.unassignedAlertDays));
-  const waiting = await db.get<{ n: number }>(sql`
+  const waiting = await rawOne<{ n: number }>(db, sql`
     select count(*) as n from admissions
     where admissions.status in ('pending_payment', 'active') and admissions.admission_date <= ${waitingSince}
       and not exists (select 1 from batch_assignments ba where ba.admission_id = admissions.id and ba.status = 'active')`);
@@ -220,7 +220,7 @@ export async function runNotificationSweep(now: Date = new Date()): Promise<{ cr
   }
 
   // Batches at or near capacity -- once per threshold per batch.
-  const full = await db.all<{ id: string; name: string; capacity: number; enrolled: number }>(sql`
+  const full = await rawAll<{ id: string; name: string; capacity: number; enrolled: number }>(db, sql`
     select b.id, b.name, b.capacity, (select count(*) from batch_assignments ba where ba.batch_id = b.id and ba.status = 'active') as enrolled
     from batches b where b.status in ('planned', 'enrolling', 'running')`);
   for (const b of full) {
@@ -239,16 +239,16 @@ export async function runNotificationSweep(now: Date = new Date()): Promise<{ cr
   }
 
   // Interviews in the next 24 hours.
-  const soon = await db.all<{ id: string; at: number; roundName: string; studentName: string; companyName: string; profileId: string; track: string }>(sql`
-    select i.id, i.scheduled_at as at, i.round_name as roundName, s.full_name as studentName, c.name as companyName, pp.id as profileId, pp.track as track
+  const soon = await rawAll<{ id: string; at: Date | string; roundName: string; studentName: string; companyName: string; profileId: string; track: string }>(db, sql`
+    select i.id, i.scheduled_at as at, i.round_name as "roundName", s.full_name as "studentName", c.name as "companyName", pp.id as "profileId", pp.track as track
     from interviews i
     join placement_applications pa on pa.id = i.application_id
     join placement_profiles pp on pp.id = pa.profile_id
     join students s on s.id = pa.student_id
     join companies c on c.id = pa.company_id
-    where i.result = 'scheduled' and i.scheduled_at >= ${now.getTime()} and i.scheduled_at < ${now.getTime() + 86_400_000}`);
+    where i.result = 'scheduled' and i.scheduled_at >= ${now} and i.scheduled_at < ${new Date(now.getTime() + 86_400_000)}`);
   for (const iv of soon) {
-    const when = new Intl.DateTimeFormat(settings.locale, { timeZone: settings.timezone, dateStyle: 'medium', timeStyle: 'short' }).format(new Date(Number(iv.at)));
+    const when = new Intl.DateTimeFormat(settings.locale, { timeZone: settings.timezone, dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iv.at));
     created += await notifyUsers(await usersWithPermission('placements:read'), {
       type: 'interview_upcoming',
       title: `${iv.studentName}: ${iv.roundName} with ${iv.companyName}`,
@@ -261,9 +261,9 @@ export async function runNotificationSweep(now: Date = new Date()): Promise<{ cr
   }
 
   // Open tasks due today or overdue: one reminder per person per day.
-  const tasksDue = await db.all<{ userId: string; dueToday: number; overdue: number }>(sql`
-    select t.assigned_to_id as userId,
-           sum(case when t.due_date = ${today} then 1 else 0 end) as dueToday,
+  const tasksDue = await rawAll<{ userId: string; dueToday: number; overdue: number }>(db, sql`
+    select t.assigned_to_id as "userId",
+           sum(case when t.due_date = ${today} then 1 else 0 end) as "dueToday",
            sum(case when t.due_date < ${today} then 1 else 0 end) as overdue
     from tasks t
     where t.status in ('todo', 'in_progress') and t.assigned_to_id is not null and t.due_date is not null and t.due_date <= ${today}

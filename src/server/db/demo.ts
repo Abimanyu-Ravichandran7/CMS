@@ -35,10 +35,11 @@ import { instituteToday } from '../services/clock';
 import { loadSettings } from '../services/settings';
 import type { RequestContext } from '../utils/context';
 import { loadCampusDemo } from './campusDemo';
-import { client, closeDatabase, databaseLocation, db } from './index';
+import { closeDatabase, databaseLocation, db, pool } from './index';
 import { getMigrationStatus } from './migrator';
 import { admissions, expenseCategories, instalments, leadSources, placementProfiles, users } from './schema';
 import { filterSeries, mapSeries } from '../utils/series';
+import { first, one } from './query';
 
 const MARK = '[DEMO DATA]';
 
@@ -83,12 +84,12 @@ function method(): { method: string; referenceNumber?: string } {
 
 async function main(): Promise<void> {
   if (isProduction) throw new Error('Refusing to load demo data in production.');
-  const status = await getMigrationStatus(client);
+  const status = await getMigrationStatus(pool);
   if (status.applied === 0 || status.pending.length > 0) throw new Error('Run "npm run db:migrate" and "npm run db:seed" first.');
   await loadSettings();
-  const existing = (await db.select({ n: count() }).from(admissions).get())?.n ?? 0;
+  const existing = (first(await db.select({ n: count() }).from(admissions)))?.n ?? 0;
   if (existing > 0) throw new Error(`This database already has ${existing} admission(s). Demo data is only loaded into an empty database, so it can never mix with real records.`);
-  const owner = await db.select().from(users).where(and(eq(users.role, 'owner'), eq(users.isActive, true))).get();
+  const owner = first(await db.select().from(users).where(and(eq(users.role, 'owner'), eq(users.isActive, true))));
   if (!owner) throw new Error('No owner account. Run "npm run db:seed" first.');
 
   const ctx: RequestContext = { actorId: owner.id, actorName: owner.name, permissions: ['*'], isOwner: true, accountType: 'team' };
@@ -114,11 +115,11 @@ async function main(): Promise<void> {
     { name: 'Asha Accounts (Demo)', email: 'asha.accounts@demo.invalid', jobRole: 'office_staff', extra: ['payments:refund', 'reports:read', 'reports:financial', 'reports:export'] },
   ];
   const staff = (await mapSeries(staffSpec, async (s) =>
-    await db
+    one(await db
       .insert(users)
       .values({ name: s.name, email: s.email, passwordHash: hash, role: 'staff', jobRole: s.jobRole, permissions: [...JOB_ROLE_PERMISSIONS[s.jobRole], ...s.extra], mustChangePassword: true, designation: s.jobRole === 'counsellor' ? 'Counsellor' : 'Accounts executive' })
       .returning()
-      .get(),
+      ),
   ));
   const counsellors = staff.slice(0, 2).map((u) => u.id);
 
@@ -155,7 +156,7 @@ async function main(): Promise<void> {
   })));
 
   /* Leads and admissions ------------------------------------------------ */
-  const sources = await db.select().from(leadSources).where(eq(leadSources.isActive, true)).all();
+  const sources = await db.select().from(leadSources).where(eq(leadSources.isActive, true));
   const sourceWeights = sources.map((s) => (/google|facebook|instagram|meta/i.test(s.name) ? 5 : /walk|referral|website/i.test(s.name) ? 4 : 2));
   type Made = { id: string; courseIndex: number; admissionDate: string; studentName: string };
   const made: Made[] = [];
@@ -208,7 +209,7 @@ async function main(): Promise<void> {
       made.push({ id: admissionId, courseIndex, admissionDate, studentName: p.name });
 
       // Pay instalments that have fallen due, mostly on time, some late, some not at all.
-      const rows = await db.select().from(instalments).where(and(eq(instalments.admissionId, admissionId), eq(instalments.state, 'active'))).orderBy(asc(instalments.dueDate)).all();
+      const rows = await db.select().from(instalments).where(and(eq(instalments.admissionId, admissionId), eq(instalments.state, 'active'))).orderBy(asc(instalments.dueDate));
       for (const row of rows) {
         if (row.dueDate > today) break;
         const first = row.sequence === 1;
@@ -238,7 +239,7 @@ async function main(): Promise<void> {
       : b.code.endsWith('-2')
         ? window.filter((m) => m.admissionDate > addDays(batches.find((x) => x.code === `${b.course.code}-DEMO-1`)!.start, 14) && m.admissionDate <= addDays(today, -12))
         : [];
-    const eligible = (await filterSeries(forThis, async (m) => (await db.select({ s: admissions.status }).from(admissions).where(eq(admissions.id, m.id)).get())?.s === 'active')).slice(0, 28);
+    const eligible = (await filterSeries(forThis, async (m) => (first(await db.select({ s: admissions.status }).from(admissions).where(eq(admissions.id, m.id))))?.s === 'active')).slice(0, 28);
     if (eligible.length) await attempt('assign', async () => await assignToBatch(ctx, { batchId: b.id, admissionIds: eligible.map((m) => m.id), assignedOn: b.code.endsWith('-1') ? b.start : minDate(today, addDays(b.start, 3)) }));
   }
 
@@ -246,7 +247,7 @@ async function main(): Promise<void> {
   for (const m of made) {
     const course = courses[m.courseIndex]!;
     const doneOn = addDays(m.admissionDate, course.weeks * 7 + 7);
-    const row = await db.select({ s: admissions.status }).from(admissions).where(eq(admissions.id, m.id)).get();
+    const row = first(await db.select({ s: admissions.status }).from(admissions).where(eq(admissions.id, m.id)));
     if (doneOn <= today && row?.s === 'active') await attempt('complete', async () => await changeAdmissionStatus(ctx, m.id, { action: 'complete', date: doneOn }));
   }
   for (const b of batches.filter((x) => x.finalStatus === 'completed')) {
@@ -254,7 +255,7 @@ async function main(): Promise<void> {
   }
 
   /* Placement ------------------------------------------------------------ */
-  const profiles = await db.select().from(placementProfiles).all();
+  const profiles = await db.select().from(placementProfiles);
   for (const profile of profiles) {
     const eligibleOn = profile.eligibleOn ?? today;
     await attempt('profile', async () => await updateProfile(ctx, profile.id, { track: profile.track, eligibleOn, resumeStatus: pick(['in_progress', 'ready', 'ready'] as const), skills: profile.track === 'technical' ? ['JavaScript', 'SQL', 'Git'] : ['Communication', 'Excel'], readinessScore: between(55, 95), coordinatorId: counsellors[1], notes: MARK }));
@@ -289,7 +290,7 @@ async function main(): Promise<void> {
   }
 
   /* Money events: refund, bounced cheque, discount, loans, withdrawal ------- */
-  const paidAdmissions = await filterSeries(made, async (m) => (await db.select({ s: admissions.status }).from(admissions).where(eq(admissions.id, m.id)).get())?.s !== 'pending_payment');
+  const paidAdmissions = await filterSeries(made, async (m) => (first(await db.select({ s: admissions.status }).from(admissions).where(eq(admissions.id, m.id))))?.s !== 'pending_payment');
   const refundTarget = paidAdmissions[3];
   if (refundTarget) await attempt('refund', async () => await refundPayment(ctx, refundTarget.id, { amountMinor: 200_000, paymentDate: minDate(today, addDays(refundTarget.admissionDate, 10)), method: 'upi', reason: `${MARK} Partial refund for a duplicated charge` }));
   const chequeTarget = paidAdmissions[6];
@@ -317,7 +318,7 @@ async function main(): Promise<void> {
   if (leaver) await attempt('withdraw', async () => await changeAdmissionStatus(ctx, leaver.id, { action: 'withdraw', date: minDate(today, addDays(leaver.admissionDate, 30)), reason: `${MARK} Relocated to another city` }));
 
   /* Expenses ---------------------------------------------------------------- */
-  const category = async (name: string) => (await db.select().from(expenseCategories).where(eq(expenseCategories.name, name)).get())?.id;
+  const category = async (name: string) => (first(await db.select().from(expenseCategories).where(eq(expenseCategories.name, name))))?.id;
   for (let month = 6; month >= 0; month -= 1) {
     const first = `${addMonths(today, -month).slice(0, 7)}-01`;
     const at = (day: number) => minDate(today, addDays(first, day - 1));

@@ -62,10 +62,10 @@ export const users = table(
      */
     revokedPermissions: json<string[]>('revoked_permissions')
       .notNull()
-      .default(sql`'[]'`),
+      .default(sql`'[]'::jsonb`),
     disabledModules: json<string[]>('disabled_modules')
       .notNull()
-      .default(sql`'[]'`),
+      .default(sql`'[]'::jsonb`),
 
     isActive: bool('is_active').notNull().default(true),
     /** Set for seeded owners and owner-issued temporary passwords. */

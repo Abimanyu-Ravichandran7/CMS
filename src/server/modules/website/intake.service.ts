@@ -37,6 +37,7 @@ import { recordWebsiteLead } from '../leads/leads.service';
 import { candidateLoginFor, sendCandidateWelcome } from '../recruitment/candidateAccount';
 import { assignVacancyAssessment } from '../recruitment/recruitment.service';
 import { notifyPermission, safely } from '../notifications/notifications.service';
+import { first, one } from '../../db/query';
 
 /** Public submissions have no signed-in person; the audit trail names the website. */
 export function websiteContext(meta: { ip?: string; userAgent?: string } = {}): RequestContext {
@@ -106,7 +107,7 @@ export async function submitMessage(raw: unknown, meta: { ip?: string; userAgent
     const lead = phone && isAdmissionsEnquiry(m)
       ? await recordWebsiteLead(tx, ctx, { sourceName: WEBSITE_LEAD_SOURCES[m.source], name: m.name, phone, email: m.email, interest: m.interest || null, note: leadNote(m) })
       : null;
-    return await tx
+    return one(await tx
       .insert(websiteMessages)
       .values({
         source: m.source,
@@ -120,7 +121,7 @@ export async function submitMessage(raw: unknown, meta: { ip?: string; userAgent
         leadId: lead?.leadId ?? null,
       })
       .returning()
-      .get();
+      );
   });
 
   await safely('website message', () =>
@@ -200,17 +201,17 @@ export async function listMessages(q: MessageQuery) {
     .where(and(...where))
     .orderBy(desc(websiteMessages.createdAt))
     .limit(1_000)
-    .all();
-  const interests = await db.selectDistinct({ interest: websiteMessages.interest }).from(websiteMessages).orderBy(asc(websiteMessages.interest)).all();
+    ;
+  const interests = await db.selectDistinct({ interest: websiteMessages.interest }).from(websiteMessages).orderBy(asc(websiteMessages.interest));
   return { messages: rows.map(messageDto), interests: interests.map((i) => i.interest).filter((i): i is string => Boolean(i)) };
 }
 
 export async function countNewMessages(): Promise<number> {
-  return (await db.select({ n: count() }).from(websiteMessages).where(eq(websiteMessages.status, 'new')).get())?.n ?? 0;
+  return (first(await db.select({ n: count() }).from(websiteMessages).where(eq(websiteMessages.status, 'new'))))?.n ?? 0;
 }
 
 async function messageRow(id: string): Promise<WebsiteMessage> {
-  const row = await db.select().from(websiteMessages).where(eq(websiteMessages.id, id)).get();
+  const row = first(await db.select().from(websiteMessages).where(eq(websiteMessages.id, id)));
   if (!row) throw ApiError.notFound('Message');
   return row;
 }
@@ -222,7 +223,7 @@ export async function getMessage(id: string) {
 async function changeMessage(ctx: RequestContext, id: string, set: Partial<Pick<WebsiteMessage, 'status' | 'remarks'>>, summary: (m: WebsiteMessage) => string) {
   const existing = await messageRow(id);
   const updated = await db.transaction(async (tx) => {
-    const row = await tx.update(websiteMessages).set(set).where(eq(websiteMessages.id, id)).returning().get();
+    const row = one(await tx.update(websiteMessages).set(set).where(eq(websiteMessages.id, id)).returning());
     await recordAudit(tx, ctx, { action: 'update', entityType: 'website_message', entityId: id, summary: summary(existing) });
     return row;
   });
@@ -249,7 +250,7 @@ export async function saveMessageRemarks(ctx: RequestContext, id: string, raw: u
 export async function deleteMessage(ctx: RequestContext, id: string): Promise<void> {
   const existing = await messageRow(id);
   await db.transaction(async (tx) => {
-    await tx.delete(websiteMessages).where(eq(websiteMessages.id, id)).run();
+    await tx.delete(websiteMessages).where(eq(websiteMessages.id, id));
     await recordAudit(tx, ctx, { action: 'delete', entityType: 'website_message', entityId: id, summary: `Deleted the website message from ${existing.name}` });
   });
 }
@@ -281,11 +282,11 @@ export async function submitApplication(raw: unknown, file: UploadedFile | undef
   // The vacancy is resolved here, so an application can only ever be for a
   // real, currently published role -- never a draft or an invented one.
   const job = a.jobSlug
-    ? await db
+    ? first(await db
         .select()
         .from(cmsEntries)
         .where(and(eq(cmsEntries.collection, 'careers'), eq(cmsEntries.slug, a.jobSlug.toLowerCase()), eq(cmsEntries.status, 'published')))
-        .get()
+        )
     : undefined;
   if (a.jobSlug && !job) throw new ApiError(404, 'JOB_CLOSED', 'That role is no longer open.');
 
@@ -300,7 +301,7 @@ export async function submitApplication(raw: unknown, file: UploadedFile | undef
   // The applicant's candidate login: email + mobile number (see candidateAccount.ts).
   const login = await candidateLoginFor(a);
 
-  const saved = await db
+  const saved = one(await db
     .insert(jobApplications)
     .values({
       jobEntryId: job?.id ?? null,
@@ -323,7 +324,7 @@ export async function submitApplication(raw: unknown, file: UploadedFile | undef
       candidateUserId: login.userId,
     })
     .returning()
-    .get();
+    );
 
   // The vacancy's own assessment, if it has one, is given straight away.
   const vacancyAssessment = typeof job?.data.assessmentId === 'string' ? job.data.assessmentId : '';
@@ -409,17 +410,17 @@ export async function listApplications(q: ApplicationQuery) {
     .where(and(...where))
     .orderBy(desc(jobApplications.createdAt))
     .limit(1_000)
-    .all();
-  const roles = await db.selectDistinct({ title: jobApplications.jobTitle }).from(jobApplications).orderBy(asc(jobApplications.jobTitle)).all();
+    ;
+  const roles = await db.selectDistinct({ title: jobApplications.jobTitle }).from(jobApplications).orderBy(asc(jobApplications.jobTitle));
   return { applications: rows.map(applicationDto), roles: roles.map((r) => r.title).filter((t): t is string => Boolean(t)) };
 }
 
 export async function countNewApplications(): Promise<number> {
-  return (await db.select({ n: count() }).from(jobApplications).where(eq(jobApplications.status, 'new')).get())?.n ?? 0;
+  return (first(await db.select({ n: count() }).from(jobApplications).where(eq(jobApplications.status, 'new'))))?.n ?? 0;
 }
 
 async function applicationRow(id: string): Promise<JobApplication> {
-  const row = await db.select().from(jobApplications).where(eq(jobApplications.id, id)).get();
+  const row = first(await db.select().from(jobApplications).where(eq(jobApplications.id, id)));
   if (!row) throw ApiError.notFound('Application');
   return row;
 }
@@ -443,7 +444,7 @@ export async function updateApplication(ctx: RequestContext, id: string, raw: un
   if (input.notes !== undefined) set.notes = input.notes.trim() || null;
   if (Object.keys(set).length === 0) return { application: applicationDto(existing) };
   const updated = await db.transaction(async (tx) => {
-    const row = await tx.update(jobApplications).set(set).where(eq(jobApplications.id, id)).returning().get();
+    const row = one(await tx.update(jobApplications).set(set).where(eq(jobApplications.id, id)).returning());
     const what = input.status && input.status !== existing.status ? `moved to "${input.status}"` : 'updated';
     await recordAudit(tx, ctx, { action: input.status ? 'status_change' : 'update', entityType: 'job_application', entityId: id, summary: `Application from ${existing.name} ${what}` });
     return row;
@@ -461,9 +462,9 @@ export async function deleteApplication(ctx: RequestContext, id: string): Promis
   await db.transaction(async (tx) => {
     // Its interview rounds and assessment invitations go with it (removed
     // explicitly: the database does not enforce cascades).
-    await tx.delete(hiringInterviews).where(eq(hiringInterviews.applicationId, id)).run();
-    await tx.delete(candidateAssessments).where(eq(candidateAssessments.applicationId, id)).run();
-    await tx.delete(jobApplications).where(eq(jobApplications.id, id)).run();
+    await tx.delete(hiringInterviews).where(eq(hiringInterviews.applicationId, id));
+    await tx.delete(candidateAssessments).where(eq(candidateAssessments.applicationId, id));
+    await tx.delete(jobApplications).where(eq(jobApplications.id, id));
     await recordAudit(tx, ctx, { action: 'delete', entityType: 'job_application', entityId: id, summary: `Deleted the application from ${existing.name}${existing.jobTitle ? ` for ${existing.jobTitle}` : ''}` });
   });
 }
@@ -496,14 +497,14 @@ const clientErrorSchema = z.object({
 export async function recordClientError(raw: unknown): Promise<void> {
   const e = clientErrorSchema.parse(raw ?? {});
   const extra = e.extra && JSON.stringify(e.extra).length <= 4_000 ? e.extra : e.extra ? { truncated: true } : null;
-  await db.insert(clientErrors).values({ message: e.message, stack: e.stack || null, url: e.url || null, userAgent: e.userAgent || null, extra }).run();
-  const cutoff = await db.select({ createdAt: clientErrors.createdAt }).from(clientErrors).orderBy(desc(clientErrors.createdAt)).offset(KEEP_CLIENT_ERRORS).limit(1).get();
-  if (cutoff) await db.delete(clientErrors).where(lt(clientErrors.createdAt, cutoff.createdAt)).run();
+  await db.insert(clientErrors).values({ message: e.message, stack: e.stack || null, url: e.url || null, userAgent: e.userAgent || null, extra });
+  const cutoff = first(await db.select({ createdAt: clientErrors.createdAt }).from(clientErrors).orderBy(desc(clientErrors.createdAt)).offset(KEEP_CLIENT_ERRORS).limit(1));
+  if (cutoff) await db.delete(clientErrors).where(lt(clientErrors.createdAt, cutoff.createdAt));
 }
 
 
 /** The most recent reports, newest first (kept short-term; see KEEP_CLIENT_ERRORS). */
 export async function listClientErrors() {
-  const rows = await db.select().from(clientErrors).orderBy(desc(clientErrors.createdAt)).limit(200).all();
+  const rows = await db.select().from(clientErrors).orderBy(desc(clientErrors.createdAt)).limit(200);
   return rows.map((e) => ({ id: e.id, message: e.message, stack: e.stack, url: e.url, userAgent: e.userAgent, extra: e.extra, createdAt: e.createdAt.toISOString() }));
 }

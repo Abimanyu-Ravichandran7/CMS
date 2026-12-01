@@ -35,6 +35,7 @@ import {
   type AgeingBucket,
   type DashboardBatchProgress,
   type DashboardData,
+  type DashboardInterviewStats,
   type DateRange,
   type Metric,
   type ReportAdmissionRow,
@@ -49,6 +50,7 @@ import {
 } from '@ims/shared';
 import { sql, type SQL } from 'drizzle-orm';
 import { db } from '../../db';
+import { rawAll, rawOne } from '../../db/query';
 import { instalmentPaidSql, outstandingExpr, overdueExpr, paidExpr, refundedExpr } from '../../services/ledger';
 import { getSettings } from '../../services/settings';
 
@@ -59,11 +61,15 @@ export interface Dimensions {
   courseId?: string | undefined;
   leadSourceId?: string | undefined;
   counsellorId?: string | undefined;
+  batchTiming?: string | undefined;
+  yearOfPassing?: number | undefined;
+  interviewStatus?: string | undefined;
 }
 
 const num = (value: unknown): number => Number(value ?? 0);
 const rate = (part: number, whole: number): number | null => (whole > 0 ? part / whole : null);
-const hasDimension = (d: Dimensions) => Boolean(d.courseId || d.leadSourceId || d.counsellorId);
+const hasDimension = (d: Dimensions) =>
+  Boolean(d.courseId || d.leadSourceId || d.counsellorId || d.batchTiming || d.yearOfPassing);
 
 /* ------------------------------------------------------------------ *
  * Period resolution
@@ -92,6 +98,16 @@ function admissionScope(d: Dimensions): SQL {
   if (d.courseId) parts.push(sql` and admissions.course_id = ${d.courseId}`);
   if (d.leadSourceId) parts.push(sql` and admissions.attributed_source_id = ${d.leadSourceId}`);
   if (d.counsellorId) parts.push(sql` and admissions.counsellor_id = ${d.counsellorId}`);
+  if (d.batchTiming) {
+    parts.push(
+      sql` and exists (select 1 from batch_assignments ba join batches b on b.id = ba.batch_id where ba.admission_id = admissions.id and ba.status = 'active' and b.batch_timing = ${d.batchTiming})`,
+    );
+  }
+  if (d.yearOfPassing) {
+    parts.push(
+      sql` and exists (select 1 from students s where s.id = admissions.student_id and s.year_of_passing = ${d.yearOfPassing})`,
+    );
+  }
   return sql.join(parts, sql``);
 }
 
@@ -100,6 +116,8 @@ function leadScope(d: Dimensions): SQL {
   if (d.courseId) parts.push(sql` and l.interested_course_id = ${d.courseId}`);
   if (d.leadSourceId) parts.push(sql` and l.lead_source_id = ${d.leadSourceId}`);
   if (d.counsellorId) parts.push(sql` and l.counsellor_id = ${d.counsellorId}`);
+  if (d.batchTiming) parts.push(sql` and l.batch_timing = ${d.batchTiming}`);
+  if (d.yearOfPassing) parts.push(sql` and l.year_of_passing = ${d.yearOfPassing}`);
   return sql.join(parts, sql``);
 }
 
@@ -123,25 +141,25 @@ interface PeriodTotals {
 }
 
 async function periodTotals(range: DateRange, d: Dimensions): Promise<PeriodTotals> {
-  const lead = await db.get<{ leads: number; converted: number }>(sql`
+  const lead = await rawOne<{ leads: number; converted: number }>(db, sql`
     select count(*) as leads,
            coalesce(sum(case when l.converted_on is not null and l.converted_on <= ${range.to} then 1 else 0 end), 0) as converted
     from leads l
     where l.enquiry_date between ${range.from} and ${range.to}${leadScope(d)}`);
-  const adm = await db.get<{ n: number; agreed: number }>(sql`
+  const adm = await rawOne<{ n: number; agreed: number }>(db, sql`
     select count(*) as n, coalesce(sum(admissions.agreed_fee_minor), 0) as agreed
     from admissions
     where admissions.admission_date between ${range.from} and ${range.to} and admissions.status <> 'cancelled'${admissionScope(d)}`);
-  const cash = await db.get<{ collected: number; refunded: number; receipts: number }>(sql`
+  const cash = await rawOne<{ collected: number; refunded: number; receipts: number }>(db, sql`
     select coalesce(sum(case when p.direction = 'in' then p.amount_minor else 0 end), 0) as collected,
            coalesce(sum(case when p.direction = 'refund' then p.amount_minor else 0 end), 0) as refunded,
            coalesce(sum(case when p.direction = 'in' then 1 else 0 end), 0) as receipts
     from payments p join admissions on admissions.id = p.admission_id
     where ${SUCCEEDED_PAYMENT} and p.payment_date between ${range.from} and ${range.to}${admissionScope(d)}`);
-  const exp = await db.get<{ total: number }>(sql`
+  const exp = await rawOne<{ total: number }>(db, sql`
     select coalesce(sum(e.amount_minor), 0) as total from expenses e
     where ${COUNTED_EXPENSE} and e.expense_date between ${range.from} and ${range.to}`);
-  const joined = await db.get<{ n: number }>(sql`
+  const joined = await rawOne<{ n: number }>(db, sql`
     select count(distinct pa.student_id) as n
     from placement_applications pa
     join placement_profiles pp on pp.id = pa.profile_id
@@ -162,8 +180,8 @@ async function periodTotals(range: DateRange, d: Dimensions): Promise<PeriodTota
 
 /** Receivables at the end of `asOf`: overdue is capped per admission at what is still owed. */
 async function balancesAsOf(asOf: string, d: Dimensions): Promise<{ outstandingMinor: number; overdueMinor: number }> {
-  const row = await db.get<{ outstanding: number; overdue: number }>(sql`
-    select coalesce(sum(o.outstanding), 0) as outstanding, coalesce(sum(min(o.overdue, o.outstanding)), 0) as overdue
+  const row = await rawOne<{ outstanding: number; overdue: number }>(db, sql`
+    select coalesce(sum(o.outstanding), 0) as outstanding, coalesce(sum(least(o.overdue, o.outstanding)), 0) as overdue
     from (
       select ${outstandingExpr(asOf)} as outstanding, ${overdueExpr(asOf, asOf)} as overdue
       from admissions
@@ -179,7 +197,7 @@ async function balancesAsOf(asOf: string, d: Dimensions): Promise<{ outstandingM
  * younger than it is), and whatever is left is "not yet due".
  */
 async function ageingAsOf(asOf: string, d: Dimensions): Promise<{ bucket: AgeingBucket; amountMinor: number }[]> {
-  const owed = await db.all<{ id: string; outstanding: number }>(sql`
+  const owed = await rawAll<{ id: string; outstanding: number }>(db, sql`
     select o.id, o.outstanding from (
       select admissions.id as id, ${outstandingExpr(asOf)} as outstanding
       from admissions where admissions.admission_date <= ${asOf}${admissionScope(d)}
@@ -187,10 +205,10 @@ async function ageingAsOf(asOf: string, d: Dimensions): Promise<{ bucket: Ageing
   const totals: Record<AgeingBucket, number> = { not_due: 0, d1_30: 0, d31_60: 0, d61_90: 0, d90_plus: 0 };
   if (owed.length === 0) return (Object.keys(totals) as AgeingBucket[]).map((bucket) => ({ bucket, amountMinor: 0 }));
 
-  const unpaid = await db.all<{ admissionId: string; days: number; unpaid: number }>(sql`
-    select i.admission_id as admissionId,
-           cast(julianday(${asOf}) - julianday(i.due_date) as integer) as days,
-           max(0, i.amount_minor - ${instalmentPaidSql(asOf)}) as unpaid
+  const unpaid = await rawAll<{ admissionId: string; days: number; unpaid: number }>(db, sql`
+    select i.admission_id as "admissionId",
+           (${asOf}::date - i.due_date::date) as days,
+           greatest(0, i.amount_minor - ${instalmentPaidSql(asOf)}) as unpaid
     from instalments i join admissions on admissions.id = i.admission_id
     where i.state = 'active' and i.due_date < ${asOf} and admissions.admission_date <= ${asOf}${admissionScope(d)}
     order by i.admission_id, i.due_date`);
@@ -223,7 +241,7 @@ async function ageingAsOf(asOf: string, d: Dimensions): Promise<{ bucket: Ageing
  * ------------------------------------------------------------------ */
 
 async function dailyCounts(query: SQL): Promise<Map<string, number>> {
-  return new Map((await db.all<{ d: string; n: number }>(query)).map((r) => [r.d, num(r.n)]));
+  return new Map((await rawAll<{ d: string; n: number }>(db, query)).map((r) => [r.d, num(r.n)]));
 }
 
 function bucketise(keys: string[], daily: Map<string, number>, bucket: 'day' | 'week' | 'month', weekStartsOn: number): Map<string, number> {
@@ -264,16 +282,16 @@ async function trendSeries(range: DateRange, d: Dimensions, bucket: 'day' | 'wee
  * ------------------------------------------------------------------ */
 
 async function sourceRows(range: DateRange, d: Dimensions, finance: boolean): Promise<ReportSourceRow[]> {
-  const leads = await db.all<{ id: string; leads: number; converted: number }>(sql`
+  const leads = await rawAll<{ id: string; leads: number; converted: number }>(db, sql`
     select l.lead_source_id as id, count(*) as leads,
            coalesce(sum(case when l.converted_on is not null and l.converted_on <= ${range.to} then 1 else 0 end), 0) as converted
     from leads l where l.enquiry_date between ${range.from} and ${range.to}${leadScope(d)} group by l.lead_source_id`);
-  const adms = await db.all<{ id: string; n: number }>(sql`
+  const adms = await rawAll<{ id: string; n: number }>(db, sql`
     select admissions.attributed_source_id as id, count(*) as n from admissions
     where admissions.admission_date between ${range.from} and ${range.to} and admissions.status <> 'cancelled' and admissions.attributed_source_id is not null${admissionScope(d)}
     group by admissions.attributed_source_id`);
   const cash = finance
-    ? await db.all<{ id: string; net: number }>(sql`
+    ? await rawAll<{ id: string; net: number }>(db, sql`
         select admissions.attributed_source_id as id,
                sum(case when p.direction = 'in' then p.amount_minor else -p.amount_minor end) as net
         from payments p join admissions on admissions.id = p.admission_id
@@ -282,7 +300,7 @@ async function sourceRows(range: DateRange, d: Dimensions, finance: boolean): Pr
     : [];
   const ids = new Set([...leads.map((r) => r.id), ...adms.map((r) => r.id), ...cash.map((r) => r.id)]);
   if (ids.size === 0) return [];
-  const names = new Map((await db.all<{ id: string; name: string }>(sql`select id, name from lead_sources`)).map((r) => [r.id, r.name]));
+  const names = new Map((await rawAll<{ id: string; name: string }>(db, sql`select id, name from lead_sources`)).map((r) => [r.id, r.name]));
   return [...ids]
     .map((id) => {
       const l = leads.find((r) => r.id === id);
@@ -302,23 +320,23 @@ async function sourceRows(range: DateRange, d: Dimensions, finance: boolean): Pr
 }
 
 async function courseRows(range: DateRange, asOf: string, d: Dimensions, finance: boolean): Promise<ReportCourseRow[]> {
-  const leads = await db.all<{ id: string; n: number }>(sql`
+  const leads = await rawAll<{ id: string; n: number }>(db, sql`
     select l.interested_course_id as id, count(*) as n from leads l
     where l.enquiry_date between ${range.from} and ${range.to} and l.interested_course_id is not null${leadScope(d)}
     group by l.interested_course_id`);
-  const adms = await db.all<{ id: string; n: number; agreed: number }>(sql`
+  const adms = await rawAll<{ id: string; n: number; agreed: number }>(db, sql`
     select admissions.course_id as id, count(*) as n, sum(admissions.agreed_fee_minor) as agreed from admissions
     where admissions.admission_date between ${range.from} and ${range.to} and admissions.status <> 'cancelled'${admissionScope(d)}
     group by admissions.course_id`);
   const cash = finance
-    ? await db.all<{ id: string; net: number }>(sql`
+    ? await rawAll<{ id: string; net: number }>(db, sql`
         select admissions.course_id as id, sum(case when p.direction = 'in' then p.amount_minor else -p.amount_minor end) as net
         from payments p join admissions on admissions.id = p.admission_id
         where ${SUCCEEDED_PAYMENT} and p.payment_date between ${range.from} and ${range.to}${admissionScope(d)}
         group by admissions.course_id`)
     : [];
   const owed = finance
-    ? await db.all<{ id: string; owed: number }>(sql`
+    ? await rawAll<{ id: string; owed: number }>(db, sql`
         select o.id, sum(o.owed) as owed from (
           select admissions.course_id as id, ${outstandingExpr(asOf)} as owed from admissions
           where admissions.admission_date <= ${asOf}${admissionScope(d)}
@@ -326,7 +344,7 @@ async function courseRows(range: DateRange, asOf: string, d: Dimensions, finance
     : [];
   const ids = new Set([...leads.map((r) => r.id), ...adms.map((r) => r.id), ...cash.map((r) => r.id), ...owed.map((r) => r.id)]);
   if (ids.size === 0) return [];
-  const names = new Map((await db.all<{ id: string; name: string }>(sql`select id, name from courses`)).map((r) => [r.id, r.name]));
+  const names = new Map((await rawAll<{ id: string; name: string }>(db, sql`select id, name from courses`)).map((r) => [r.id, r.name]));
   return [...ids]
     .map((id) => {
       const a = adms.find((r) => r.id === id);
@@ -344,16 +362,16 @@ async function courseRows(range: DateRange, asOf: string, d: Dimensions, finance
 }
 
 async function counsellorRows(range: DateRange, d: Dimensions, finance: boolean): Promise<ReportCounsellorRow[]> {
-  const leads = await db.all<{ id: string | null; leads: number; converted: number }>(sql`
+  const leads = await rawAll<{ id: string | null; leads: number; converted: number }>(db, sql`
     select l.counsellor_id as id, count(*) as leads,
            coalesce(sum(case when l.converted_on is not null and l.converted_on <= ${range.to} then 1 else 0 end), 0) as converted
     from leads l where l.enquiry_date between ${range.from} and ${range.to}${leadScope(d)} group by l.counsellor_id`);
-  const adms = await db.all<{ id: string | null; n: number }>(sql`
+  const adms = await rawAll<{ id: string | null; n: number }>(db, sql`
     select admissions.counsellor_id as id, count(*) as n from admissions
     where admissions.admission_date between ${range.from} and ${range.to} and admissions.status <> 'cancelled'${admissionScope(d)}
     group by admissions.counsellor_id`);
   const cash = finance
-    ? await db.all<{ id: string | null; net: number }>(sql`
+    ? await rawAll<{ id: string | null; net: number }>(db, sql`
         select admissions.counsellor_id as id, sum(case when p.direction = 'in' then p.amount_minor else -p.amount_minor end) as net
         from payments p join admissions on admissions.id = p.admission_id
         where ${SUCCEEDED_PAYMENT} and p.payment_date between ${range.from} and ${range.to}${admissionScope(d)}
@@ -361,7 +379,7 @@ async function counsellorRows(range: DateRange, d: Dimensions, finance: boolean)
     : [];
   const ids = new Set<string | null>([...leads.map((r) => r.id), ...adms.map((r) => r.id), ...cash.map((r) => r.id)]);
   if (ids.size === 0) return [];
-  const names = new Map((await db.all<{ id: string; name: string }>(sql`select id, name from users`)).map((r) => [r.id, r.name]));
+  const names = new Map((await rawAll<{ id: string; name: string }>(db, sql`select id, name from users`)).map((r) => [r.id, r.name]));
   return [...ids]
     .map((id) => {
       const l = leads.find((r) => r.id === id);
@@ -381,7 +399,7 @@ async function counsellorRows(range: DateRange, d: Dimensions, finance: boolean)
 }
 
 async function placementRows(range: DateRange, d: Dimensions): Promise<ReportDataset['placements']> {
-  const rows = await db.all<{ track: 'technical' | 'non_technical'; eligible: number; excluded: number; offered: number; joined: number }>(sql`
+  const rows = await rawAll<{ track: 'technical' | 'non_technical'; eligible: number; excluded: number; offered: number; joined: number }>(db, sql`
     select pp.track as track, count(*) as eligible,
            coalesce(sum(case when pp.stage in ('withdrawn', 'not_seeking') then 1 else 0 end), 0) as excluded,
            coalesce(sum(case when exists (select 1 from placement_applications pa where pa.profile_id = pp.id and pa.outcome in ('offer_received', 'offer_declined', 'joined')) then 1 else 0 end), 0) as offered,
@@ -402,13 +420,13 @@ async function placementRows(range: DateRange, d: Dimensions): Promise<ReportDat
  * ------------------------------------------------------------------ */
 
 async function admissionList(range: DateRange, asOf: string, d: Dimensions, finance: boolean): Promise<{ rows: ReportAdmissionRow[]; truncated: boolean }> {
-  const rows = await db.all<{
+  const rows = await rawAll<{
     admissionNumber: string; admissionDate: string; studentName: string; studentPhone: string; courseName: string;
     sourceName: string | null; counsellorName: string | null; status: string; agreed: number; paid: number; refunded: number; outstanding: number;
-  }>(sql`
-    select admissions.admission_number as admissionNumber, admissions.admission_date as admissionDate,
-           s.full_name as studentName, s.phone as studentPhone, c.name as courseName,
-           ls.name as sourceName, u.name as counsellorName, admissions.status as status,
+  }>(db, sql`
+    select admissions.admission_number as "admissionNumber", admissions.admission_date as "admissionDate",
+           s.full_name as "studentName", s.phone as "studentPhone", c.name as "courseName",
+           ls.name as "sourceName", u.name as "counsellorName", admissions.status as status,
            admissions.agreed_fee_minor as agreed, ${paidExpr(asOf)} as paid, ${refundedExpr(asOf)} as refunded, ${outstandingExpr(asOf)} as outstanding
     from admissions
     join students s on s.id = admissions.student_id
@@ -437,11 +455,11 @@ async function admissionList(range: DateRange, asOf: string, d: Dimensions, fina
 }
 
 async function paymentList(range: DateRange, d: Dimensions): Promise<{ rows: ReportPaymentRow[]; truncated: boolean }> {
-  const rows = await db.all<ReportPaymentRow>(sql`
-    select p.receipt_number as receiptNumber, p.payment_date as paymentDate, s.full_name as studentName,
-           admissions.admission_number as admissionNumber, c.name as courseName, p.direction as direction,
-           p.method as method, p.payment_type as paymentType,
-           case when p.direction = 'refund' then -p.amount_minor else p.amount_minor end as amountMinor
+  const rows = await rawAll<ReportPaymentRow & Record<string, unknown>>(db, sql`
+    select p.receipt_number as "receiptNumber", p.payment_date as "paymentDate", s.full_name as "studentName",
+           admissions.admission_number as "admissionNumber", c.name as "courseName", p.direction as direction,
+           p.method as method, p.payment_type as "paymentType",
+           case when p.direction = 'refund' then -p.amount_minor else p.amount_minor end as "amountMinor"
     from payments p
     join admissions on admissions.id = p.admission_id
     join students s on s.id = p.student_id
@@ -453,9 +471,9 @@ async function paymentList(range: DateRange, d: Dimensions): Promise<{ rows: Rep
 }
 
 async function expenseList(range: DateRange): Promise<{ rows: ReportExpenseRow[]; truncated: boolean }> {
-  const rows = await db.all<ReportExpenseRow>(sql`
-    select e.expense_code as expenseCode, e.expense_date as expenseDate, ec.name as categoryName, e.description as description,
-           e.payee as payee, e.payment_method as method, e.amount_minor as amountMinor
+  const rows = await rawAll<ReportExpenseRow & Record<string, unknown>>(db, sql`
+    select e.expense_code as "expenseCode", e.expense_date as "expenseDate", ec.name as "categoryName", e.description as description,
+           e.payee as payee, e.payment_method as method, e.amount_minor as "amountMinor"
     from expenses e join expense_categories ec on ec.id = e.category_id
     where ${COUNTED_EXPENSE} and e.expense_date between ${range.from} and ${range.to}
     order by e.expense_date, e.expense_code
@@ -473,7 +491,7 @@ function metric(current: number, previous: number): Metric {
 
 async function filterEcho(d: Dimensions): Promise<ReportDataset['filters']> {
   const lookup = async (table: string, id: string | undefined) =>
-    id ? ((await db.get<{ name: string }>(sql`select name from ${sql.identifier(table)} where id = ${id}`))?.name ?? null) : null;
+    id ? ((await rawOne<{ name: string }>(db, sql`select name from ${sql.identifier(table)} where id = ${id}`))?.name ?? null) : null;
   return {
     courseId: d.courseId ?? null,
     courseName: await lookup('courses', d.courseId),
@@ -481,6 +499,9 @@ async function filterEcho(d: Dimensions): Promise<ReportDataset['filters']> {
     leadSourceName: await lookup('lead_sources', d.leadSourceId),
     counsellorId: d.counsellorId ?? null,
     counsellorName: await lookup('users', d.counsellorId),
+    batchTiming: d.batchTiming ?? null,
+    yearOfPassing: d.yearOfPassing ?? null,
+    interviewStatus: d.interviewStatus ?? null,
   };
 }
 
@@ -499,7 +520,14 @@ export async function buildReport(q: ReportQuery, options: BuildOptions): Promis
   const { range, previous } = resolved;
   const today = todayInZone(timezone, now);
   const asOf = minDate(range.to, today);
-  const d: Dimensions = { courseId: q.courseId, leadSourceId: q.leadSourceId, counsellorId: q.counsellorId };
+  const d: Dimensions = {
+    courseId: q.courseId,
+    leadSourceId: q.leadSourceId,
+    counsellorId: q.counsellorId,
+    batchTiming: q.batchTiming,
+    yearOfPassing: q.yearOfPassing,
+    interviewStatus: q.interviewStatus,
+  };
   const dimensioned = hasDimension(d);
 
   const cur = await periodTotals(range, d);
@@ -517,7 +545,7 @@ export async function buildReport(q: ReportQuery, options: BuildOptions): Promis
         const balances = await balancesAsOf(asOf, d);
         const net = (t: PeriodTotals) => t.collectedMinor - t.refundedMinor;
         const bills = async (r: { from: string; to: string }) =>
-          num((await db.get<{ n: number }>(sql`select coalesce(sum(total_minor), 0) as n from bills where status = 'issued' and bill_date between ${r.from} and ${r.to}`))?.n);
+          num((await rawOne<{ n: number }>(db, sql`select coalesce(sum(total_minor), 0) as n from bills where status = 'issued' and bill_date between ${r.from} and ${r.to}`))?.n);
         const billsCur = dimensioned ? 0 : await bills(range);
         const billsPrev = dimensioned ? 0 : await bills(previous);
         return {
@@ -559,22 +587,20 @@ export async function buildReport(q: ReportQuery, options: BuildOptions): Promis
     courses: await courseRows(range, asOf, d, finance),
     counsellors: await counsellorRows(range, d, finance),
     paymentMethods: finance
-      ? (await db
-          .all<{ method: string; receipts: number; amountMinor: number }>(sql`
-            select p.method as method, count(*) as receipts, sum(p.amount_minor) as amountMinor
+      ? (await rawAll<{ method: string; receipts: number; amountMinor: number }>(db, sql`
+            select p.method as method, count(*) as receipts, sum(p.amount_minor) as "amountMinor"
             from payments p join admissions on admissions.id = p.admission_id
             where ${SUCCEEDED_PAYMENT} and p.direction = 'in' and p.payment_date between ${range.from} and ${range.to}${admissionScope(d)}
-            group by p.method order by amountMinor desc`))
+            group by p.method order by "amountMinor" desc`))
           .map((r) => ({ method: r.method, receipts: num(r.receipts), amountMinor: num(r.amountMinor) }))
       : null,
     expenseCategories:
       finance && !dimensioned
-        ? (await db
-            .all<{ categoryId: string; name: string; count: number; amountMinor: number }>(sql`
-              select ec.id as categoryId, ec.name as name, count(*) as count, sum(e.amount_minor) as amountMinor
+        ? (await rawAll<{ categoryId: string; name: string; count: number; amountMinor: number }>(db, sql`
+              select ec.id as "categoryId", ec.name as name, count(*) as count, sum(e.amount_minor) as "amountMinor"
               from expenses e join expense_categories ec on ec.id = e.category_id
               where ${COUNTED_EXPENSE} and e.expense_date between ${range.from} and ${range.to}
-              group by ec.id, ec.name order by amountMinor desc`))
+              group by ec.id, ec.name order by "amountMinor" desc`))
             .map((r) => ({ ...r, count: num(r.count), amountMinor: num(r.amountMinor) }))
         : null,
     ageing: finance ? await ageingAsOf(asOf, d) : null,
@@ -592,7 +618,7 @@ export async function buildReport(q: ReportQuery, options: BuildOptions): Promis
 
 async function liveCounts(today: string, d: Dimensions, finance: boolean): Promise<DashboardData['live']> {
   const scope = admissionScope(d);
-  const count = async (query: SQL) => num((await db.get<{ n: number }>(query))?.n);
+  const count = async (query: SQL) => num((await rawOne<{ n: number }>(db, query))?.n);
   const openLead = sql.raw(`l.status not in ('converted', 'not_interested', 'lost', 'unreachable')`);
   const weekEnd = addDays(today, 6);
   return {
@@ -628,7 +654,7 @@ async function monthlySeries(to: string, d: Dimensions, finance: boolean): Promi
   const from = startOfMonth(addMonths(startOfMonth(to), -11));
   const end = endOfMonth(to);
   const months = eachBucket({ from, to: end }, 'month');
-  const group = async (query: SQL) => new Map((await db.all<{ m: string; n: number }>(query)).map((r) => [r.m, num(r.n)]));
+  const group = async (query: SQL) => new Map((await rawAll<{ m: string; n: number }>(db, query)).map((r) => [r.m, num(r.n)]));
   const leads = await group(sql`select substr(l.enquiry_date, 1, 7) as m, count(*) as n from leads l where l.enquiry_date between ${from} and ${end}${leadScope(d)} group by m`);
   const adms = await group(sql`select substr(admissions.admission_date, 1, 7) as m, count(*) as n from admissions where admissions.admission_date between ${from} and ${end} and admissions.status <> 'cancelled'${admissionScope(d)} group by m`);
   const cash = finance
@@ -640,13 +666,44 @@ async function monthlySeries(to: string, d: Dimensions, finance: boolean): Promi
   return months.map((month) => ({ month, leads: leads.get(month) ?? 0, admissions: adms.get(month) ?? 0, netCollectedMinor: cash ? (cash.get(month) ?? 0) : null }));
 }
 
+async function interviewStatistics(d: Dimensions): Promise<DashboardInterviewStats> {
+  const filter = d.interviewStatus ? sql` where hi.attendance_status = ${d.interviewStatus}` : sql``;
+  const row = await rawOne<{
+    total: number;
+    scheduled: number;
+    attended: number;
+    notAttended: number;
+    rescheduled: number;
+    cancelled: number;
+  }>(
+    db,
+    sql`
+    select count(*) as total,
+           coalesce(sum(case when hi.attendance_status = 'interview_scheduled' then 1 else 0 end), 0) as scheduled,
+           coalesce(sum(case when hi.attendance_status = 'interview_attended' then 1 else 0 end), 0) as attended,
+           coalesce(sum(case when hi.attendance_status = 'interview_not_attended' then 1 else 0 end), 0) as "notAttended",
+           coalesce(sum(case when hi.attendance_status = 'interview_rescheduled' then 1 else 0 end), 0) as rescheduled,
+           coalesce(sum(case when hi.attendance_status = 'interview_cancelled' then 1 else 0 end), 0) as cancelled
+    from hiring_interviews hi${filter}`,
+  );
+  return {
+    total: num(row?.total),
+    scheduled: num(row?.scheduled),
+    attended: num(row?.attended),
+    notAttended: num(row?.notAttended),
+    rescheduled: num(row?.rescheduled),
+    cancelled: num(row?.cancelled),
+  };
+}
+
 async function batchProgress(today: string, d: Dimensions): Promise<DashboardBatchProgress[]> {
   const course = d.courseId ? sql` and b.course_id = ${d.courseId}` : sql``;
-  const rows = await db.all<{ id: string; batchCode: string; name: string; courseName: string; status: string; startDate: string; endDate: string | null; capacity: number; enrolled: number }>(sql`
-    select b.id, b.batch_code as batchCode, b.name, c.name as courseName, b.status, b.start_date as startDate, b.end_date as endDate, b.capacity,
+  const timing = d.batchTiming ? sql` and b.batch_timing = ${d.batchTiming}` : sql``;
+  const rows = await rawAll<{ id: string; batchCode: string; name: string; courseName: string; status: string; batchTiming: string | null; startDate: string; endDate: string | null; capacity: number; enrolled: number }>(db, sql`
+    select b.id, b.batch_code as "batchCode", b.name, c.name as "courseName", b.status, b.batch_timing as "batchTiming", b.start_date as "startDate", b.end_date as "endDate", b.capacity,
            (select count(*) from batch_assignments ba where ba.batch_id = b.id and ba.status = 'active') as enrolled
     from batches b join courses c on c.id = b.course_id
-    where b.status in ('planned', 'enrolling', 'running')${course}
+    where b.status in ('planned', 'enrolling', 'running')${course}${timing}
     order by case b.status when 'running' then 0 when 'enrolling' then 1 else 2 end, b.start_date
     limit 8`);
   return rows.map((r) => {
@@ -663,11 +720,19 @@ async function batchProgress(today: string, d: Dimensions): Promise<DashboardBat
 export async function buildDashboard(q: ReportQuery, options: BuildOptions): Promise<DashboardData> {
   const now = options.now ?? new Date();
   const report = await buildReport(q, { ...options, now, withRows: false });
-  const d: Dimensions = { courseId: q.courseId, leadSourceId: q.leadSourceId, counsellorId: q.counsellorId };
+  const d: Dimensions = {
+    courseId: q.courseId,
+    leadSourceId: q.leadSourceId,
+    counsellorId: q.counsellorId,
+    batchTiming: q.batchTiming,
+    yearOfPassing: q.yearOfPassing,
+    interviewStatus: q.interviewStatus,
+  };
   const today = todayInZone(report.timeZone, now);
   return {
     ...report,
     live: await liveCounts(today, d, options.includeFinance),
+    interviewStats: await interviewStatistics(d),
     monthly: await monthlySeries(report.range.to, d, options.includeFinance),
     batches: await batchProgress(today, d),
   };

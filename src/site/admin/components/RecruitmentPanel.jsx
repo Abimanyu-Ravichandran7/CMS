@@ -4,7 +4,15 @@ import { useToast } from '../../context/ToastContext';
 
 const MODES = [['in_person', 'In person'], ['phone', 'Phone'], ['video', 'Video']];
 const RESULTS = [['scheduled', 'Scheduled'], ['passed', 'Passed'], ['failed', 'Not selected'], ['no_show', 'Did not attend'], ['cancelled', 'Cancelled']];
+const ATTENDANCE_STATUSES = [
+  ['interview_scheduled', 'Interview Scheduled'],
+  ['interview_attended', 'Interview Attended'],
+  ['interview_not_attended', 'Interview Not Attended'],
+  ['interview_rescheduled', 'Interview Rescheduled'],
+  ['interview_cancelled', 'Interview Cancelled'],
+];
 const resultLabel = (r) => (RESULTS.find(([v]) => v === r) || [r, r])[1];
+const attendanceLabel = (s) => (ATTENDANCE_STATUSES.find(([v]) => v === s) || [s, 'Interview Scheduled'])[1];
 const modeLabel = (m) => (MODES.find(([v]) => v === m) || [m, m])[1];
 const when = (iso) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '-');
 
@@ -14,13 +22,19 @@ const toIso = (local) => (local ? new Date(local).toISOString() : '');
 function FeedbackForm({ interview, onSaved }) {
   const toast = useToast();
   const [result, setResult] = useState(interview.result);
+  const [attendanceStatus, setAttendanceStatus] = useState(interview.attendanceStatus || 'interview_scheduled');
   const [rating, setRating] = useState(interview.rating ? String(interview.rating) : '');
   const [feedback, setFeedback] = useState(interview.feedback || '');
   const [saving, setSaving] = useState(false);
   const save = async () => {
     setSaving(true);
     try {
-      await recruitmentApi.updateInterview(interview.id, { result, rating: rating ? Number(rating) : null, feedback: feedback.trim() || null });
+      await recruitmentApi.updateInterview(interview.id, {
+        result,
+        attendanceStatus,
+        rating: rating ? Number(rating) : null,
+        feedback: feedback.trim() || null,
+      });
       toast.success('Interview updated.');
       onSaved();
     } catch (e) {
@@ -32,6 +46,11 @@ function FeedbackForm({ interview, onSaved }) {
   return (
     <div className="admin-form recruit-feedback">
       <div className="recruit-row">
+        <label>Attendance status
+          <select value={attendanceStatus} onChange={(e) => setAttendanceStatus(e.target.value)}>
+            {ATTENDANCE_STATUSES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+          </select>
+        </label>
         <label>Result
           <select value={result} onChange={(e) => setResult(e.target.value)}>{RESULTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
         </label>
@@ -105,6 +124,20 @@ export default function RecruitmentPanel({ applicationId, canUpdate, onChanged }
     }
   };
 
+  const updateAttendanceStatus = async (interview, attendanceStatus) => {
+    setBusy(true);
+    try {
+      await recruitmentApi.updateInterview(interview.id, { attendanceStatus });
+      toast.success(`Status updated to ${attendanceLabel(attendanceStatus)}.`);
+      await load();
+      onChanged?.();
+    } catch (err) {
+      toast.error(err.message || 'Could not update attendance status.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const sendAssessment = async (e) => {
     e.preventDefault();
     setBusy(true);
@@ -131,7 +164,7 @@ export default function RecruitmentPanel({ applicationId, canUpdate, onChanged }
       ) : (
         <div className="admin-table-wrap">
           <table className="admin-table">
-            <thead><tr><th>#</th><th>Round</th><th>When</th><th>Interviewer</th><th>Result</th><th /></tr></thead>
+            <thead><tr><th>#</th><th>Round</th><th>When</th><th>Interviewer</th><th>Attendance</th><th>Result</th><th /></tr></thead>
             <tbody>
               {data.interviews.map((i) => (
                 <tr key={i.id}>
@@ -143,9 +176,23 @@ export default function RecruitmentPanel({ applicationId, canUpdate, onChanged }
                   <td>{when(i.scheduledAt)}</td>
                   <td>{i.interviewerName || '-'}</td>
                   <td>
+                    {canUpdate ? (
+                      <select
+                        aria-label={`Attendance status for ${i.roundName}`}
+                        value={i.attendanceStatus || 'interview_scheduled'}
+                        disabled={busy}
+                        onChange={(e) => updateAttendanceStatus(i, e.target.value)}
+                      >
+                        {ATTENDANCE_STATUSES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                      </select>
+                    ) : (
+                      attendanceLabel(i.attendanceStatus)
+                    )}
+                  </td>
+                  <td>
                     {resultLabel(i.result)}{i.rating ? ` · ${i.rating}/5` : ''}
                     {i.feedback && <span className="admin-sub-line">{i.feedback}</span>}
-                    {editing === i.id && <FeedbackForm interview={i} onSaved={() => { setEditing(null); load(); }} />}
+                    {editing === i.id && <FeedbackForm interview={i} onSaved={() => { setEditing(null); load(); onChanged?.(); }} />}
                   </td>
                   <td>{canUpdate && editing !== i.id && <button type="button" className="admin-icon-btn act-edit" onClick={() => setEditing(i.id)}>Feedback</button>}</td>
                 </tr>

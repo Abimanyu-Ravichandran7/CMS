@@ -15,6 +15,7 @@ import { users } from '../db/schema';
 import { ACCESS_COOKIE, verifyAccessToken } from '../modules/auth/tokens';
 import { accountLinks, permissionsFor, studentPortalBlocked, toPublicUser } from '../modules/users/serialize';
 import { ApiError } from '../utils/ApiError';
+import { first } from '../db/query';
 
 /** Routes a user with a temporary password may still reach. */
 const PASSWORD_CHANGE_ALLOWED = ['/api/v1/auth/'];
@@ -35,7 +36,7 @@ export const authenticate: RequestHandler = async (req, _res, next) => {
       : ApiError.unauthorized('Your session is not valid. Please sign in again.');
   }
 
-  const user = await db.select().from(users).where(eq(users.id, result.claims.sub)).get();
+  const user = first(await db.select().from(users).where(eq(users.id, result.claims.sub)));
   if (!user || !user.isActive || user.tokenVersion !== result.claims.tv) {
     throw new ApiError(401, 'SESSION_REVOKED', 'Your session has ended. Please sign in again.');
   }

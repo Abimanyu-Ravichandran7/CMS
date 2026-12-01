@@ -284,5 +284,6 @@ describe('access', () => {
     expect(d.live.pendingPaymentAdmissions + d.live.activeStudents).toBeGreaterThanOrEqual(1);
     expect(d.live.unassignedStudents).toBe(2); // A1, A2 have no batch
     expect(Array.isArray(d.batches)).toBe(true);
+    expect(d.interviewStats).toMatchObject({ total: 0, scheduled: 0, attended: 0, notAttended: 0, rescheduled: 0, cancelled: 0 });
   });
 });

@@ -8,21 +8,29 @@ import { ALL_PERMISSIONS, type Permission, type Role } from '@ims/shared';
 import type { Express } from 'express';
 import request from 'supertest';
 import { createApp } from '../src/server/app';
-import { db } from '../src/server/db';
+import { db, pool } from '../src/server/db';
 import { runMigrations } from '../src/server/db/migrator';
 import { users, type User } from '../src/server/db/schema';
 import { seedDatabase } from '../src/server/db/seeders';
 import { hashPassword } from '../src/server/modules/auth/password';
 import { loadSettings } from '../src/server/services/settings';
+import { one } from '../src/server/db/query';
 
 export const TEST_PASSWORD = 'Correct-Horse-42';
 
 let app: Express | null = null;
 
-/** Migrate, seed and build the app once per test file. */
+/** Migrate, clear previous rows, seed and build the app once per test file. */
 export async function bootstrap(): Promise<Express> {
   if (app) return app;
   await runMigrations(db);
+  const { rows } = await pool.query<{ tablename: string }>(
+    "select tablename from pg_tables where schemaname = 'public'",
+  );
+  if (rows.length > 0) {
+    const names = rows.map((r) => `"${r.tablename}"`).join(', ');
+    await pool.query(`truncate table ${names} restart identity cascade`);
+  }
   await seedDatabase(db);
   // Tests also call services directly, outside a request.
   await loadSettings();
@@ -46,7 +54,7 @@ export async function createTestUser(options: TestUserOptions = {}): Promise<Use
   cachedHash ??= await hashPassword(TEST_PASSWORD);
   userCounter += 1;
   const role = options.role ?? 'staff';
-  return await db
+  return one(await db
     .insert(users)
     .values({
       name: options.name ?? `Test ${role} ${userCounter}`,
@@ -57,7 +65,7 @@ export async function createTestUser(options: TestUserOptions = {}): Promise<Use
       mustChangePassword: options.mustChangePassword ?? false,
     })
     .returning()
-    .get();
+    );
 }
 
 export type Agent = ReturnType<typeof request.agent>;

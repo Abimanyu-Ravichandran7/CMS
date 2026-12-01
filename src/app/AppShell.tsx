@@ -3,9 +3,10 @@
  * navigation drawer and the command palette.
  */
 
+import { Globe } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Suspense, useCallback, useEffect, useState } from 'react';
-import { useLocation, useOutlet } from 'react-router';
+import { Link, useLocation, useOutlet } from 'react-router';
 import { useAuth } from '@/auth/AuthProvider';
 import { DialogRoot, DrawerContent } from '@/components/ui/Dialog';
 import { LoadingBlock } from '@/components/ui/Feedback';
@@ -103,11 +104,21 @@ export function AppShell() {
       <DialogRoot open={mobileOpen} onOpenChange={setMobileOpen}>
         <DrawerContent side="left" width="md" title={auth.institute?.name ?? 'Qaroo India Private Limited'} description="Navigation" className="sm:max-w-xs">
           <div className="mb-4">
-            <div className="inline-block rounded-xl bg-white/95 px-3 py-1.5 shadow-sm border border-white/20">
+            <Link to="/" onClick={() => setMobileOpen(false)} className="inline-block rounded-xl bg-white/95 px-3 py-1.5 shadow-sm border border-white/20">
               <img src="/logo.png" alt="Qaroo India Private Limited" className="h-7.5 w-auto object-contain" />
-            </div>
+            </Link>
           </div>
           <NavSections sections={visibleSections(auth.viewer)} onNavigate={() => setMobileOpen(false)} />
+          <div className="mt-5 border-t pt-3">
+            <a
+              href="/"
+              onClick={() => setMobileOpen(false)}
+              className="flex h-9 items-center gap-3 rounded-lg px-3 text-sm text-fg-muted transition-colors hover:bg-surface-raised hover:text-fg"
+            >
+              <Globe aria-hidden className="size-4.5 shrink-0" />
+              <span>Public website</span>
+            </a>
+          </div>
         </DrawerContent>
       </DialogRoot>
 

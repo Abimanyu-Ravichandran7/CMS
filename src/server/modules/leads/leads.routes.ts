@@ -12,19 +12,17 @@
  */
 
 import { duplicateQuerySchema, leadListQuerySchema } from '@ims/shared';
-import ExcelJS from 'exceljs';
 import { Router } from 'express';
 import { db } from '../../db';
 import { requirePermission } from '../../middleware/auth';
 import { recordAudit } from '../../services/audit';
 import { instituteToday } from '../../services/clock';
 import { findDuplicates } from '../../services/duplicates';
-import { toCsv } from '../../services/tabular';
+import { buildExportFile } from '../../services/tabular';
 import { contextFrom } from '../../utils/context';
 import { created, ok } from '../../utils/respond';
 import { sendDownload } from '../../utils/sendFile';
 import { paramId, parseQuery } from '../../utils/validate';
-import { sanitizeCell } from '../reports/render/excel';
 import {
   addLeadActivity,
   assignLeads,
@@ -49,25 +47,14 @@ leadsRouter.get('/export', requirePermission('leads:export'), async (req, res) =
   const query = parseQuery(leadListQuerySchema, req);
   const { rows, total } = await leadsForExport(query);
   const ctx = contextFrom(req);
-  const headers = ['Lead code', 'Name', 'Phone', 'Email', 'Enquiry date', 'Source', 'Campaign', 'Ad reference', 'UTM source', 'UTM medium', 'UTM campaign', 'UTM term', 'UTM content', 'Course', 'Counsellor', 'Follow-up date', 'Priority', 'Status', 'Lost reason', 'Converted on', 'Notes'];
-  const values = rows.map((l) => [l.leadCode, l.name, l.phone, l.email, l.enquiryDate, l.sourceName, l.campaignName, l.adReference, l.utmSource, l.utmMedium, l.utmCampaign, l.utmTerm, l.utmContent, l.courseName, l.counsellorName, l.followUpDate, l.priority, l.status.replace(/_/g, ' '), l.lostReason, l.convertedOn, l.notes]);
+  const headers = ['Lead code', 'Name', 'Phone', 'Email', 'Enquiry date', 'Source', 'Campaign', 'Ad reference', 'UTM source', 'UTM medium', 'UTM campaign', 'UTM term', 'UTM content', 'Course', 'Counsellor', 'Follow-up date', 'Year of passing', 'Batch timing', 'Priority', 'Status', 'Lost reason', 'Converted on', 'Notes'];
+  const values = rows.map((l) => [l.leadCode, l.name, l.phone, l.email, l.enquiryDate, l.sourceName, l.campaignName, l.adReference, l.utmSource, l.utmMedium, l.utmCampaign, l.utmTerm, l.utmContent, l.courseName, l.counsellorName, l.followUpDate, l.yearOfPassing, l.batchTiming, l.priority, l.status.replace(/_/g, ' '), l.lostReason, l.convertedOn, l.notes]);
   const stamp = instituteToday();
   await recordAudit(db, ctx, { action: 'export', entityType: 'lead', summary: `Exported ${rows.length} of ${total} leads as ${format.toUpperCase()}`, after: { ...req.query } });
-  if (format === 'csv') {
-    sendDownload(res, { buffer: Buffer.from(toCsv(headers, values), 'utf8'), fileName: `leads-${stamp}.csv`, mimeType: 'text/csv; charset=utf-8' });
-    return;
-  }
-  const wb = new ExcelJS.Workbook();
-  wb.creator = 'Institute OS';
-  const ws = wb.addWorksheet('Leads');
-  ws.addRow(headers).font = { bold: true };
-  for (const row of values) ws.addRow(row.map((v) => (typeof v === 'string' ? sanitizeCell(v) : v)));
-  ws.views = [{ state: 'frozen', ySplit: 1 }];
-  ws.columns.forEach((c) => (c.width = 16));
-  if (rows.length) ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: rows.length + 1, column: headers.length } };
-  if (total > rows.length) ws.addRow([`Showing ${rows.length} of ${total} leads. Narrow the filters to export the rest.`]);
-  const buffer = Buffer.from((await wb.xlsx.writeBuffer()) as ArrayBuffer);
-  sendDownload(res, { buffer, fileName: `leads-${stamp}.xlsx`, mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  sendDownload(
+    res,
+    await buildExportFile({ format, sheetName: 'Leads', fileBase: 'leads', stamp, headers, rows: values, totalRows: total, entityLabel: 'leads' }),
+  );
 });
 
 leadsRouter.get('/board', requirePermission('leads:read'), async (req, res) => {

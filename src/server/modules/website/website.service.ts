@@ -30,6 +30,7 @@ import { ApiError } from '../../utils/ApiError';
 import type { RequestContext } from '../../utils/context';
 import { containsText } from '../../utils/pagination';
 import { CATEGORY_PRESETS, HAS_SLUG, NORMALISE, pageData, type Normalised } from './content';
+import { first, one } from '../../db/query';
 
 /* ------------------------------------------------------------------ *
  * Collections: how each kind of record is addressed and guarded
@@ -58,6 +59,14 @@ export const COLLECTIONS: Record<CmsCollection, CollectionInfo> = {
   careers: { path: 'careers', many: 'jobs', one: 'job', noun: 'vacancy', ...JOBS, orderBy: [asc(cmsEntries.displayOrder), asc(cmsEntries.createdAt)] },
   mou: { path: 'mous', many: 'mous', one: 'mou', noun: 'MOU', ...WEBSITE, orderBy: [desc(cmsEntries.updatedAt)] },
   csr: { path: 'csr', many: 'projects', one: 'project', noun: 'CSR project', ...WEBSITE, orderBy: [desc(cmsEntries.year), asc(cmsEntries.createdAt)] },
+  placement: {
+    path: 'placements',
+    many: 'placements',
+    one: 'placement',
+    noun: 'placement record',
+    ...WEBSITE,
+    orderBy: [asc(cmsEntries.displayOrder), desc(cmsEntries.createdAt)],
+  },
 };
 
 /* ------------------------------------------------------------------ *
@@ -92,7 +101,7 @@ export async function saveImage(ctx: RequestContext, dataUrl: string, database: 
   if (!type) throw ApiError.badRequest('Images must be PNG, JPEG, WebP or GIF files.');
 
   const sha256 = createHash('sha256').update(buffer).digest('hex');
-  const existing = await database.select({ id: cmsMedia.id }).from(cmsMedia).where(eq(cmsMedia.sha256, sha256)).get();
+  const existing = first(await database.select({ id: cmsMedia.id }).from(cmsMedia).where(eq(cmsMedia.sha256, sha256)));
   if (existing) return mediaUrl(existing.id);
 
   const key = newKey('website', type.ext);
@@ -101,8 +110,8 @@ export async function saveImage(ctx: RequestContext, dataUrl: string, database: 
     .insert(cmsMedia)
     .values({ storageKey: key, mimeType: type.mime, sizeBytes: buffer.length, sha256, createdById: ctx.actorId || null })
     .onConflictDoNothing({ target: cmsMedia.sha256 })
-    .run();
-  const row = await database.select({ id: cmsMedia.id }).from(cmsMedia).where(eq(cmsMedia.sha256, sha256)).get();
+    ;
+  const row = first(await database.select({ id: cmsMedia.id }).from(cmsMedia).where(eq(cmsMedia.sha256, sha256)));
   return mediaUrl(row!.id);
 }
 
@@ -126,7 +135,7 @@ export async function storeEmbeddedImages<T>(ctx: RequestContext, value: T, data
 }
 
 export async function readMedia(id: string): Promise<{ buffer: Buffer; mimeType: string } | null> {
-  const row = await db.select().from(cmsMedia).where(eq(cmsMedia.id, id)).get();
+  const row = first(await db.select().from(cmsMedia).where(eq(cmsMedia.id, id)));
   if (!row) return null;
   const buffer = await readStoredFile(row.storageKey);
   return buffer ? { buffer, mimeType: row.mimeType } : null;
@@ -173,16 +182,16 @@ export async function listEntries(collection: CmsCollection, query: EntryQuery, 
     .where(and(...where))
     .orderBy(...info.orderBy)
     .limit(1_000)
-    .all();
+    ;
   return rows.map(entryDto);
 }
 
 async function entryRow(collection: CmsCollection, id: string): Promise<CmsEntry> {
-  const row = await db
+  const row = first(await db
     .select()
     .from(cmsEntries)
     .where(and(eq(cmsEntries.collection, collection), eq(cmsEntries.id, id)))
-    .get();
+    );
   if (!row) throw ApiError.notFound(capitalise(COLLECTIONS[collection].noun));
   return row;
 }
@@ -193,11 +202,11 @@ export async function getEntry(collection: CmsCollection, id: string): Promise<E
 
 /** A published record by its URL name (the public detail pages). */
 export async function publishedBySlug(collection: CmsCollection, slug: string): Promise<EntryDto> {
-  const row = await db
+  const row = first(await db
     .select()
     .from(cmsEntries)
     .where(and(eq(cmsEntries.collection, collection), eq(cmsEntries.slug, slug.toLowerCase()), eq(cmsEntries.status, 'published')))
-    .get();
+    );
   if (!row) throw ApiError.notFound(capitalise(COLLECTIONS[collection].noun));
   return entryDto(row);
 }
@@ -207,11 +216,11 @@ export async function uniqueSlug(database: DbLike, collection: CmsCollection, sl
   const base = slug || 'item';
   for (let n = 1; n < 1_000; n += 1) {
     const candidate = n === 1 ? base : `${base}-${n}`;
-    const clash = await database
+    const clash = first(await database
       .select({ id: cmsEntries.id })
       .from(cmsEntries)
       .where(and(eq(cmsEntries.collection, collection), eq(cmsEntries.slug, candidate), excludeId ? ne(cmsEntries.id, excludeId) : undefined))
-      .get();
+      );
     if (!clash) return candidate;
   }
   throw ApiError.conflict('Could not find a free web address for this record. Please choose another slug.');
@@ -229,7 +238,7 @@ async function prepare(ctx: RequestContext, collection: CmsCollection, body: unk
   // A vacancy may name the assessment its applicants take; it must exist.
   const assessmentId = normalised.data.assessmentId;
   if (collection === 'careers' && typeof assessmentId === 'string' && assessmentId) {
-    if (!(await db.select({ id: assessments.id }).from(assessments).where(eq(assessments.id, assessmentId)).get())) {
+    if (!(first(await db.select({ id: assessments.id }).from(assessments).where(eq(assessments.id, assessmentId))))) {
       throw ApiError.badRequest('The chosen assessment does not exist.');
     }
   }
@@ -247,11 +256,11 @@ export async function createEntry(ctx: RequestContext, collection: CmsCollection
   const row = await db.transaction(async (tx) => {
     const slug = HAS_SLUG[collection] ? await uniqueSlug(tx, collection, n.slug ?? '') : null;
     const data = slug ? { ...n.data, slug } : n.data;
-    const created = await tx
+    const created = one(await tx
       .insert(cmsEntries)
       .values({ collection, slug, title: n.title, status: n.status, displayOrder: n.displayOrder, tag: n.tag, year: n.year, data, createdById: ctx.actorId || null, updatedById: ctx.actorId || null })
       .returning()
-      .get();
+      );
     await recordAudit(tx, ctx, { action: 'create', entityType: `website_${collection}`, entityId: created.id, summary: `Added ${info.noun} "${created.title}"${created.status === 'published' ? ' (published)' : ' (draft)'}` });
     return created;
   });
@@ -265,12 +274,12 @@ export async function updateEntry(ctx: RequestContext, collection: CmsCollection
   const row = await db.transaction(async (tx) => {
     const slug = HAS_SLUG[collection] ? await uniqueSlug(tx, collection, n.slug ?? existing.slug ?? '', id) : null;
     const data = slug ? { ...n.data, slug } : n.data;
-    const updated = await tx
+    const updated = one(await tx
       .update(cmsEntries)
       .set({ slug, title: n.title, status: n.status, displayOrder: n.displayOrder, tag: n.tag, year: n.year, data, updatedById: ctx.actorId || null })
       .where(eq(cmsEntries.id, id))
       .returning()
-      .get();
+      );
     const statusNote = updated.status !== existing.status ? ` and ${updated.status === 'published' ? 'published' : 'unpublished'} it` : '';
     await recordAudit(tx, ctx, { action: 'update', entityType: `website_${collection}`, entityId: id, summary: `Edited ${info.noun} "${updated.title}"${statusNote}` });
     return updated;
@@ -282,12 +291,12 @@ export async function togglePublish(ctx: RequestContext, collection: CmsCollecti
   const existing = await entryRow(collection, id);
   const status: CmsStatus = existing.status === 'published' ? 'draft' : 'published';
   const row = await db.transaction(async (tx) => {
-    const updated = await tx
+    const updated = one(await tx
       .update(cmsEntries)
       .set({ status, data: { ...existing.data, status }, updatedById: ctx.actorId || null })
       .where(eq(cmsEntries.id, id))
       .returning()
-      .get();
+      );
     await recordAudit(tx, ctx, { action: 'status_change', entityType: `website_${collection}`, entityId: id, summary: `${status === 'published' ? 'Published' : 'Unpublished'} ${COLLECTIONS[collection].noun} "${existing.title}"` });
     return updated;
   });
@@ -298,26 +307,26 @@ export async function deleteEntry(ctx: RequestContext, collection: CmsCollection
   const existing = await entryRow(collection, id);
   await db.transaction(async (tx) => {
     // Applications keep the vacancy's title; only the link to the removed record goes.
-    if (collection === 'careers') await tx.update(jobApplications).set({ jobEntryId: null }).where(eq(jobApplications.jobEntryId, id)).run();
-    await tx.delete(cmsEntries).where(eq(cmsEntries.id, id)).run();
+    if (collection === 'careers') await tx.update(jobApplications).set({ jobEntryId: null }).where(eq(jobApplications.jobEntryId, id));
+    await tx.delete(cmsEntries).where(eq(cmsEntries.id, id));
     await recordAudit(tx, ctx, { action: 'delete', entityType: `website_${collection}`, entityId: id, summary: `Removed ${COLLECTIONS[collection].noun} "${existing.title}"`, before: existing.data });
   });
 }
 
 /** Category presets merged with the categories already in use. */
 export async function categories(collection: CmsCollection): Promise<string[]> {
-  const used = await db.selectDistinct({ tag: cmsEntries.tag }).from(cmsEntries).where(eq(cmsEntries.collection, collection)).all();
+  const used = await db.selectDistinct({ tag: cmsEntries.tag }).from(cmsEntries).where(eq(cmsEntries.collection, collection));
   return [...new Set([...(CATEGORY_PRESETS[collection] ?? []), ...used.map((u) => u.tag ?? '').filter((t) => t.trim() !== '')])];
 }
 
 /** Published MOU and CSR project counts, shown on the home and about pages. */
 export async function stats(): Promise<{ mouCount: number; csrCount: number }> {
   const counted = async (collection: CmsCollection) =>
-    (await db
+    (first(await db
       .select({ n: count() })
       .from(cmsEntries)
       .where(and(eq(cmsEntries.collection, collection), eq(cmsEntries.status, 'published')))
-      .get())?.n ?? 0;
+      ))?.n ?? 0;
   return { mouCount: await counted('mou'), csrCount: await counted('csr') };
 }
 
@@ -330,7 +339,7 @@ export function isWebsitePage(value: string): value is WebsitePage {
 }
 
 export async function getPage(page: WebsitePage) {
-  const row = await db.select().from(cmsPages).where(eq(cmsPages.page, page)).get();
+  const row = first(await db.select().from(cmsPages).where(eq(cmsPages.page, page)));
   return {
     content: {
       page,
@@ -341,7 +350,7 @@ export async function getPage(page: WebsitePage) {
 }
 
 export async function listPages() {
-  const rows = await db.select({ page: cmsPages.page, updatedAt: cmsPages.updatedAt }).from(cmsPages).all();
+  const rows = await db.select({ page: cmsPages.page, updatedAt: cmsPages.updatedAt }).from(cmsPages);
   const updated = new Map(rows.map((r) => [r.page, r.updatedAt.toISOString()]));
   return { pages: WEBSITE_PAGES.map((page) => ({ page, updatedAt: updated.get(page) ?? null })) };
 }
@@ -355,7 +364,7 @@ export async function updatePage(ctx: RequestContext, page: WebsitePage, body: u
       .insert(cmsPages)
       .values({ page, data, updatedById: ctx.actorId || null })
       .onConflictDoUpdate({ target: cmsPages.page, set: { data, updatedById: ctx.actorId || null, updatedAt: new Date() } })
-      .run();
+      ;
     await recordAudit(tx, ctx, { action: 'update', entityType: 'website_page', entityId: page, summary: `Edited the ${page} page copy` });
   });
   return await getPage(page);

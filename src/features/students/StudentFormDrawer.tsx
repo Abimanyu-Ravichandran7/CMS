@@ -1,6 +1,7 @@
-import { GENDERS, STUDENT_STATUSES, studentSchema, type DuplicateMatch, type StudentDto, type StudentInput } from '@ims/shared';
+import { GENDERS, getPassingYearOptions, STUDENT_STATUSES, type DuplicateMatch, type StudentDto, type StudentInput } from '@ims/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
+import type { UseFormReturn } from 'react-hook-form';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/Button';
 import { DialogRoot, DrawerContent } from '@/components/ui/Dialog';
@@ -12,10 +13,13 @@ import { handleFormError, useZodForm } from '@/lib/forms';
 import { humanize } from '@/utils/format';
 import { useDuplicateCheck } from '../leads/api';
 import { DuplicateWarning } from '../leads/DuplicateWarning';
+import { studentFullRequiredSchema } from '../shared/requiredForms';
 import { generateTemporaryPassword } from '../staff/permissionGroups';
 
+type StudentFormHandle = UseFormReturn<StudentInput>;
+
 /** The contact fields of a student, reused by the admission form. */
-export function StudentFields({ form }: { form: ReturnType<typeof useZodForm<typeof studentSchema>> }) {
+export function StudentFields({ form }: { form: StudentFormHandle }) {
   const errors = form.formState.errors;
   return (
     <>
@@ -26,24 +30,24 @@ export function StudentFields({ form }: { form: ReturnType<typeof useZodForm<typ
         <Field label="Phone" error={errors.phone?.message} required>
           <Input type="tel" autoComplete="off" {...form.register('phone')} />
         </Field>
-        <Field label="Email" error={errors.email?.message}>
+        <Field label="Email" error={errors.email?.message} required>
           <Input type="email" autoComplete="off" {...form.register('email')} />
         </Field>
-        <Field label="Date of birth" error={errors.dateOfBirth?.message}>
+        <Field label="Date of birth" error={errors.dateOfBirth?.message} required>
           <Input type="date" {...form.register('dateOfBirth')} />
         </Field>
-        <Field label="City" error={errors.city?.message}>
+        <Field label="City" error={errors.city?.message} required>
           <Input {...form.register('city')} />
         </Field>
       </div>
-      <Field label="Address" error={errors.address?.message}>
+      <Field label="Address" error={errors.address?.message} required>
         <Textarea rows={2} {...form.register('address')} />
       </Field>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Emergency contact" error={errors.emergencyContactName?.message}>
+        <Field label="Emergency contact" error={errors.emergencyContactName?.message} required>
           <Input {...form.register('emergencyContactName')} />
         </Field>
-        <Field label="Emergency phone" error={errors.emergencyContactPhone?.message}>
+        <Field label="Emergency phone" error={errors.emergencyContactPhone?.message} required>
           <Input type="tel" {...form.register('emergencyContactPhone')} />
         </Field>
       </div>
@@ -52,25 +56,29 @@ export function StudentFields({ form }: { form: ReturnType<typeof useZodForm<typ
 }
 
 /** Background, guardian and status: the full profile, edited from the drawer. */
-function StudentProfileFields({ form, isEdit }: { form: ReturnType<typeof useZodForm<typeof studentSchema>>; isEdit: boolean }) {
+function StudentProfileFields({ form, isEdit }: { form: StudentFormHandle; isEdit: boolean }) {
   const errors = form.formState.errors;
   return (
     <>
       <FormSection title="Background">
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Gender" error={errors.gender?.message}>
-            <Select placeholder="Not set" options={GENDERS.map((g) => ({ value: g, label: g === 'undisclosed' ? 'Prefer not to say' : humanize(g) }))} {...form.register('gender')} />
+          <Field label="Gender" error={errors.gender?.message} required>
+            <Select placeholder="Select gender…" options={GENDERS.map((g) => ({ value: g, label: g === 'undisclosed' ? 'Prefer not to say' : humanize(g) }))} {...form.register('gender')} />
           </Field>
-          <Field label="Highest qualification" error={errors.qualification?.message}>
+          <Field label="Highest qualification" error={errors.qualification?.message} required>
             <Input placeholder="B.Com, Diploma in EEE" {...form.register('qualification')} />
           </Field>
-          <Field label="Year of passing" error={errors.yearOfPassing?.message}>
-            <Input type="number" inputMode="numeric" min={1950} max={2100} {...form.register('yearOfPassing')} />
+          <Field label="Year of passing" error={errors.yearOfPassing?.message} required>
+            <Select
+              placeholder="Select year…"
+              options={getPassingYearOptions(Number(form.watch('yearOfPassing')) || undefined).map((y) => ({ value: String(y), label: String(y) }))}
+              {...form.register('yearOfPassing')}
+            />
           </Field>
-          <Field label="State" error={errors.state?.message}>
+          <Field label="State" error={errors.state?.message} required>
             <Input {...form.register('state')} />
           </Field>
-          <Field label="PIN code" error={errors.pincode?.message}>
+          <Field label="PIN code" error={errors.pincode?.message} required>
             <Input inputMode="numeric" {...form.register('pincode')} />
           </Field>
           {isEdit && (
@@ -82,10 +90,10 @@ function StudentProfileFields({ form, isEdit }: { form: ReturnType<typeof useZod
       </FormSection>
       <FormSection title="Parent or guardian">
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Name" error={errors.guardianName?.message}>
+          <Field label="Name" error={errors.guardianName?.message} required>
             <Input {...form.register('guardianName')} />
           </Field>
-          <Field label="Phone" error={errors.guardianPhone?.message}>
+          <Field label="Phone" error={errors.guardianPhone?.message} required>
             <Input type="tel" {...form.register('guardianPhone')} />
           </Field>
         </div>
@@ -126,7 +134,7 @@ interface StudentFormDrawerProps {
 export function StudentFormDrawer({ student, open, onOpenChange, onSaved }: StudentFormDrawerProps) {
   const queryClient = useQueryClient();
   const defaults = useMemo(() => studentDefaults(student), [student]);
-  const form = useZodForm(studentSchema, { defaultValues: defaults });
+  const form = useZodForm(studentFullRequiredSchema, { defaultValues: defaults }) as unknown as StudentFormHandle;
   const [conflict, setConflict] = useState<DuplicateMatch[] | null>(null);
   const [enablePortal, setEnablePortal] = useState(true);
   const [portalPassword, setPortalPassword] = useState(generateTemporaryPassword);

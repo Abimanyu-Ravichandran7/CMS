@@ -7,6 +7,8 @@ import Seo from '../components/Seo.jsx';
 import { Shimmer, EmptyState, ErrorState } from '../components/ui/States';
 import { learningApi } from '../api/learningApi.js';
 import { contentApi } from '../api/contentApi.js';
+import { placementApi } from '../api/placementApi.js';
+import PlacementShowcase from '../components/PlacementShowcase.jsx';
 import TiltCard from '../components/TiltCard.jsx';
 import PageHero from '../components/PageHero';
 import { PAGE_META, SEO_PAGES, buildBreadcrumbSchema } from '../data/seoData.js';
@@ -38,6 +40,8 @@ export default function LearningPrograms({ isCourseHub }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [content, setContent] = useState({});
+  const [placements, setPlacements] = useState([]);
+  const [placementsLoading, setPlacementsLoading] = useState(true);
   const [filter, setFilter] = useState('All');
   const aliveRef = useRef(true);
 
@@ -58,6 +62,12 @@ export default function LearningPrograms({ isCourseHub }) {
       .get('learning', { credentials: 'omit' })
       .then((res) => { if (aliveRef.current) setContent(res?.data?.content?.data || {}); })
       .catch(() => {});
+    setPlacementsLoading(true);
+    placementApi
+      .list()
+      .then((res) => { if (aliveRef.current) setPlacements(res?.data?.placements || []); })
+      .catch(() => { if (aliveRef.current) setPlacements([]); })
+      .finally(() => { if (aliveRef.current) setPlacementsLoading(false); });
     return () => { aliveRef.current = false; };
   }, [reload]);
 
@@ -240,6 +250,8 @@ export default function LearningPrograms({ isCourseHub }) {
             ))}
           </Row>
         </div>
+
+        <PlacementShowcase placements={placements} loading={placementsLoading} />
 
         <div className="mt-5 pt-4 reveal text-center">
           <p className="eyebrow">Ready to upskill?</p>

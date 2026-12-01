@@ -1,4 +1,4 @@
-import { PAYMENT_METHODS, TRANSACTION_STATUSES, type PaymentDto } from '@ims/shared';
+import { PAYMENT_METHODS, PAYMENT_TYPES, TRANSACTION_STATUSES, type PaymentDto } from '@ims/shared';
 import { Plus, Receipt, Undo2 } from 'lucide-react';
 import { useCallback, useState } from 'react';
 import { useAuth } from '@/auth/AuthProvider';
@@ -17,8 +17,9 @@ import { toOptions, useActionParam, useCourses, useUserOptions } from '../shared
 import { usePayments } from './api';
 import { ReceiptDialog } from './ReceiptDialog';
 import { RecordPaymentDialog } from './RecordPaymentDialog';
+import { ExportMenu } from '../import/ExportMenu';
 
-const FILTERS = ['from', 'to', 'method', 'status', 'direction', 'courseId', 'recordedById'] as const;
+const FILTERS = ['from', 'to', 'method', 'paymentType', 'status', 'direction', 'courseId', 'recordedById'] as const;
 
 export function PaymentsPage() {
   const auth = useAuth();
@@ -73,7 +74,12 @@ export function PaymentsPage() {
         title="Fees & payments"
         description="Every receipt, refund and reversal. Totals cover the whole filtered set, counting only succeeded transactions."
         breadcrumbs={[{ label: 'Finance' }, { label: 'Fees & payments' }]}
-        actions={auth.can('payments:write') && <Button onClick={openNew}><Plus aria-hidden className="size-4" /> Record payment</Button>}
+        actions={
+          <div className="flex flex-wrap gap-2">
+            <ExportMenu endpoint="/payments/export" fileBase="payments" query={list.query} />
+            {auth.can('payments:write') && <Button onClick={openNew}><Plus aria-hidden className="size-4" /> Record payment</Button>}
+          </div>
+        }
       />
 
       <div className="stagger mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -88,6 +94,7 @@ export function PaymentsPage() {
         <DateFilter label="From" value={list.filters.from} onChange={(v) => list.setFilter('from', v)} max={list.filters.to || undefined} />
         <DateFilter label="To" value={list.filters.to} onChange={(v) => list.setFilter('to', v)} min={list.filters.from || undefined} />
         <FilterSelect label="Method" value={list.filters.method} onChange={(v) => list.setFilter('method', v)} options={PAYMENT_METHODS.map((m) => ({ value: m, label: humanize(m) }))} />
+        <FilterSelect label="Type" value={list.filters.paymentType} onChange={(v) => list.setFilter('paymentType', v)} options={PAYMENT_TYPES.map((t) => ({ value: t, label: humanize(t) }))} />
         <FilterSelect label="Status" value={list.filters.status} onChange={(v) => list.setFilter('status', v)} options={TRANSACTION_STATUSES.map((m) => ({ value: m, label: humanize(m) }))} />
         <FilterSelect label="Direction" value={list.filters.direction} onChange={(v) => list.setFilter('direction', v)} options={[{ value: 'in', label: 'Receipts' }, { value: 'refund', label: 'Refunds' }]} />
         <FilterSelect label="Course" value={list.filters.courseId} onChange={(v) => list.setFilter('courseId', v)} options={toOptions(courses.data)} />

@@ -50,13 +50,13 @@ export async function saveReceiptImage(ctx: RequestContext, kind: ReceiptImageKi
   if (!type) throw ApiError.badRequest('Only PNG or JPEG images can be printed on bills.');
   const key = newKey('branding', type.ext);
   await saveFile(key, buffer);
-  await db.update(instituteSettings).set({ [column[kind]]: key, updatedById: ctx.actorId || null }).where(eq(instituteSettings.id, INSTITUTE_SETTINGS_ID)).run();
+  await db.update(instituteSettings).set({ [column[kind]]: key, updatedById: ctx.actorId || null }).where(eq(instituteSettings.id, INSTITUTE_SETTINGS_ID));
   await recordAudit(db, ctx, { action: 'update', entityType: 'settings', entityId: INSTITUTE_SETTINGS_ID, summary: `Uploaded the receipt ${kind} image` });
   await loadSettings();
 }
 
 export async function clearReceiptImage(ctx: RequestContext, kind: ReceiptImageKind): Promise<void> {
-  await db.update(instituteSettings).set({ [column[kind]]: null, updatedById: ctx.actorId || null }).where(eq(instituteSettings.id, INSTITUTE_SETTINGS_ID)).run();
+  await db.update(instituteSettings).set({ [column[kind]]: null, updatedById: ctx.actorId || null }).where(eq(instituteSettings.id, INSTITUTE_SETTINGS_ID));
   await recordAudit(db, ctx, { action: 'update', entityType: 'settings', entityId: INSTITUTE_SETTINGS_ID, summary: `Removed the receipt ${kind} image` });
   await loadSettings();
 }

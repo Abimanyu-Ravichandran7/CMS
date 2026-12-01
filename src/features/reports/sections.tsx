@@ -3,7 +3,17 @@
  * is defined, labelled and drawn the same way on both.
  */
 
-import { REPORT_PERIODS, REPORT_TYPES, type AgeingBucket, type DateRange, type ReportDataset } from '@ims/shared';
+import {
+  BATCH_TIMINGS,
+  getPassingYearOptions,
+  INTERVIEW_ATTENDANCE_LABELS,
+  INTERVIEW_ATTENDANCE_STATUSES,
+  REPORT_PERIODS,
+  REPORT_TYPES,
+  type AgeingBucket,
+  type DateRange,
+  type ReportDataset,
+} from '@ims/shared';
 import { ClipboardList, HandCoins, Megaphone, Percent, Scale, TriangleAlert, UserCheck, Wallet } from 'lucide-react';
 import { useAuth } from '@/auth/AuthProvider';
 import { BarList } from '@/components/charts/BarList';
@@ -78,6 +88,21 @@ export function ReportFilterBar({
       <FilterSelect label="Course" value={values.courseId} onChange={(v) => set({ courseId: v })} options={toOptions(courses.data)} />
       <FilterSelect label="Lead source" value={values.leadSourceId} onChange={(v) => set({ leadSourceId: v })} options={toOptions(sources.data)} />
       <FilterSelect label="Counsellor" value={values.counsellorId} onChange={(v) => set({ counsellorId: v })} options={toOptions(people.data)} />
+      <FilterSelect label="Batch timing" value={values.batchTiming} onChange={(v) => set({ batchTiming: v })} options={BATCH_TIMINGS.map((t) => ({ value: t, label: t }))} />
+      <FilterSelect
+        label="Year of passing"
+        value={values.yearOfPassing}
+        onChange={(v) => set({ yearOfPassing: v })}
+        options={getPassingYearOptions().map((y) => ({ value: String(y), label: String(y) }))}
+      />
+      {mode === 'dashboard' && (
+        <FilterSelect
+          label="Interview status"
+          value={values.interviewStatus}
+          onChange={(v) => set({ interviewStatus: v })}
+          options={INTERVIEW_ATTENDANCE_STATUSES.map((s) => ({ value: s, label: INTERVIEW_ATTENDANCE_LABELS[s] }))}
+        />
+      )}
       <ResetFilters onReset={reset} disabled={!isFiltered && !custom && !values.reference && values.period === 'this_month' && values.type === 'monthly'} />
     </Toolbar>
   );

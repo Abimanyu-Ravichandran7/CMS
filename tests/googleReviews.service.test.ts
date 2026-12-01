@@ -65,4 +65,57 @@ describe('the Places API call', () => {
     }) as unknown as typeof fetch;
     await expect(googleReviews({ apiKey: 'k', placeId: PLACE, fetchImpl: silent })).rejects.toMatchObject({ code: 'GOOGLE_UNAVAILABLE' });
   });
+
+  it('filters to 5-star reviews only and sorts newest first when requested', async () => {
+    const fetchImpl = google({
+      displayName: { text: 'Qaroo India Private Limited' },
+      rating: 4.8,
+      userRatingCount: 50,
+      reviews: [
+        { rating: 4, text: { text: 'Four star' }, publishTime: '2026-11-29T10:00:00Z', authorAttribution: { displayName: 'A' } },
+        { rating: 5, text: { text: 'Older 5 star' }, publishTime: '2026-11-20T10:00:00Z', authorAttribution: { displayName: 'B' } },
+        { rating: 5, text: { text: 'Newest 5 star' }, publishTime: '2026-11-30T10:00:00Z', authorAttribution: { displayName: 'C' } },
+      ],
+    });
+    const out = await googleReviews({ apiKey: 'secret-key', placeId: PLACE, minRating: 5, newestFirst: true, fetchImpl });
+    if (!out.enabled) throw new Error('expected enabled');
+    expect(out.reviews.map((r) => r.author)).toEqual(['C', 'B']);
+    expect(out.reviews.every((r) => r.rating === 5)).toBe(true);
+  });
+
+  it('resolves Place ID automatically when only GOOGLE_PLACES_API_KEY is supplied', async () => {
+    const fetchImpl = vi.fn(async (url: string) => {
+      if (url.includes('places:searchText')) {
+        return new Response(JSON.stringify({ places: [{ id: PLACE, displayName: { text: 'Qaroo India Private Limited' } }] }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      return new Response(
+        JSON.stringify({
+          displayName: { text: 'Qaroo India Private Limited' },
+          rating: 4.9,
+          userRatingCount: 80,
+          reviews: [{ rating: 5, text: { text: 'Awesome' }, authorAttribution: { displayName: 'Student' } }],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    }) as unknown as typeof fetch;
+
+    const prevPlaceId = process.env.GOOGLE_PLACE_ID;
+    delete process.env.GOOGLE_PLACE_ID;
+    try {
+      const out = await googleReviews({
+        apiKey: 'secret-key',
+        businessQuery: 'Qaroo India Private Limited AutoTest',
+        minRating: 5,
+        fetchImpl,
+      });
+      if (!out.enabled) throw new Error('expected enabled');
+      expect(out.name).toBe('Qaroo India Private Limited');
+      expect(out.reviews).toHaveLength(1);
+    } finally {
+      if (prevPlaceId !== undefined) process.env.GOOGLE_PLACE_ID = prevPlaceId;
+    }
+  });
 });

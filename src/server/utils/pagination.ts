@@ -9,15 +9,14 @@ export function paginated<T>(items: T[], total: number, page: number, limit: num
   return { items, page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) };
 }
 
-/** Escape LIKE wildcards in user input so "50%" searches for a literal percent. */
+/** Escape ILIKE wildcards in user input so "50%" searches for a literal percent. */
 export function likePattern(term: string): string {
   return `%${term.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 }
 
 /**
- * Case-insensitive "contains" match. SQLite's LIKE has no default escape
- * character, so the ESCAPE clause is what makes likePattern's escaping work.
+ * Case-insensitive "contains" match in PostgreSQL.
  */
 export function containsText(column: SQLWrapper, term: string): SQL {
-  return sql`${column} like ${likePattern(term)} escape '\\'`;
+  return sql`${column} ilike ${likePattern(term)} escape '\\'`;
 }

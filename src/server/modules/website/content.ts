@@ -8,7 +8,14 @@
  * this site -- a "javascript:" link typed into a field never reaches a page.
  */
 
-import { JOB_EMPLOYMENT_TYPES, MOU_CATEGORIES, CSR_CATEGORIES, type CmsCollection, type CmsStatus } from '@ims/shared';
+import {
+  JOB_EMPLOYMENT_TYPES,
+  MOU_CATEGORIES,
+  CSR_CATEGORIES,
+  PLACEMENT_TRACK_CATEGORIES,
+  type CmsCollection,
+  type CmsStatus,
+} from '@ims/shared';
 import { ApiError } from '../../utils/ApiError';
 
 type Doc = Record<string, unknown>;
@@ -265,12 +272,61 @@ function csr(b: Doc): Normalised {
   return { data, title, slug: null, status: data.status, displayOrder: 0, tag: tag || null, year };
 }
 
-export const NORMALISE: Record<CmsCollection, (body: Doc) => Normalised> = { learning, business, careers, mou, csr };
+function placement(b: Doc): Normalised {
+  const name = text(b.name || b.title, 200);
+  if (!name.trim()) throw ApiError.badRequest('Student name is required');
+  const role = text(b.role || b.designation, 200);
+  if (!role.trim()) throw ApiError.badRequest('Placed role is required');
+  const tag = tagOf(b.tag || b.category);
+  const templateStyle = b.templateStyle === 'framed' ? 'framed' : 'poster';
+  const img = image(b.image);
+  if (!img) throw ApiError.badRequest('Placement image is required');
+  const data = {
+    name,
+    role,
+    company: text(b.company, 200),
+    tag,
+    quote: text(b.quote, 500),
+    image: img,
+    templateStyle,
+    displayOrder: order(b.displayOrder),
+    status: statusOf(b.status),
+  };
+  return {
+    data,
+    title: name,
+    slug: null,
+    status: data.status,
+    displayOrder: data.displayOrder,
+    tag: tag || null,
+    year: null,
+  };
+}
+
+export const NORMALISE: Record<CmsCollection, (body: Doc) => Normalised> = {
+  learning,
+  business,
+  careers,
+  mou,
+  csr,
+  placement,
+};
 
 /** Collections whose records have their own page (and so a slug). */
-export const HAS_SLUG: Record<CmsCollection, boolean> = { learning: true, business: true, careers: true, mou: false, csr: false };
+export const HAS_SLUG: Record<CmsCollection, boolean> = {
+  learning: true,
+  business: true,
+  careers: true,
+  mou: false,
+  csr: false,
+  placement: false,
+};
 
-export const CATEGORY_PRESETS: Partial<Record<CmsCollection, readonly string[]>> = { mou: MOU_CATEGORIES, csr: CSR_CATEGORIES };
+export const CATEGORY_PRESETS: Partial<Record<CmsCollection, readonly string[]>> = {
+  mou: MOU_CATEGORIES,
+  csr: CSR_CATEGORIES,
+  placement: PLACEMENT_TRACK_CATEGORIES,
+};
 
 /**
  * Page copy: any JSON object the page editor sends, reduced to plain values

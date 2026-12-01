@@ -8,9 +8,18 @@
  *     breakdown), so balances and instalments stay right.
  */
 
-import { amountInWords, FEE_HEAD_LABELS, FEE_HEADS, PAYMENT_METHODS, todayInZone, toMinor, type FeeHead } from '@ims/shared';
+import {
+  amountInWords,
+  DEFAULT_RECEIPT_TERMS,
+  FEE_HEAD_LABELS,
+  FEE_HEADS,
+  PAYMENT_METHODS,
+  todayInZone,
+  toMinor,
+  type FeeHead,
+} from '@ims/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Download, FileText, Plus, Search } from 'lucide-react';
+import { Download, Eye, FileText, Plus, Printer, RotateCcw, Search } from 'lucide-react';
 import { useDeferredValue, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { useAuth } from '@/auth/AuthProvider';
@@ -18,6 +27,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { DialogContent, DialogRoot } from '@/components/ui/Dialog';
 import { EmptyState, ErrorState, LoadingBlock } from '@/components/ui/Feedback';
 import { Field } from '@/components/ui/Field';
 import { Input, Select, Textarea } from '@/components/ui/Input';
@@ -27,6 +37,7 @@ import { SegmentedItem, SegmentedList } from '@/components/ui/Segmented';
 import { api, ApiRequestError, fetchFile, saveBlob } from '@/lib/api';
 import { date, getFormatConfig, humanize, money } from '@/utils/format';
 import { RecordPaymentDialog } from '../payments/RecordPaymentDialog';
+import { ReceiptTemplate, ReceiptTemplatePreview } from './ReceiptTemplate';
 
 interface Bill {
   id: string;
@@ -38,11 +49,14 @@ interface Bill {
   phone: string | null;
   feeHeads: { head: string; amountMinor: number }[];
   totalMinor: number;
+  amountInWords?: string;
   method: string;
   referenceNumber: string | null;
   notes: string | null;
+  terms?: string | null;
   status: 'draft' | 'issued' | 'cancelled';
   cancelReason: string | null;
+  verifyUrl?: string | null;
 }
 
 const METHODS = PAYMENT_METHODS.filter((m) => m !== 'finance_disbursement');
@@ -59,9 +73,22 @@ interface FormState {
   method: string;
   referenceNumber: string;
   notes: string;
+  terms: string;
 }
 
-const blank = (today: string): FormState => ({ billDate: today, billNumber: '', payerName: '', courseName: '', address: '', phone: '', heads: {}, method: 'cash', referenceNumber: '', notes: '' });
+const blank = (today: string, defaultTerms: string): FormState => ({
+  billDate: today,
+  billNumber: '',
+  payerName: '',
+  courseName: '',
+  address: '',
+  phone: '',
+  heads: {},
+  method: 'cash',
+  referenceNumber: '',
+  notes: '',
+  terms: defaultTerms,
+});
 
 function minorOf(value: string | undefined): number {
   try {
@@ -71,9 +98,17 @@ function minorOf(value: string | undefined): number {
   }
 }
 
-async function download(bill: Bill) {
+async function download(bill: Bill, print = false) {
   try {
-    saveBlob(await fetchFile(`/bills/${bill.id}/pdf`, { fallbackName: `receipt-${bill.billNumber}.pdf` }));
+    const file = await fetchFile(`/bills/${bill.id}/pdf`, { fallbackName: `receipt-${bill.billNumber}.pdf` });
+    if (print) {
+      const url = URL.createObjectURL(file.blob);
+      const win = window.open(url, '_blank', 'noopener');
+      if (!win) saveBlob(file);
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } else {
+      saveBlob(file);
+    }
   } catch (error) {
     toast.error(error instanceof Error ? error.message : 'Could not download the bill');
   }
@@ -83,12 +118,14 @@ export function BillGeneratorPage() {
   const auth = useAuth();
   const queryClient = useQueryClient();
   const today = todayInZone(getFormatConfig().timeZone);
+  const defaultTerms = auth.institute?.receiptTerms?.trim() || DEFAULT_RECEIPT_TERMS;
   const [mode, setMode] = useState<'walk-in' | 'student'>('walk-in');
-  const [form, setForm] = useState<FormState>(() => blank(today));
+  const [form, setForm] = useState<FormState>(() => blank(today, defaultTerms));
   const [editingDraft, setEditingDraft] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [paymentOpen, setPaymentOpen] = useState(false);
   const [cancelling, setCancelling] = useState<Bill | null>(null);
+  const [previewBill, setPreviewBill] = useState<Bill | null>(null);
   const [q, setQ] = useState('');
   const term = useDeferredValue(q.trim());
 
@@ -108,11 +145,12 @@ export function BillGeneratorPage() {
     method: form.method,
     referenceNumber: form.referenceNumber || undefined,
     notes: form.notes || undefined,
+    terms: form.terms.trim() || undefined,
     ...(form.billNumber.trim() ? { billNumber: Number(form.billNumber) } : {}),
   });
 
   const reset = () => {
-    setForm(blank(today));
+    setForm(blank(today, defaultTerms));
     setEditingDraft(null);
     setError(null);
     void queryClient.invalidateQueries({ queryKey: ['bills'] });
@@ -173,6 +211,7 @@ export function BillGeneratorPage() {
       method: b.method,
       referenceNumber: b.referenceNumber ?? '',
       notes: b.notes ?? '',
+      terms: b.terms?.trim() || defaultTerms,
     });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -201,7 +240,7 @@ export function BillGeneratorPage() {
           </CardContent>
         </Card>
       ) : (
-        <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(380px,500px)]">
           <Card>
             <CardHeader>
               <CardTitle>{editingDraft ? 'Draft bill' : 'New bill'}</CardTitle>
@@ -234,6 +273,27 @@ export function BillGeneratorPage() {
                 </div>
               </fieldset>
               <Field label="Note"><Textarea rows={2} value={form.notes} onChange={(e) => set({ notes: e.target.value })} /></Field>
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-medium text-fg">Terms &amp; conditions</span>
+                  <button
+                    type="button"
+                    onClick={() => set({ terms: defaultTerms })}
+                    className="inline-flex items-center gap-1 text-xs text-fg-muted transition-colors hover:text-primary"
+                  >
+                    <RotateCcw aria-hidden className="size-3" />
+                    Reset default terms
+                  </button>
+                </div>
+                <Textarea
+                  aria-label="Terms & conditions"
+                  rows={6}
+                  value={form.terms}
+                  onChange={(e) => set({ terms: e.target.value })}
+                  placeholder="UPPERCASE lines print as headings; '1. ...' lines print as numbered clauses."
+                />
+                <p className="text-xs text-fg-subtle">Printed in two balanced columns on the receipt template (CAPITALISED lines become headings).</p>
+              </div>
               <div className="flex flex-wrap gap-2">
                 <Button loading={issue.isPending} disabled={!valid} onClick={() => issue.mutate()}><Download aria-hidden className="size-4" /> Save & download</Button>
                 <Button variant="secondary" loading={saveDraft.isPending} disabled={!valid} onClick={() => saveDraft.mutate()}>Save draft</Button>
@@ -242,23 +302,29 @@ export function BillGeneratorPage() {
             </CardContent>
           </Card>
 
-          <Card aria-label="Bill preview">
-            <CardHeader><CardTitle>Preview</CardTitle></CardHeader>
-            <CardContent className="space-y-2 text-sm">
-              <p className="text-fg-muted">Received with thanks from</p>
-              <p className="text-base font-semibold text-fg">{form.payerName || '—'}</p>
-              {(form.courseName || form.address) && <p className="text-xs text-fg-muted">{[form.courseName, form.address].filter(Boolean).join(' · ')}</p>}
-              <ul className="divide-y rounded-control border">
-                {lines.map((l) => (
-                  <li key={l.head} className="flex justify-between px-3 py-1.5">
-                    <span>{FEE_HEAD_LABELS[l.head as FeeHead]}</span>
-                    <span className="tabular-nums">{Number.isFinite(l.amountMinor) ? money(l.amountMinor) : '?'}</span>
-                  </li>
-                ))}
-                <li className="flex justify-between px-3 py-1.5 font-semibold"><span>Total</span><span className="tabular-nums">{Number.isFinite(total) ? money(total) : 'invalid'}</span></li>
-              </ul>
-              {words && <p className="text-xs text-fg-muted">{words}</p>}
-              <p className="text-xs text-fg-muted">{humanize(form.method)}{form.referenceNumber ? ` · ${form.referenceNumber}` : ''} · {date(form.billDate)}</p>
+          <Card aria-label="Bill preview" className="self-start">
+            <CardHeader>
+              <CardTitle>Receipt preview</CardTitle>
+              <CardDescription>Live A4 template matching the digital receipt design.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <ReceiptTemplatePreview
+                institute={auth.institute}
+                data={{
+                  billNumber: form.billNumber.trim() || 'DRAFT',
+                  billDate: form.billDate,
+                  payerName: form.payerName,
+                  courseName: form.courseName || null,
+                  address: form.address || null,
+                  feeHeads: lines.map((l) => ({ head: l.head, amountMinor: Number.isFinite(l.amountMinor) ? l.amountMinor : 0 })),
+                  totalMinor: Number.isFinite(total) ? total : 0,
+                  amountInWords: words || 'Rupees Zero Only',
+                  method: form.method,
+                  referenceNumber: form.referenceNumber || null,
+                  notes: form.notes || null,
+                  terms: form.terms,
+                }}
+              />
             </CardContent>
           </Card>
         </div>
@@ -310,7 +376,10 @@ export function BillGeneratorPage() {
                               <Button size="sm" variant="ghost" onClick={() => removeDraft.mutate(b.id)}>Delete</Button>
                             </>
                           ) : (
-                            <Button size="sm" variant="secondary" onClick={() => void download(b)}>PDF</Button>
+                            <>
+                              <Button size="sm" variant="secondary" onClick={() => setPreviewBill(b)}><Eye aria-hidden className="size-3.5" /> View</Button>
+                              <Button size="sm" variant="secondary" onClick={() => void download(b)}><Download aria-hidden className="size-3.5" /> PDF</Button>
+                            </>
                           )}
                           {b.status === 'issued' && <Button size="sm" variant="ghost" onClick={() => setCancelling(b)}>Cancel</Button>}
                         </div>
@@ -325,6 +394,50 @@ export function BillGeneratorPage() {
       </Card>
 
       <RecordPaymentDialog open={paymentOpen} onOpenChange={setPaymentOpen} />
+      <DialogRoot open={previewBill !== null} onOpenChange={(o) => !o && setPreviewBill(null)}>
+        <DialogContent
+          title={previewBill ? `Receipt ${previewBill.billNumber ?? 'Draft'}` : 'Receipt'}
+          size="lg"
+          footer={
+            previewBill && (
+              <>
+                <Button variant="secondary" onClick={() => void download(previewBill, true)}>
+                  <Printer aria-hidden className="size-4" /> Print PDF
+                </Button>
+                <Button onClick={() => void download(previewBill)}>
+                  <Download aria-hidden className="size-4" /> Download PDF
+                </Button>
+              </>
+            )
+          }
+        >
+          {previewBill && (
+            <div className="overflow-x-auto">
+              <div className="mx-auto w-fit">
+                <ReceiptTemplate
+                  institute={auth.institute}
+                  data={{
+                    billNumber: previewBill.billNumber,
+                    billDate: previewBill.billDate,
+                    payerName: previewBill.payerName,
+                    courseName: previewBill.courseName,
+                    address: previewBill.address,
+                    feeHeads: previewBill.feeHeads,
+                    totalMinor: previewBill.totalMinor,
+                    amountInWords: previewBill.amountInWords ?? amountInWords(previewBill.totalMinor),
+                    method: previewBill.method,
+                    referenceNumber: previewBill.referenceNumber,
+                    notes: previewBill.notes,
+                    terms: previewBill.terms,
+                    status: previewBill.status,
+                    verifyUrl: previewBill.verifyUrl,
+                  }}
+                />
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </DialogRoot>
       <ConfirmDialog
         open={cancelling !== null}
         onOpenChange={(o) => !o && setCancelling(null)}

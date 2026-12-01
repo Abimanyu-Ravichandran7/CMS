@@ -12,6 +12,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { db } from '../src/server/db';
 import { users } from '../src/server/db/schema';
 import { bootstrap, clientWith, ownerClient, TEST_PASSWORD, type Client } from './support';
+import { first } from '../src/server/db/query';
 
 let app: Awaited<ReturnType<typeof bootstrap>>;
 let owner: Client;
@@ -25,11 +26,13 @@ function apply(fields: Record<string, string>) {
   return req;
 }
 
-/** Sign in as a candidate; returns an agent with its CSRF header ready. */
-async function candidateSession(email: string, password: string) {
+async function candidateSession(email: string, password: string, assessmentId?: string) {
   const agent = request.agent(app);
   const csrf = (await agent.get('/api/v1/auth/csrf').expect(200)).body.data.csrfToken as string;
-  const res = await agent.post('/api/v1/auth/login').set('X-CSRF-Token', csrf).send({ email, password });
+  const res = await agent
+    .post('/api/v1/auth/login')
+    .set('X-CSRF-Token', csrf)
+    .send({ email, password, portal: 'interview', ...(assessmentId ? { assessmentId } : {}) });
   return { agent, csrf, res };
 }
 
@@ -55,7 +58,7 @@ describe('candidate login from the careers form', () => {
     const phone = uniquePhone();
     await apply({ name: 'Meena R', email, phone }).expect(201);
 
-    const user = await db.select().from(users).where(eq(users.email, email.toLowerCase())).get();
+    const user = first(await db.select().from(users).where(eq(users.email, email.toLowerCase())));
     expect(user).toMatchObject({ accountType: 'candidate', isActive: true, mustChangePassword: false, permissions: [] });
 
     const plain = await candidateSession(email.toLowerCase(), phone);
@@ -84,11 +87,11 @@ describe('candidate login from the careers form', () => {
 
   it('leaves staff, faculty and student accounts untouched, and tells HR', async () => {
     const staff = await clientWith(app, { permissions: ['leads:read'] });
-    const before = await db.select({ hash: users.passwordHash, type: users.accountType }).from(users).where(eq(users.id, staff.user.id)).get();
+    const before = first(await db.select({ hash: users.passwordHash, type: users.accountType }).from(users).where(eq(users.id, staff.user.id)));
     const phone = uniquePhone();
     await apply({ name: 'Pretender', email: staff.user.email, phone }).expect(201);
 
-    const after = await db.select({ hash: users.passwordHash, type: users.accountType }).from(users).where(eq(users.id, staff.user.id)).get();
+    const after = first(await db.select({ hash: users.passwordHash, type: users.accountType }).from(users).where(eq(users.id, staff.user.id)));
     expect(after).toEqual(before);
     expect((await candidateSession(staff.user.email, phone)).res.status).toBe(401);
     expect((await candidateSession(staff.user.email, TEST_PASSWORD)).res.status).toBe(200);
@@ -173,5 +176,33 @@ describe('assessments in the candidate portal', () => {
     const [otherApp] = (await owner.get(`/api/v1/cms/applications?search=${otherEmail}`).expect(200)).body.data.applications;
     const invite = (await owner.post(`/api/v1/recruitment/applications/${otherApp._id}/assessments`, { assessmentId, email: false }).expect(201)).body.data.invitation;
     await agent.post(`/api/v1/candidate/assessments/${invite.id}/start`).set('X-CSRF-Token', csrf).expect(404);
+  });
+
+  it('caps candidate credentials at 2 logins and assigns a selected assessment module on sign-in', async () => {
+    const assessmentId = (await owner.post('/api/v1/recruitment/assessments', { ...paper, title: 'Module Select Test', topic: 'SQL' }).expect(201)).body.data.id;
+    await owner.post(`/api/v1/recruitment/assessments/${assessmentId}/status`, { status: 'published' }).expect(200);
+
+    const modules = (await request(app).get('/api/v1/public/assessment/modules').expect(200)).body.data as { id: string; title: string }[];
+    expect(modules.some((m) => m.id === assessmentId)).toBe(true);
+
+    n += 1;
+    const email = `twologins${n}-${Date.now()}@example.com`;
+    const phone = uniquePhone();
+    await apply({ name: 'Twice Only', email, phone }).expect(201);
+
+    const firstLogin = await candidateSession(email, phone, assessmentId);
+    expect(firstLogin.res.status).toBe(200);
+    const selectedInviteId = firstLogin.res.body.data.selectedAssessmentId as string;
+    expect(selectedInviteId).toBeTruthy();
+
+    // 2nd login succeeds and reuses the selected module invitation.
+    const secondLogin = await candidateSession(email, phone, assessmentId);
+    expect(secondLogin.res.status).toBe(200);
+    expect(secondLogin.res.body.data.selectedAssessmentId).toBe(selectedInviteId);
+
+    // 3rd login is refused for this credential.
+    const thirdLogin = await candidateSession(email, phone, assessmentId);
+    expect(thirdLogin.res.status).toBe(403);
+    expect(thirdLogin.res.body.error.code).toBe('LOGIN_LIMIT_REACHED');
   });
 });

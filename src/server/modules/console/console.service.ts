@@ -8,6 +8,7 @@ import { and, count, desc, eq, gte, lte, sql, type SQL } from 'drizzle-orm';
 import { db } from '../../db';
 import { auditLogs, loginEvents, roles, users } from '../../db/schema';
 import { containsText } from '../../utils/pagination';
+import { first } from '../../db/query';
 
 function dayBounds(day: string | undefined, end: boolean): Date | null {
   return day && /^\d{4}-\d{2}-\d{2}$/.test(day) ? new Date(`${day}T${end ? '23:59:59.999' : '00:00:00.000'}Z`) : null;
@@ -18,22 +19,22 @@ export async function overview() {
     .select({ accountType: users.accountType, active: users.isActive, n: count() })
     .from(users)
     .groupBy(users.accountType, users.isActive)
-    .all();
+    ;
   const since = new Date(Date.now() - 86_400_000);
   const signIns = await db
     .select({ outcome: loginEvents.outcome, n: count() })
     .from(loginEvents)
     .where(gte(loginEvents.occurredAt, since))
     .groupBy(loginEvents.outcome)
-    .all();
-  const roleCount = (await db.select({ n: count() }).from(roles).get())?.n ?? 0;
+    ;
+  const roleCount = (first(await db.select({ n: count() }).from(roles)))?.n ?? 0;
   const recent = await db
     .select({ id: auditLogs.id, action: auditLogs.action, summary: auditLogs.summary, actorName: users.name, occurredAt: auditLogs.occurredAt })
     .from(auditLogs)
     .leftJoin(users, eq(users.id, auditLogs.actorId))
     .orderBy(desc(auditLogs.occurredAt))
     .limit(10)
-    .all();
+    ;
   const accounts: Record<string, { active: number; inactive: number }> = {};
   for (const r of byType) {
     const slot = (accounts[r.accountType] ??= { active: 0, inactive: 0 });
@@ -78,7 +79,7 @@ export async function loginHistory(q: LoginHistoryQuery) {
     .where(and(...where))
     .orderBy(desc(loginEvents.occurredAt))
     .limit(Math.min(Math.max(q.limit ?? 200, 1), 1000))
-    .all();
+    ;
   return rows.map((r) => ({
     id: r.event.id,
     userId: r.event.userId,
@@ -96,7 +97,7 @@ export async function loginHistory(q: LoginHistoryQuery) {
 
 /** One person: their recent sign-ins and their recent actions (audit log). */
 export async function userActivity(userId: string) {
-  const person = await db.select({ id: users.id, name: users.name, lastLoginAt: users.lastLoginAt, isActive: users.isActive }).from(users).where(eq(users.id, userId)).get();
+  const person = first(await db.select({ id: users.id, name: users.name, lastLoginAt: users.lastLoginAt, isActive: users.isActive }).from(users).where(eq(users.id, userId)));
   if (!person) return null;
   const actions = await db
     .select({ id: auditLogs.id, action: auditLogs.action, entityType: auditLogs.entityType, summary: auditLogs.summary, occurredAt: auditLogs.occurredAt })
@@ -104,7 +105,7 @@ export async function userActivity(userId: string) {
     .where(eq(auditLogs.actorId, userId))
     .orderBy(desc(auditLogs.occurredAt))
     .limit(50)
-    .all();
+    ;
   return {
     user: { ...person, lastLoginAt: person.lastLoginAt?.toISOString() ?? null },
     signIns: await loginHistory({ userId, limit: 50 }),

@@ -12,6 +12,7 @@ import { db } from '../src/server/db';
 import { passwordTokens, users } from '../src/server/db/schema';
 import { setMailTransport, type MailMessage } from '../src/server/services/mailer';
 import { bootstrap, clientWith, csrfFor, ownerClient, signIn, TEST_PASSWORD, type Client } from './support';
+import { first } from '../src/server/db/query';
 
 let app: Awaited<ReturnType<typeof bootstrap>>;
 let owner: Client;
@@ -72,7 +73,7 @@ describe('forgot password', () => {
     const token = tokenFrom(sent[0]!);
 
     // Only a hash is stored.
-    const stored = await db.select().from(passwordTokens).where(eq(passwordTokens.userId, staff.user.id)).all();
+    const stored = await db.select().from(passwordTokens).where(eq(passwordTokens.userId, staff.user.id));
     expect(stored).toHaveLength(1);
     expect(stored[0]!.tokenHash).not.toContain(token);
 
@@ -95,7 +96,7 @@ describe('forgot password', () => {
     const staff = await clientWith(app, { permissions: ['leads:read'] });
     await publicPost('/auth/forgot-password', { email: staff.user.email });
     const token = tokenFrom(sent[0]!);
-    await db.update(passwordTokens).set({ expiresAt: new Date(Date.now() - 1000) }).where(eq(passwordTokens.userId, staff.user.id)).run();
+    await db.update(passwordTokens).set({ expiresAt: new Date(Date.now() - 1000) }).where(eq(passwordTokens.userId, staff.user.id));
     expect((await publicPost('/auth/reset-password', { token, newPassword: 'Brand-New-Pass-77' })).status).toBe(422);
 
     sent.length = 0;
@@ -113,7 +114,7 @@ describe('student portal logins', () => {
     expect(sent[0]!.text).toContain('activate=1');
 
     // Not usable until activated.
-    const pending = (await db.select().from(users).where(eq(users.email, 'meera.activate@example.com')).get())!;
+    const pending = (first(await db.select().from(users).where(eq(users.email, 'meera.activate@example.com'))))!;
     expect(pending).toMatchObject({ accountType: 'student', isActive: false, permissions: [] });
     expect((await login('meera.activate@example.com', 'Student-Pass-2026')).res.status).toBe(401);
 

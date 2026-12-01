@@ -21,7 +21,7 @@ import express, { type Express } from 'express';
 import { env, onVercel } from './config/env';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler';
 import { requestLogger } from './middleware/requestLogger';
-import { apiRateLimit, corsMiddleware, securityHeaders } from './middleware/security';
+import { apiRateLimit, apiSecurityHeaders, corsMiddleware, legacyRedirectTarget, PAGE_CSP, pageSurfaceForPath, PERMISSIONS_POLICY, securityHeaders } from './middleware/security';
 import { v1Router } from './routes/v1';
 import { ensureSettings } from './services/settings';
 
@@ -36,6 +36,7 @@ export function createApp(): Express {
   app.use(requestLogger);
   app.use(securityHeaders);
   app.use(corsMiddleware);
+  app.use(['/api', '/v1', '/health'], apiSecurityHeaders);
 
   // 1 MB for JSON, except the website admin's API, whose records carry newly
   // uploaded images (data URLs, stored on arrival): 4 MB, inside the 4.5 MB a
@@ -51,33 +52,56 @@ export function createApp(): Express {
   app.get(['/api/health', '/health'], (_req, res) => res.redirect('/api/v1/health'));
 
   // Standalone production: if dist/ exists and not on Vercel, serve client static files
+  // with the same redirects, per-surface CSPs and cache headers as vercel.json.
   const distDir = resolve(process.cwd(), 'dist');
   if (env.NODE_ENV === 'production' && !onVercel && existsSync(resolve(distDir, 'index.html'))) {
-    // The same address rules as vercel.json: one address per page, without a
-    // trailing slash, and /courses/x served from the prerendered courses/x.html.
     app.use((req, res, next) => {
-      if ((req.method === 'GET' || req.method === 'HEAD') && req.path.length > 1 && req.path.endsWith('/') && !req.path.startsWith('/api')) {
+      if (req.path.startsWith('/api')) return next();
+      if (req.method === 'GET' || req.method === 'HEAD') {
         const query = req.originalUrl.slice(req.path.length);
         // Leading slashes collapsed too: '//evil.example/' must never become a
         // protocol-relative redirect to another site.
         const clean = `/${req.path.replace(/^\/+/, '').replace(/\/+$/, '')}`;
-        return res.redirect(308, clean + query);
+        if (req.path.length > 1 && req.path.endsWith('/')) {
+          return res.redirect(308, clean + query);
+        }
+        const legacy = legacyRedirectTarget(clean);
+        if (legacy) {
+          return res.redirect(308, legacy + query);
+        }
       }
+      const surface = pageSurfaceForPath(req.path);
+      res.setHeader('Permissions-Policy', PERMISSIONS_POLICY);
+      res.setHeader('Content-Security-Policy', PAGE_CSP[surface]);
+      if (surface === 'admin') res.setHeader('X-Robots-Tag', 'noindex, nofollow');
       next();
     });
-    app.use(express.static(distDir, { extensions: ['html'] }));
+    app.use(
+      express.static(distDir, {
+        extensions: ['html'],
+        setHeaders(res, filePath) {
+          if (filePath.endsWith('.html')) {
+            res.setHeader('Cache-Control', 'no-cache');
+          } else if (/[\\/]assets[\\/]/.test(filePath)) {
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          }
+        },
+      }),
+    );
     // Express 5 (path-to-regexp 8) needs a named wildcard; a bare '*' throws
     // "Missing parameter name" and stopped standalone production servers at boot.
     // The application, the website admin and the public website are separate pages;
     // any other website address gets the app shell (no canonical of its own).
     app.get('/{*splat}', (req, res, next) => {
       if (req.path.startsWith('/api')) return next();
-      const page = /^\/app(?:\/|$)/.test(req.path) ? 'app.html' : /^\/admin(?:\/|$)/.test(req.path) ? 'admin.html' : existsSync(resolve(distDir, 'spa.html')) ? 'spa.html' : 'index.html';
+      const surface = pageSurfaceForPath(req.path);
+      const page = surface === 'app' ? 'app.html' : surface === 'admin' ? 'admin.html' : existsSync(resolve(distDir, 'spa.html')) ? 'spa.html' : 'index.html';
+      res.setHeader('Cache-Control', 'no-cache');
       res.sendFile(resolve(distDir, page));
     });
   }
 
-  app.use(notFoundHandler);
+  app.use(apiSecurityHeaders, notFoundHandler);
   app.use(errorHandler);
 
   return app;
