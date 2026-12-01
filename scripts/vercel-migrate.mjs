@@ -24,8 +24,12 @@ const hasRemoteDb = Boolean(
   (process.env.DATABASE_URL && /^postgres(ql)?:\/\//i.test(process.env.DATABASE_URL))
 );
 
-// Only attempt database migration during build if a PostgreSQL connection URL is configured OR MIGRATE_ON_BUILD is explicitly true
-if (hasRemoteDb || process.env.MIGRATE_ON_BUILD === 'true') {
+const isPreview = process.env.VERCEL_ENV === 'preview';
+const shouldMigrateOnPreview = process.env.MIGRATE_ON_BUILD === 'true';
+
+if (isPreview && !shouldMigrateOnPreview) {
+  console.log('Database migration skipped on Vercel Preview (set MIGRATE_ON_BUILD=true with a separate preview DB to enable).');
+} else if (hasRemoteDb || shouldMigrateOnPreview) {
   console.log('Running database migrations and seed for PostgreSQL database...');
   // A failed migration or seed fails the build, so code that expects a newer
   // schema never goes live against an older database.
