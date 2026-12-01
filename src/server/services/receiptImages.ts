@@ -11,6 +11,7 @@ import { INSTITUTE_SETTINGS_ID, instituteSettings } from '../db/schema';
 import { ApiError } from '../utils/ApiError';
 import type { RequestContext } from '../utils/context';
 import { recordAudit } from './audit';
+import { defaultSignature } from '../pdf/brandAssets';
 import { getSettings, loadSettings } from './settings';
 import { newKey, readStoredFile, saveFile } from './storage';
 
@@ -26,9 +27,17 @@ function sniff(b: Buffer): { ext: string; mime: string } | null {
   return null;
 }
 
+/**
+ * The uploaded image; for the signature, with nothing uploaded, the built-in
+ * one: the authorised signatory's signature over the company stamp
+ * (assets/branding/signature-seal.png). Removing an upload returns to it.
+ */
 export async function readReceiptImage(kind: ReceiptImageKind): Promise<{ buffer: Buffer; mime: string } | null> {
   const key = getSettings()[column[kind]];
-  if (!key) return null;
+  if (!key) {
+    const fallback = kind === 'signature' ? defaultSignature() : null;
+    return fallback ? { buffer: fallback, mime: 'image/png' } : null;
+  }
   const buffer = await readStoredFile(key);
   if (!buffer) return null;
   const type = sniff(buffer);

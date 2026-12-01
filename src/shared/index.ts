@@ -3,6 +3,7 @@ export * from './id';
 export * from './dates';
 export * from './words';
 export * from './receiptTerms';
+export * from './certificates';
 export * from './dto';
 export * from './dto-campus';
 export * from './constants/index';

@@ -3,7 +3,8 @@
  * signed-in student only (the server takes the student from the session).
  */
 
-import { addDays, todayInZone, type CertificateDto, type PortalAdmission, type PortalInstalment, type PortalPayment } from '@ims/shared';
+import { ACTIVITY_CERTIFICATE_LABELS, addDays, todayInZone, type ActivityCertificateDto, type CertificateDto, type PortalAdmission, type PortalInstalment, type PortalPayment } from '@ims/shared';
+import { useQuery } from '@tanstack/react-query';
 import { Award, BookOpenCheck, BriefcaseBusiness, CalendarCheck, CalendarDays, ChevronLeft, ChevronRight, Download, ExternalLink, FolderOpen, Plus, Receipt } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
@@ -340,8 +341,42 @@ export function PortalCertificatesPage() {
         actions={eligible.length > 0 && <Button onClick={() => setOpen(true)}><Plus aria-hidden className="size-4" /> Request certificate</Button>}
       />
       <DataTable caption="Certificates" columns={columns} rows={certificates.data} rowKey={(c) => c.id} loading={certificates.isPending} error={certificates.error} empty={<EmptyState icon={Award} title="No certificates yet" description={eligible.length ? 'You can request one now.' : 'You can request one when a course is marked completed.'} />} />
+      <PortalActivityCertificates />
       <RequestCertificateDialog open={open} onOpenChange={setOpen} admissions={eligible} />
     </>
+  );
+}
+
+/** Internship, workshop, webinar and seminar certificates the institute issued to this student. Hidden when there are none. */
+function PortalActivityCertificates() {
+  const list = useQuery({ queryKey: ['portal', 'certificates', 'activities'], queryFn: () => api.get<ActivityCertificateDto[]>('/portal/certificates/activities') });
+  if (!list.data?.length) return null;
+  const columns: Column<ActivityCertificateDto>[] = [
+    { id: 'what', header: 'Certificate', hideable: false, cell: (c) => <div><p className="text-fg">{ACTIVITY_CERTIFICATE_LABELS[c.kind]}{c.field ? `: ${c.field}` : ''}</p><p className="text-xs text-fg-subtle">{c.institution ?? ''}</p></div> },
+    { id: 'when', header: 'Attended', cell: (c) => <span className="text-fg-muted">{c.endDate ? `${date(c.startDate)} – ${date(c.endDate)}` : date(c.startDate)}</span> },
+    { id: 'ref', header: 'Reference', cell: (c) => <span className="font-mono text-sm">{c.referenceNumber}</span> },
+    { id: 'issued', header: 'Issued', cell: (c) => date(c.issuedOn) },
+    {
+      id: 'pdf',
+      header: <span className="sr-only">Download</span>,
+      hideable: false,
+      align: 'right',
+      cell: (c) => (
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={() => void fetchFile(`/portal/certificates/activities/${c.id}/file`, { fallbackName: `${c.referenceNumber}.pdf` }).then(saveBlob).catch(toastError)}
+        >
+          <Download aria-hidden className="size-4" /> PDF
+        </Button>
+      ),
+    },
+  ];
+  return (
+    <section className="mt-8">
+      <h2 className="mb-3 text-sm font-semibold text-fg">Internships, workshops and seminars</h2>
+      <DataTable caption="Internship, workshop and seminar certificates" columns={columns} rows={list.data} rowKey={(c) => c.id} />
+    </section>
   );
 }
 

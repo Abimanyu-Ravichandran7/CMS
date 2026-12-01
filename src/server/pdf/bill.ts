@@ -258,8 +258,11 @@ export async function renderBillPdf(
     y += boxH + 10;
   }
 
-  // Push signature & footer toward the bottom of the frame while never overflowing past it
-  const signBlockTop = Math.max(y + 6, frameY + frameH - 108);
+  // Push signature & footer toward the bottom of the frame while never overflowing past it.
+  // The signature with the company stamp needs height to stay legible: it stands on the
+  // signatory line, with "FOR ..." above it (SIGN_RISE above the block top).
+  const SIGN_RISE = 30;
+  const signBlockTop = Math.max(y + 6 + SIGN_RISE, frameY + frameH - 108);
   const sigW = 175;
   const leftSigX = innerX;
   const rightSigX = innerX + innerW - sigW;
@@ -269,10 +272,12 @@ export async function renderBillPdf(
   doc.font('Inter-SemiBold').fontSize(8.5).fillColor('#000000').text('Candidate/Parents Signature', leftSigX, signBlockTop + 46, { width: sigW, align: 'center' });
 
   // Right signature (For Institute / Authorized Signatory)
-  doc.font('Inter-SemiBold').fontSize(7.8).fillColor('#000000').text(`FOR ${companyName}`, rightSigX, signBlockTop, { width: sigW, align: 'center' });
+  doc.font('Inter-SemiBold').fontSize(7.8).fillColor('#000000').text(`FOR ${companyName}`, rightSigX, signBlockTop - SIGN_RISE, { width: sigW, align: 'center' });
   if (images.signature) {
     try {
-      doc.image(images.signature, rightSigX + (sigW - 105) / 2, signBlockTop + 11, { fit: [105, 29], align: 'center' });
+      const boxTop = signBlockTop - SIGN_RISE + 11;
+      const boxH = signBlockTop + 41 - boxTop;
+      doc.image(images.signature, rightSigX + (sigW - 150) / 2, boxTop, { fit: [150, boxH], align: 'center', valign: 'bottom' });
     } catch {
       // Skip unreadable signature buffer
     }

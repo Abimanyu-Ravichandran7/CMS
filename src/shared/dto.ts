@@ -45,6 +45,8 @@ export interface InstituteInfo {
   billStartNumber: number;
   hasReceiptLogo: boolean;
   hasSignature: boolean;
+  /** The signature printed is the built-in one (the signatory's signature over the company stamp), not an upload. */
+  signatureIsDefault?: boolean;
   timezone: string;
   currency: string;
   locale: string;

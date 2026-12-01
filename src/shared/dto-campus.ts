@@ -195,10 +195,23 @@ export interface CertificateDto {
 export interface CertificateVerification {
   valid: boolean;
   referenceNumber: string;
+  /** Course completion, or an internship / workshop / webinar / seminar. */
+  kind?: 'course' | 'internship' | 'workshop' | 'webinar' | 'seminar';
+  /** The holder's name. Activity certificates show it in full only with the code from the QR link. */
   studentName?: string;
+  /** Course certificates: the course. */
   courseName?: string;
+  /** Activity certificates: the college or university, and the field. */
+  institution?: string | null;
+  field?: string | null;
+  startDate?: string;
+  endDate?: string | null;
   issuedOn?: string;
   institute?: string;
+  /** True when the name is masked: the reference was typed without the code printed in the QR link. */
+  partial?: boolean;
+  /** Issued once, withdrawn since: not valid. */
+  revoked?: boolean;
 }
 
 /* ------------------------------------------------------------------ *

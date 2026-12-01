@@ -20,7 +20,7 @@ import { LookupManager } from './LookupManager';
  * Logo or signature image printed on bills and receipts. Uploaded on its own
  * (not with "Save changes"); PNG or JPEG under 1 MB.
  */
-function ReceiptImageField({ kind, present, canWrite }: { kind: 'logo' | 'signature'; present: boolean; canWrite: boolean }) {
+function ReceiptImageField({ kind, present, isDefault = false, canWrite }: { kind: 'logo' | 'signature'; present: boolean; isDefault?: boolean; canWrite: boolean }) {
   const queryClient = useQueryClient();
   const [version, setVersion] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -58,7 +58,10 @@ function ReceiptImageField({ kind, present, canWrite }: { kind: 'logo' | 'signat
     }
   };
   return (
-    <Field label={label} hint="PNG or JPEG, under 1 MB.">
+    <Field
+      label={label}
+      hint={isDefault ? 'Built in: the signatory’s signature over the company stamp. Upload a PNG or JPEG (under 1 MB) to replace it.' : 'PNG or JPEG, under 1 MB.'}
+    >
       <div className="flex flex-wrap items-center gap-3">
         {present ? (
           <img src={`/api/v1/settings/receipt-images/${kind}?v=${version}`} alt={label} className="h-12 max-w-40 rounded border bg-white object-contain p-1" />
@@ -71,9 +74,9 @@ function ReceiptImageField({ kind, present, canWrite }: { kind: 'logo' | 'signat
               {present ? 'Replace' : 'Upload'}
               <input type="file" accept="image/png,image/jpeg" className="sr-only" disabled={busy} onChange={(e) => upload(e.target.files?.[0])} />
             </label>
-            {present && (
+            {present && !isDefault && (
               <button type="button" className="text-sm text-fg-muted hover:text-danger" disabled={busy} onClick={() => void remove()}>
-                Remove
+                {kind === 'signature' ? 'Use the built-in one' : 'Remove'}
               </button>
             )}
           </>
@@ -163,7 +166,7 @@ function SettingsForm({ institute, canWrite }: { institute: InstituteInfo; canWr
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
               <ReceiptImageField kind="logo" present={institute.hasReceiptLogo} canWrite={canWrite} />
-              <ReceiptImageField kind="signature" present={institute.hasSignature} canWrite={canWrite} />
+              <ReceiptImageField kind="signature" present={institute.hasSignature} isDefault={institute.signatureIsDefault} canWrite={canWrite} />
             </div>
             <Field label="Receipt note" hint="One line under the amount, e.g. the refund policy." error={errors.receiptNote?.message}>
               <Input {...form.register('receiptNote')} />

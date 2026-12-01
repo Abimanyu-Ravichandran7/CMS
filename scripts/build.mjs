@@ -36,10 +36,14 @@ for (const file of ['server.js', 'server.js.map', 'vercel.js', 'vercel.js.map', 
 const font = (file) => readFileSync(new URL(`../assets/fonts/${file}`, import.meta.url)).toString('base64');
 const journal = JSON.parse(readFileSync(new URL('../drizzle/meta/_journal.json', import.meta.url), 'utf8'));
 const logo = readFileSync(new URL('../public/logo.png', import.meta.url)).toString('base64');
+// The certificate design and the default bill signature (src/server/pdf/brandAssets.ts).
+const asset = (path) => readFileSync(new URL(`../assets/${path}`, import.meta.url)).toString('base64');
 const define = {
   __EMBEDDED_FONTS__: JSON.stringify({ regular: font('Inter_400Regular.ttf'), semiBold: font('Inter_600SemiBold.ttf') }),
   __EMBEDDED_JOURNAL__: JSON.stringify(journal.entries.map(({ idx, tag, when }) => ({ idx, tag, when }))),
   __EMBEDDED_LOGO__: JSON.stringify(logo),
+  __EMBEDDED_CERTIFICATE_ART__: JSON.stringify(asset('certificates/qaroo-certificate.jpg')),
+  __EMBEDDED_SIGNATURE__: JSON.stringify(asset('branding/signature-seal.png')),
 };
 
 const result = await build({

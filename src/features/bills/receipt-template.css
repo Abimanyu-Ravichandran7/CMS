@@ -338,15 +338,16 @@
   text-transform: uppercase;
 }
 
+/* Tall enough for the signature over the round company stamp to stay legible. */
 .rd-sign-area {
-  height: 46px;
+  height: 84px;
   display: flex;
   align-items: flex-end;
   justify-content: center;
 }
 
 .rd-sign-img {
-  max-height: 44px;
+  max-height: 82px;
   max-width: 200px;
   object-fit: contain;
 }

@@ -4,7 +4,7 @@
  * certificate check.
  */
 
-import { formatMoney, passwordSchema, type CertificateVerification, type ReceiptVerification } from '@ims/shared';
+import { ACTIVITY_CERTIFICATE_LABELS, formatMoney, passwordSchema, type CertificateVerification, type ReceiptVerification } from '@ims/shared';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { BadgeCheck, CircleCheck, CircleX, LockKeyhole, Mail, Search } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
@@ -141,11 +141,14 @@ export function ResetPasswordPage() {
 /** Public: anyone (an employer) can check a certificate reference. */
 export function VerifyCertificatePage() {
   const { reference: initial } = useParams();
+  // An internship / workshop / webinar / seminar certificate's QR link carries a code: with it, the full details show.
+  const [params] = useSearchParams();
+  const code = params.get('code') ?? '';
   const navigate = useNavigate();
   const [reference, setReference] = useState(initial ?? '');
   const check = useQuery({
-    queryKey: ['verify', initial],
-    queryFn: () => api.get<CertificateVerification>(`/verify/certificates/${encodeURIComponent(initial!)}`),
+    queryKey: ['verify', initial, code],
+    queryFn: () => api.get<CertificateVerification>(`/verify/certificates/${encodeURIComponent(initial!)}${code ? `?code=${encodeURIComponent(code)}` : ''}`),
     enabled: Boolean(initial),
     retry: false,
   });
@@ -167,13 +170,25 @@ export function VerifyCertificatePage() {
           <div className="rounded-card border border-success/35 bg-success-soft p-4 text-sm">
             <p className="mb-2 flex items-center gap-2 font-semibold text-fg"><BadgeCheck aria-hidden className="size-5 text-success" /> Genuine certificate</p>
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
-              <dt className="text-fg-muted">Student</dt><dd className="text-fg">{result.studentName}</dd>
-              <dt className="text-fg-muted">Course</dt><dd className="text-fg">{result.courseName}</dd>
+              <dt className="text-fg-muted">{result.kind && result.kind !== 'course' ? 'Name' : 'Student'}</dt><dd className="text-fg">{result.studentName}</dd>
+              {result.kind && result.kind !== 'course' ? (
+                <>
+                  <dt className="text-fg-muted">Certificate</dt>
+                  <dd className="text-fg">{ACTIVITY_CERTIFICATE_LABELS[result.kind]}{result.field ? `: ${result.field}` : ''}</dd>
+                  {result.institution && (<><dt className="text-fg-muted">College</dt><dd className="text-fg">{result.institution}</dd></>)}
+                  {result.startDate && (<><dt className="text-fg-muted">{result.endDate ? 'From' : 'On'}</dt><dd className="text-fg">{result.endDate ? `${date(result.startDate)} to ${date(result.endDate)}` : date(result.startDate)}</dd></>)}
+                </>
+              ) : (
+                <><dt className="text-fg-muted">Course</dt><dd className="text-fg">{result.courseName}</dd></>
+              )}
               <dt className="text-fg-muted">Issued</dt><dd className="text-fg">{date(result.issuedOn)}</dd>
               <dt className="text-fg-muted">By</dt><dd className="text-fg">{result.institute}</dd>
               <dt className="text-fg-muted">Reference</dt><dd className="font-mono text-fg">{result.referenceNumber}</dd>
             </dl>
+            {result.partial && <p className="mt-3 text-xs text-fg-muted">The name is partly hidden. Scan the QR code on the certificate to see it in full.</p>}
           </div>
+        ) : result.revoked ? (
+          <Notice tone="danger">Certificate <strong>{result.referenceNumber}</strong> was revoked by {result.institute ?? 'the institute'} and is no longer valid.</Notice>
         ) : (
           <Notice tone="danger">No issued certificate has the reference <strong>{result.referenceNumber}</strong>. Check for typing mistakes.</Notice>
         ))}

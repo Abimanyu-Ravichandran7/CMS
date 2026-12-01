@@ -9,6 +9,7 @@ import { db } from '../../db';
 import { roles, students, trainers, userRoles, type InstituteSettings, type PublicUser, type User } from '../../db/schema';
 import type { DbLike } from '../../db/types';
 import { first } from '../../db/query';
+import { defaultSignature } from '../../pdf/brandAssets';
 
 /**
  * Owners always hold the wildcard, whatever their stored list says. Student
@@ -181,7 +182,9 @@ export function toInstituteInfo(settings: InstituteSettings): InstituteInfo {
     signatoryName: settings.signatoryName,
     billStartNumber: settings.billStartNumber,
     hasReceiptLogo: Boolean(settings.receiptLogoKey),
-    hasSignature: Boolean(settings.signatureKey),
+    // With nothing uploaded, bills carry the built-in signature with the company stamp.
+    hasSignature: Boolean(settings.signatureKey) || Boolean(defaultSignature()),
+    signatureIsDefault: !settings.signatureKey && Boolean(defaultSignature()),
     timezone: settings.timezone,
     currency: settings.currency,
     locale: settings.locale,

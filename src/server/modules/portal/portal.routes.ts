@@ -13,10 +13,12 @@
  * GET  /portal/attempts/:id/result        GET /portal/results
  * GET  /portal/materials                  GET /portal/materials/:id/open
  * GET  /portal/certificates               POST /portal/certificates   GET /portal/certificates/:id/file
+ * GET  /portal/certificates/activities    GET /portal/certificates/activities/:id/file
+ *                                         (internship / workshop / webinar / seminar certificates matched to them)
  * GET  /portal/placements                 POST /portal/drives/:id/apply
  */
 
-import { addDays, certificateListQuerySchema, dateOnlySchema } from '@ims/shared';
+import { activityCertificateListQuerySchema, addDays, certificateListQuerySchema, dateOnlySchema } from '@ims/shared';
 import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { requireAccount } from '../../middleware/auth';
@@ -28,6 +30,7 @@ import { contextFrom } from '../../utils/context';
 import { created, ok } from '../../utils/respond';
 import { sendDownload } from '../../utils/sendFile';
 import { paramId, parseQuery } from '../../utils/validate';
+import { activityCertificateFile, listActivityCertificates } from '../certificates/activityCertificates.service';
 import { certificateFile, listCertificates, requestCertificate } from '../certificates/certificates.service';
 import { attemptResult, getPaper, myResults, portalExams, saveAnswer, startAttempt, submitAttempt } from '../exams/exams.service';
 import { getReceipt } from '../finance/payments.service';
@@ -75,6 +78,8 @@ portalRouter.get('/materials/:id/open', async (req, res) => {
   else ok(res, { url: opened.url });
 });
 
+portalRouter.get('/certificates/activities', async (req, res) => ok(res, (await listActivityCertificates(activityCertificateListQuerySchema.parse({ limit: 100 }), me(req))).items));
+portalRouter.get('/certificates/activities/:id/file', async (req, res) => sendDownload(res, await activityCertificateFile(paramId(req), me(req)), 'inline'));
 portalRouter.get('/certificates', async (req, res) => ok(res, (await listCertificates(certificateListQuerySchema.parse({ limit: 100 }), me(req))).items));
 portalRouter.post('/certificates', async (req, res) => created(res, await requestCertificate(contextFrom(req), req.body, me(req))));
 portalRouter.get('/certificates/:id/file', async (req, res) => sendDownload(res, await certificateFile(paramId(req), me(req)), 'inline'));

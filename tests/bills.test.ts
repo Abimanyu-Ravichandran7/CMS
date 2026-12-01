@@ -122,8 +122,9 @@ describe('checking a bill and printing it', () => {
     const bill = (await owner.post('/api/v1/bills', walkIn()).expect(201)).body.data;
     await owner.get(`/api/v1/bills/${bill.id}/pdf`).expect(200);
 
+    // Removing the upload returns to the built-in signature with the company stamp.
     const cleared = (await owner.del('/api/v1/settings/receipt-images/signature').expect(200)).body.data;
-    expect(cleared.hasSignature).toBe(false);
+    expect(cleared).toMatchObject({ hasSignature: true, signatureIsDefault: true });
     const reader = await clientWith(app, { permissions: ['leads:read'] });
     await reader.put('/api/v1/settings/receipt-images/logo', { dataUrl: `data:image/png;base64,${PNG}` }).expect(403);
   });

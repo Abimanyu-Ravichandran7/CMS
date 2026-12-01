@@ -29,6 +29,7 @@ import { containsText, pageWindow, paginated } from '../../utils/pagination';
 import { notifyPermission, notifyUsers, safely } from '../notifications/notifications.service';
 import { toInstituteInfo } from '../users/serialize';
 import { first, one } from '../../db/query';
+import { verifyActivityCertificate } from './activityCertificates.service';
 
 const reviewer = alias(users, 'reviewer');
 
@@ -188,8 +189,12 @@ export async function certificateFile(id: string, studentId: string | null): Pro
   return { buffer, fileName: `${cert.referenceNumber}.pdf`, mimeType: 'application/pdf' };
 }
 
-/** Public: confirm a certificate reference. Reveals only what is printed on it. */
-export async function verifyCertificate(reference: string): Promise<CertificateVerification> {
+/**
+ * Public: confirm a certificate reference. Reveals only what is printed on it.
+ * Course and activity certificates share one reference series; `code` is the
+ * one in an activity certificate's QR link (see activityCertificates.service).
+ */
+export async function verifyCertificate(reference: string, code?: string): Promise<CertificateVerification> {
   const ref = reference.trim().toUpperCase().slice(0, 40);
   const row = first(await db
     .select({ c: certificates, studentName: students.fullName, courseName: courses.name })
@@ -198,6 +203,6 @@ export async function verifyCertificate(reference: string): Promise<CertificateV
     .innerJoin(courses, eq(courses.id, certificates.courseId))
     .where(and(eq(certificates.referenceNumber, ref), eq(certificates.status, 'issued')))
     );
-  if (!row) return { valid: false, referenceNumber: ref };
-  return { valid: true, referenceNumber: ref, studentName: row.studentName, courseName: row.courseName, issuedOn: row.c.issuedOn!, institute: getSettings().name };
+  if (row) return { valid: true, kind: 'course', referenceNumber: ref, studentName: row.studentName, courseName: row.courseName, issuedOn: row.c.issuedOn!, institute: getSettings().name };
+  return (await verifyActivityCertificate(ref, code)) ?? { valid: false, referenceNumber: ref };
 }

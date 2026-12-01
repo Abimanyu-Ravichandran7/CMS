@@ -19,11 +19,22 @@
  *   GET  /certificates, POST /certificates (on behalf of a student), POST /certificates/:id/decision
  *   GET  /certificates/:id/file
  *
+ * Activity certificates (internships, workshops, webinars, seminars)   certificates:read / certificates:issue
+ *   GET  /certificates/activities                 list (q, kind, status, batchId)
+ *   GET  /certificates/activities/batches         batches with counts
+ *   GET  /certificates/activities/batches/:id/file?part=  the issued certificates of a batch in one PDF (300 a part)
+ *   POST /certificates/activities/preview         multipart: "file" (.xlsx/.csv) + batchName, defaultKind, defaultField, issuedOn
+ *   POST /certificates/activities/batches         the same, issues the ready rows
+ *   POST /certificates/activities                 one certificate, typed in
+ *   POST /certificates/activities/email           { batchId | ids, resend? }: the next few by email
+ *   GET  /certificates/activities/:id/file        the PDF
+ *   POST /certificates/activities/:id/revoke      { reason }
+ *
  * Public
- *   GET  /verify/certificates/:reference
+ *   GET  /verify/certificates/:reference?code=    (code: from an activity certificate's QR link)
  */
 
-import { certificateListQuerySchema, examListQuerySchema, materialListQuerySchema } from '@ims/shared';
+import { activityCertificateListQuerySchema, certificateListQuerySchema, examListQuerySchema, materialListQuerySchema } from '@ims/shared';
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import multer from 'multer';
@@ -34,6 +45,17 @@ import { contextFrom } from '../utils/context';
 import { created, ok } from '../utils/respond';
 import { sendDownload } from '../utils/sendFile';
 import { paramId, parseQuery } from '../utils/validate';
+import {
+  activityCertificateFile,
+  batchCertificatesFile,
+  emailActivityCertificates,
+  issueActivityCertificate,
+  issueActivitySheet,
+  listActivityCertificates,
+  listCertificateBatches,
+  previewActivitySheet,
+  revokeActivityCertificate,
+} from './certificates/activityCertificates.service';
 import { certificateFile, decideCertificate, listCertificates, requestCertificate, verifyCertificate } from './certificates/certificates.service';
 import { addQuestion, createExam, examResults, getExam, listExams, removeQuestion, setExamStatus, updateExam, updateQuestion } from './exams/exams.service';
 import { createMaterial, deleteMaterial, listMaterials, materialOpens, openMaterial, updateMaterial } from './materials/materials.service';
@@ -105,6 +127,47 @@ materialsRouter.get('/:id/opens', requirePermission('materials:read'), async (re
 
 export const certificatesRouter = Router();
 
+/* Activity certificates: mounted before the course certificate routes, so
+   "/activities/..." is never read as a course certificate id. */
+
+const uploadSheet = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024, files: 1, fields: 10, fieldSize: 2_000 },
+}).single('file');
+
+const activitiesRouter = Router();
+
+activitiesRouter.get('/', requirePermission('certificates:read'), async (req, res) => {
+  ok(res, await listActivityCertificates(parseQuery(activityCertificateListQuerySchema, req)));
+});
+activitiesRouter.get('/batches', requirePermission('certificates:read'), async (_req, res) => {
+  ok(res, await listCertificateBatches());
+});
+activitiesRouter.get('/batches/:id/file', requirePermission('certificates:read'), async (req, res) => {
+  const part = req.query.part === undefined ? 1 : Number(req.query.part);
+  sendDownload(res, await batchCertificatesFile(contextFrom(req), paramId(req), part), 'inline');
+});
+activitiesRouter.post('/preview', requirePermission('certificates:issue'), uploadSheet, async (req, res) => {
+  ok(res, await previewActivitySheet(req.file, req.body));
+});
+activitiesRouter.post('/batches', requirePermission('certificates:issue'), uploadSheet, async (req, res) => {
+  created(res, await issueActivitySheet(contextFrom(req), req.file, req.body));
+});
+activitiesRouter.post('/', requirePermission('certificates:issue'), async (req, res) => {
+  created(res, await issueActivityCertificate(contextFrom(req), req.body));
+});
+activitiesRouter.post('/email', requirePermission('certificates:issue'), async (req, res) => {
+  ok(res, await emailActivityCertificates(contextFrom(req), req.body));
+});
+activitiesRouter.get('/:id/file', requirePermission('certificates:read'), async (req, res) => {
+  sendDownload(res, await activityCertificateFile(paramId(req), null), 'inline');
+});
+activitiesRouter.post('/:id/revoke', requirePermission('certificates:issue'), async (req, res) => {
+  ok(res, await revokeActivityCertificate(contextFrom(req), paramId(req), req.body));
+});
+
+certificatesRouter.use('/activities', activitiesRouter);
+
 certificatesRouter.get('/', requirePermission('certificates:read'), async (req, res) => {
   ok(res, await listCertificates(parseQuery(certificateListQuerySchema, req)));
 });
@@ -133,6 +196,7 @@ const verifyLimiter = rateLimit({
 verifyRouter.get('/certificates/:reference', verifyLimiter, async (req, res) => {
   const reference = String(req.params.reference ?? '');
   if (!/^[A-Za-z0-9-]{4,40}$/.test(reference)) throw ApiError.badRequest('That is not a certificate reference');
+  const code = typeof req.query.code === 'string' && /^[0-9a-fA-F]{6,40}$/.test(req.query.code) ? req.query.code : undefined;
   res.setHeader('Cache-Control', 'no-store');
-  ok(res, await verifyCertificate(reference));
+  ok(res, await verifyCertificate(reference, code));
 });

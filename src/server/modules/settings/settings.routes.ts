@@ -25,7 +25,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { db } from '../../db';
 import { expenseCategories, INSTITUTE_SETTINGS_ID, instituteSettings, jobCategories, leadSources } from '../../db/schema';
-import { requirePermission } from '../../middleware/auth';
+import { requireAnyPermission, requirePermission } from '../../middleware/auth';
 import { diff, recordAudit } from '../../services/audit';
 import { RECEIPT_IMAGE_KINDS, clearReceiptImage, readReceiptImage, saveReceiptImage, type ReceiptImageKind } from '../../services/receiptImages';
 import { getSettings, loadSettings } from '../../services/settings';
@@ -78,7 +78,8 @@ function imageKind(raw: unknown): ReceiptImageKind {
   return raw as ReceiptImageKind;
 }
 
-settingsRouter.get('/receipt-images/:kind', requirePermission('settings:read'), async (req, res) => {
+// Also for the people who make bills and receipts: their previews show the logo and signature.
+settingsRouter.get('/receipt-images/:kind', requireAnyPermission('settings:read', 'bills:generate', 'payments:read'), async (req, res) => {
   const image = await readReceiptImage(imageKind(req.params.kind));
   if (!image) throw ApiError.notFound('Image');
   res.setHeader('Content-Type', image.mime);

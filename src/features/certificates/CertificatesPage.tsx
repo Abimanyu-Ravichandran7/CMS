@@ -1,6 +1,7 @@
 import { CERTIFICATE_STATUSES, type AdmissionDto, type CertificateDto } from '@ims/shared';
 import { Award, CircleCheck, Download, Eye, MoreHorizontal, Plus, Send, X } from 'lucide-react';
 import { useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { useAuth } from '@/auth/AuthProvider';
 import { DataTable, type Column } from '@/components/data/DataTable';
 import { Pagination } from '@/components/data/Pagination';
@@ -11,7 +12,7 @@ import { DialogContent, DialogRoot } from '@/components/ui/Dialog';
 import { EmptyState } from '@/components/ui/Feedback';
 import { Field } from '@/components/ui/Field';
 import { Textarea } from '@/components/ui/Input';
-import { Menu, MenuContent, MenuItem, MenuTrigger } from '@/components/ui/Menu';
+import { Menu, MenuContent, MenuItem, MenuTrigger, Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/Menu';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { useListParams } from '@/hooks/useListParams';
@@ -20,6 +21,7 @@ import { toastError } from '@/lib/forms';
 import { date, dateTime, humanize } from '@/utils/format';
 import { AdmissionPicker } from '../payments/AdmissionPicker';
 import { useAction, useCertificates } from '../campus/api';
+import { ActivityCertificatesPanel } from './ActivityCertificates';
 
 export async function downloadCertificate(c: Pick<CertificateDto, 'id' | 'referenceNumber'>, base: '/certificates' | '/portal/certificates') {
   try {
@@ -75,6 +77,8 @@ export function CertificatesPage() {
   const [rejecting, setRejecting] = useState<CertificateDto | null>(null);
   const [issuing, setIssuing] = useState<CertificateDto | null>(null);
   const canIssue = can('certificates:issue');
+  const [params, setParams] = useSearchParams();
+  const tab = params.get('tab') === 'activities' ? 'activities' : 'courses';
 
   const decide = useAction(({ id, status, reviewNote }: { id: string; status: string; reviewNote?: string }) => api.post<CertificateDto>(`/certificates/${id}/decision`, { status, reviewNote }), {
     invalidate: [['certificates']],
@@ -123,16 +127,27 @@ export function CertificatesPage() {
     <>
       <PageHeader
         title="Certificates"
-        description="Completion certificates. Issuing assigns a reference anyone can check at /verify."
-        actions={canIssue && <Button onClick={() => setCreating(true)}><Plus aria-hidden className="size-4" /> Start a certificate</Button>}
+        description="Course completion, internships, workshops, webinars and seminars: one design, one reference series, checked by anyone at /verify."
+        actions={canIssue && tab === 'courses' && <Button onClick={() => setCreating(true)}><Plus aria-hidden className="size-4" /> Start a certificate</Button>}
       />
-      <Toolbar>
-        <SearchInput value={list.q} onChange={list.setQ} placeholder="Student, code or reference" />
-        <FilterSelect label="Status" value={list.filters.status} onChange={(v) => list.setFilter('status', v)} options={CERTIFICATE_STATUSES.map((s) => ({ value: s, label: humanize(s) }))} />
-        <ResetFilters onReset={list.reset} disabled={!list.isFiltered} />
-      </Toolbar>
-      <DataTable caption="Certificates" columns={columns} rows={certificates.data?.items} rowKey={(c) => c.id} loading={certificates.isPending} fetching={certificates.isFetching} error={certificates.error} empty={<EmptyState icon={Award} title="No certificate requests" description="Students request them from their portal once their course is completed." />} />
-      {certificates.data && <Pagination page={certificates.data.page} totalPages={certificates.data.totalPages} total={certificates.data.total} limit={certificates.data.limit} onPageChange={list.setPage} onLimitChange={list.setLimit} />}
+      <Tabs value={tab} onValueChange={(next) => setParams((c) => { const p = new URLSearchParams(c); if (next === 'courses') p.delete('tab'); else p.set('tab', next); return p; }, { replace: true })}>
+        <TabsList className="mb-5">
+          <TabsTrigger value="courses">Course completion</TabsTrigger>
+          <TabsTrigger value="activities">Internships, workshops &amp; seminars</TabsTrigger>
+        </TabsList>
+        <TabsContent value="courses">
+          <Toolbar>
+            <SearchInput value={list.q} onChange={list.setQ} placeholder="Student, code or reference" />
+            <FilterSelect label="Status" value={list.filters.status} onChange={(v) => list.setFilter('status', v)} options={CERTIFICATE_STATUSES.map((s) => ({ value: s, label: humanize(s) }))} />
+            <ResetFilters onReset={list.reset} disabled={!list.isFiltered} />
+          </Toolbar>
+          <DataTable caption="Certificates" columns={columns} rows={certificates.data?.items} rowKey={(c) => c.id} loading={certificates.isPending} fetching={certificates.isFetching} error={certificates.error} empty={<EmptyState icon={Award} title="No certificate requests" description="Students request them from their portal once their course is completed." />} />
+          {certificates.data && <Pagination page={certificates.data.page} totalPages={certificates.data.totalPages} total={certificates.data.total} limit={certificates.data.limit} onPageChange={list.setPage} onLimitChange={list.setLimit} />}
+        </TabsContent>
+        <TabsContent value="activities">
+          <ActivityCertificatesPanel />
+        </TabsContent>
+      </Tabs>
       <IssueForDialog open={creating} onOpenChange={setCreating} />
       <ConfirmDialog open={Boolean(issuing)} onOpenChange={(o) => !o && setIssuing(null)} title={`Issue a certificate to ${issuing?.studentName}?`} description={`${issuing?.courseName}. This assigns a permanent reference number and generates the PDF. It cannot be undone.`} confirmLabel="Issue certificate" loading={decide.isPending} onConfirm={() => issuing && decide.mutate({ id: issuing.id, status: 'issued' })} />
       <ConfirmDialog open={Boolean(rejecting)} onOpenChange={(o) => !o && setRejecting(null)} title={`Reject the request from ${rejecting?.studentName}?`} description="The student sees your reason and can request again later." confirmLabel="Reject" tone="danger" requireReason reasonLabel="Reason" loading={decide.isPending} onConfirm={(reason) => rejecting && decide.mutate({ id: rejecting.id, status: 'rejected', reviewNote: reason })} />
