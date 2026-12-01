@@ -15,6 +15,7 @@ import {
   WEBSITE_IMAGE_MAX_BYTES,
   WEBSITE_PAGES,
   hasPermission,
+  idSchema,
   type CmsCollection,
   type CmsStatus,
   type Permission,
@@ -238,7 +239,8 @@ async function prepare(ctx: RequestContext, collection: CmsCollection, body: unk
   // A vacancy may name the assessment its applicants take; it must exist.
   const assessmentId = normalised.data.assessmentId;
   if (collection === 'careers' && typeof assessmentId === 'string' && assessmentId) {
-    if (!(first(await db.select({ id: assessments.id }).from(assessments).where(eq(assessments.id, assessmentId))))) {
+    // Not an id at all (PostgreSQL would refuse to compare it with one): it does not exist either.
+    if (!idSchema.safeParse(assessmentId).success || !(first(await db.select({ id: assessments.id }).from(assessments).where(eq(assessments.id, assessmentId))))) {
       throw ApiError.badRequest('The chosen assessment does not exist.');
     }
   }

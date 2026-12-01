@@ -22,7 +22,8 @@ export async function facultyBatchIds(ctx: RequestContext): Promise<string[] | n
 export async function batchScope(ctx: RequestContext, column: AnyColumn): Promise<SQL | undefined> {
   const ids = await facultyBatchIds(ctx);
   if (ids === null) return undefined;
-  return ids.length ? inArray(column, ids) : sql`0`;
+  // No batches: nothing matches (PostgreSQL needs a boolean here, not 0).
+  return ids.length ? inArray(column, ids) : sql`false`;
 }
 
 /** Throw "not found" when a faculty member reaches for a batch that is not theirs. */

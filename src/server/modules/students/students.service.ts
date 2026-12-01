@@ -62,14 +62,15 @@ const studentOutstanding = sql<number>`(select coalesce(sum(${outstandingExpr()}
 const S_USER = qualified('students', 'user_id');
 const studentSelect = {
   student: students,
-  portalActive: sql<number | null>`(select u.is_active from users u where u.id = ${S_USER})`,
-  portalLastLogin: sql<number | null>`(select u.last_login_at from users u where u.id = ${S_USER})`,
+  // Decoded as the users columns are: PostgreSQL returns a raw timestamp as text.
+  portalActive: sql<boolean | null>`(select u.is_active from users u where u.id = ${S_USER})`.mapWith(users.isActive),
+  portalLastLogin: sql<Date | null>`(select u.last_login_at from users u where u.id = ${S_USER})`.mapWith(users.lastLoginAt),
   admissionCount: admissionCount.mapWith(Number),
   latestCourseName,
   outstandingMinor: studentOutstanding.mapWith(Number),
 };
 
-function toDto(row: { student: Student; admissionCount: number; latestCourseName: string | null; outstandingMinor: number; portalActive: number | null; portalLastLogin: number | null }): StudentDto {
+function toDto(row: { student: Student; admissionCount: number; latestCourseName: string | null; outstandingMinor: number; portalActive: boolean | null; portalLastLogin: Date | null }): StudentDto {
   const s = row.student;
   return {
     id: s.id,
@@ -92,7 +93,7 @@ function toDto(row: { student: Student; admissionCount: number; latestCourseName
     guardianPhone: s.guardianPhone,
     status: s.status,
     portal: s.userId
-      ? { userId: s.userId, isActive: Boolean(Number(row.portalActive)), lastLoginAt: row.portalLastLogin ? new Date(Number(row.portalLastLogin)).toISOString() : null }
+      ? { userId: s.userId, isActive: Boolean(row.portalActive), lastLoginAt: row.portalLastLogin?.toISOString() ?? null }
       : null,
     admissionCount: row.admissionCount,
     latestCourseName: row.latestCourseName,

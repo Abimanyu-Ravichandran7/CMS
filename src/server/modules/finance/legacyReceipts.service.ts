@@ -119,7 +119,7 @@ export async function listLegacyReceipts(q: string | undefined): Promise<LegacyR
   const term = q?.trim().slice(0, 100);
   const number = term && /^\d+$/.test(term) ? Number(term) : null;
   const where = term
-    ? or(containsText(legacyReceipts.studentName, term), containsText(legacyReceipts.courseName, term), number !== null ? eq(legacyReceipts.receiptNumber, number) : sql`0`)
+    ? or(containsText(legacyReceipts.studentName, term), containsText(legacyReceipts.courseName, term), number !== null ? eq(legacyReceipts.receiptNumber, number) : sql`false`)
     : undefined;
   const rows = await db.select().from(legacyReceipts).where(where).orderBy(desc(legacyReceipts.receiptDate), desc(legacyReceipts.receiptNumber)).limit(500);
   return rows.map(toDto);

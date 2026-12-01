@@ -204,13 +204,18 @@ describe('faculty logins', () => {
     const trainer = trainers.find((t) => t.name === 'Faculty Fiona')!;
     await owner.post(`/api/v1/portal-access/trainers/${trainer.id}`, { temporaryPassword: 'Temp-Pass-2026' }).expect(201);
 
-    const { res } = await login('fiona@example.com', 'Temp-Pass-2026');
+    const { res, agent, csrf } = await login('fiona@example.com', 'Temp-Pass-2026');
     expect(res.body.data.user).toMatchObject({ accountType: 'faculty', trainerId: trainer.id });
     expect(res.body.data.user.permissions).toContain('attendance:write');
     expect(res.body.data.user.permissions).not.toContain('payments:read');
 
+    // No batches yet: an empty list, not an error.
+    await agent.post('/api/v1/auth/password').set('X-CSRF-Token', csrf).send({ currentPassword: 'Temp-Pass-2026', newPassword: 'Faculty-Pass-2026' }).expect(200);
+    expect((await agent.get('/api/v1/batches').expect(200)).body.data.items).toEqual([]);
+
     const listed = (await owner.get('/api/v1/trainers').expect(200)).body.data.find((t: { id: string }) => t.id === trainer.id);
     expect(listed.portal).toMatchObject({ isActive: true });
+    expect(Date.parse(listed.portal.lastLoginAt)).toBeGreaterThan(0);
     // Faculty appear in the staff list; owners cannot be made from faculty.
     const fiona = (await owner.get('/api/v1/users?accountType=faculty').expect(200)).body.data.find((u: { email: string }) => u.email === 'fiona@example.com');
     await owner.patch(`/api/v1/users/${fiona.id}`, { role: 'owner' }).expect(403);

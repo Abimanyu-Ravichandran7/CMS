@@ -87,7 +87,7 @@ describe('interview rounds', () => {
     const submittedInvite = (await hr.post(`/api/v1/recruitment/applications/${submittedApp}/assessments`, { assessmentId: paperId, email: false }).expect(201)).body.data;
     await hr.post(`/api/v1/recruitment/applications/${invitedOnlyApp}/assessments`, { assessmentId: paperId, email: false }).expect(201);
 
-    const token = String(submittedInvite.link).split('token=')[1] ?? '';
+    const token = new URL(submittedInvite.link).searchParams.get('t')!;
     await candidate('start', { token }).expect(200);
     await candidate('submit', { token }).expect(200);
 

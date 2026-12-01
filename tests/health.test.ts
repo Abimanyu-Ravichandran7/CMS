@@ -1,14 +1,14 @@
 /**
- * Milestone 1 integration tests: the app boots, talks to a real SQLite
- * database (a throwaway local file), and the health endpoint reports each setup step
+ * Milestone 1 integration tests: the app boots, talks to a real PostgreSQL
+ * database (the test database), and the health endpoint reports each setup step
  * truthfully as the database moves from empty -> migrated -> seeded.
  *
- * Tests in this file run in order and share one throwaway database.
+ * Tests in this file run in order and share one database, emptied first.
  */
 
 import { DEFAULT_LEAD_SOURCES, healthResponseSchema, livenessResponseSchema } from '@ims/shared';
 import request from 'supertest';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/server/app';
 import { db, pool } from '../src/server/db';
 import { getMigrationStatus, runMigrations } from '../src/server/db/migrator';
@@ -17,6 +17,15 @@ import { toApiError } from '../src/server/middleware/errorHandler';
 import { clientWith } from './support';
 
 const app = createApp();
+
+// The test database is shared with the other suites, which leave it migrated
+// and seeded: start from an empty one, as a new database is. Test databases only.
+beforeAll(async () => {
+  const { rows } = await pool.query<{ name: string }>('select current_database() as name');
+  const name = rows[0]?.name ?? '';
+  if (!/test/i.test(name)) throw new Error(`Refusing to empty the database "${name}": not a test database`);
+  await pool.query('drop schema if exists drizzle cascade; drop schema public cascade; create schema public;');
+});
 
 function dependency(body: { data: { dependencies: { name: string; status: string; detail?: string }[] } }, name: string) {
   const found = body.data.dependencies.find((d) => d.name === name);

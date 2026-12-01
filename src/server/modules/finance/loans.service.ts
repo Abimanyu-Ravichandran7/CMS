@@ -31,6 +31,7 @@ import { qualified } from '../../db/dialect';
 import { admissions, auditLogs, courses, loanDisbursements, loans, payments, students, users, type Loan } from '../../db/schema';
 import type { DbLike } from '../../db/types';
 import { diff, recordAudit } from '../../services/audit';
+import { getSettings } from '../../services/settings';
 import { ApiError } from '../../utils/ApiError';
 import type { RequestContext } from '../../utils/context';
 import { containsText, pageWindow, paginated } from '../../utils/pagination';
@@ -158,8 +159,10 @@ function filters(query: Partial<ListQuery>): SQL[] {
   if (query.provider) conditions.push(sql`lower(${loans.providerName}) = lower(${query.provider})`);
   if (query.admissionId) conditions.push(eq(loans.admissionId, query.admissionId));
   if (query.studentId) conditions.push(eq(loans.studentId, query.studentId));
-  if (query.from) conditions.push(sql`coalesce(${loans.appliedOn}, date(${loans.createdAt} / 1000, 'unixepoch')) >= ${query.from}`);
-  if (query.to) conditions.push(sql`coalesce(${loans.appliedOn}, date(${loans.createdAt} / 1000, 'unixepoch')) <= ${query.to}`);
+  // Without an application date, the day it was recorded, at the institute.
+  const appliedDay = sql`coalesce(${loans.appliedOn}, to_char(${loans.createdAt} at time zone ${getSettings().timezone}, 'YYYY-MM-DD'))`;
+  if (query.from) conditions.push(sql`${appliedDay} >= ${query.from}`);
+  if (query.to) conditions.push(sql`${appliedDay} <= ${query.to}`);
   return conditions;
 }
 

@@ -57,8 +57,9 @@ export async function listTrainers(): Promise<TrainerDto[]> {
     .select({
       trainer: trainers,
       activeBatches: sql<number>`(select count(*) from batches b where b.trainer_id = ${T_ID} and b.status in ('planned', 'enrolling', 'running'))`.mapWith(Number),
-      portalActive: sql<number | null>`(select u.is_active from users u where u.id = ${qualified('trainers', 'user_id')})`,
-      portalLastLogin: sql<number | null>`(select u.last_login_at from users u where u.id = ${qualified('trainers', 'user_id')})`,
+      // Decoded as the users columns are: PostgreSQL returns a raw timestamp as text.
+      portalActive: sql<boolean | null>`(select u.is_active from users u where u.id = ${qualified('trainers', 'user_id')})`.mapWith(users.isActive),
+      portalLastLogin: sql<Date | null>`(select u.last_login_at from users u where u.id = ${qualified('trainers', 'user_id')})`.mapWith(users.lastLoginAt),
     })
     .from(trainers)
     .orderBy(desc(trainers.isActive), asc(trainers.name))
@@ -71,7 +72,7 @@ export async function listTrainers(): Promise<TrainerDto[]> {
       expertise: t.expertise,
       isActive: t.isActive,
       activeBatches,
-      portal: t.userId ? { userId: t.userId, isActive: Boolean(Number(portalActive)), lastLoginAt: portalLastLogin ? new Date(Number(portalLastLogin)).toISOString() : null } : null,
+      portal: t.userId ? { userId: t.userId, isActive: Boolean(portalActive), lastLoginAt: portalLastLogin?.toISOString() ?? null } : null,
     }));
 }
 

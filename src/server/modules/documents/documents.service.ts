@@ -200,9 +200,10 @@ export async function studentDocuments(ctx: RequestContext, studentId: string): 
         visibleTo(ctx),
         or(
           and(eq(documents.ownerType, 'student'), eq(documents.ownerId, studentId)),
-          and(eq(documents.ownerType, 'admission'), sql`${documents.ownerId} in (select id from admissions where student_id = ${studentId})`),
-          and(eq(documents.ownerType, 'loan'), sql`${documents.ownerId} in (select id from loans where student_id = ${studentId})`),
-          and(eq(documents.ownerType, 'placement_application'), sql`${documents.ownerId} in (select id from placement_applications where student_id = ${studentId})`),
+          // owner_id is text (it can be 'institute'); the record ids are uuids.
+          and(eq(documents.ownerType, 'admission'), sql`${documents.ownerId} in (select id::text from admissions where student_id = ${studentId})`),
+          and(eq(documents.ownerType, 'loan'), sql`${documents.ownerId} in (select id::text from loans where student_id = ${studentId})`),
+          and(eq(documents.ownerType, 'placement_application'), sql`${documents.ownerId} in (select id::text from placement_applications where student_id = ${studentId})`),
         ),
       ),
     )

@@ -15,6 +15,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import {
   ASSESSMENT_LINK_DAYS,
   hasPermission,
+  idSchema,
   INTERVIEW_ATTENDANCE_STATUSES,
   INTERVIEW_MODES,
   INTERVIEW_RESULTS,
@@ -473,6 +474,8 @@ export async function inviteToAssessment(ctx: RequestContext, applicationId: str
  * the private link is emailed. Returns false when there is nothing to give.
  */
 export async function assignVacancyAssessment(application: JobApplication, assessmentId: string, options: { welcomeSent: boolean }): Promise<boolean> {
+  // A vacancy carried over from the old site may name a test by an id that is not one of ours.
+  if (!idSchema.safeParse(assessmentId).success) return false;
   const paper = first(await db.select().from(assessments).where(eq(assessments.id, assessmentId)));
   if (!paper || paper.status !== 'published') return false;
   const { row, token } = await createInvitation(null, application, paper, ASSESSMENT_LINK_DAYS.max);

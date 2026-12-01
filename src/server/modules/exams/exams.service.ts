@@ -28,7 +28,7 @@ import {
   type PortalExam,
   type examListQuerySchema,
 } from '@ims/shared';
-import { and, asc, count, desc, eq, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, isNull, lt, or, sql, type SQL } from 'drizzle-orm';
 import type { z } from 'zod';
 import { db } from '../../db';
 import { qualified } from '../../db/dialect';
@@ -376,11 +376,11 @@ function isOpen(exam: Exam, now = Date.now()): string | null {
 
 /** Grade every submitted-late or expired attempt that is still open. */
 export async function finalizeExpired(filter: { examId?: string; studentId?: string }): Promise<void> {
-  const cutoff = Date.now() - GRACE_MS;
+  const cutoff = new Date(Date.now() - GRACE_MS);
   const open = await db
     .select()
     .from(examAttempts)
-    .where(and(isNull(examAttempts.submittedAt), sql`${examAttempts.deadlineAt} < ${cutoff}`, filter.examId ? eq(examAttempts.examId, filter.examId) : undefined, filter.studentId ? eq(examAttempts.studentId, filter.studentId) : undefined))
+    .where(and(isNull(examAttempts.submittedAt), lt(examAttempts.deadlineAt, cutoff),filter.examId ? eq(examAttempts.examId, filter.examId) : undefined, filter.studentId ? eq(examAttempts.studentId, filter.studentId) : undefined))
     ;
   for (const attempt of open) await grade(attempt, true);
 }

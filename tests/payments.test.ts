@@ -6,6 +6,7 @@
  * and the loan rules (approval is never cash).
  */
 
+import { addDays } from '@ims/shared';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { db } from '../src/server/db';
@@ -322,6 +323,21 @@ describe('loans', () => {
 
     const over = await owner.post(`/api/v1/loans/${loan.id}/disbursements`, { disbursedOn: '2026-10-25', amountMinor: 2_000_001, receivedByInstitute: true }).expect(422);
     expect(over.body.error.code).toBe('DISBURSEMENT_EXCEEDS_APPROVAL');
+  });
+
+  it('filters by the application day, or the day it was recorded until it is applied for', async () => {
+    const a = await admission(monthly);
+    const loan = (await owner.post('/api/v1/loans', { admissionId: a.id, financeType: 'external_loan', providerName: 'Day Bank', requestedMinor: 1_000 }).expect(201)).body.data;
+    expect(loan.appliedOn).toBeNull();
+    const ids = async (query: string) => ((await owner.get(`/api/v1/loans?admissionId=${a.id}&${query}`).expect(200)).body.data.items as { id: string }[]).map((l) => l.id);
+    // The day it was recorded, at the institute (India).
+    const recorded = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date(loan.createdAt));
+    expect(await ids(`from=${recorded}&to=${recorded}`)).toEqual([loan.id]);
+    expect(await ids(`from=${addDays(recorded, 1)}`)).toEqual([]);
+
+    await owner.post(`/api/v1/loans/${loan.id}/status`, { status: 'applied', date: '2026-10-03' }).expect(200);
+    expect(await ids('from=2026-10-03&to=2026-10-03')).toEqual([loan.id]);
+    expect(await ids('to=2026-10-02')).toEqual([]);
   });
 
   it('refuses to disburse an internal facility or an unapproved loan', async () => {
