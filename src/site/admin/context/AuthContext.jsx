@@ -29,6 +29,8 @@ const PERMISSION_MAP = {
   'placement.create': 'website:write',
   'placement.update': 'website:write',
   'home.update': 'website:write',
+  'about.update': 'website:write',
+  'footer.update': 'website:write',
   'content.update': 'website:write',
   'mou.delete': 'website:publish',
   'csr.delete': 'website:publish',

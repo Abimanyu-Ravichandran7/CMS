@@ -371,19 +371,13 @@ export default function ContentManagement() {
       .catch(() => {});
   }, [hasPermission]);
 
-  const PERMS = {
-    home: 'home.update', about: 'about.update', business: 'business.update',
-    learning: 'learning.update', contact: 'contact.update', csr: 'csr.update',
-    mou: 'mou.update', footer: 'footer.update', careers: 'careers.update',
-  };
-
   if (editing) return <PageEditor key={editing} page={editing} onBack={() => setEditing(null)} />;
 
-  const anyContentPerm = Object.values(PERMS).some((p) => hasPermission(p));
+  const canEditContent = hasPermission('content.update');
 
   return (
     <div>
-      {!anyContentPerm ? (
+      {!canEditContent ? (
         <div className="admin-403">
           <h2>403</h2>
           <p>You do not have permission to view this page.</p>
@@ -405,9 +399,8 @@ export default function ContentManagement() {
         {Object.keys(SCHEMAS).map((p) => (
           <a
             key={p}
-            href="#"
-            onClick={(e) => { e.preventDefault(); if (hasPermission(PERMS[p])) setEditing(p); }}
-            style={!hasPermission(PERMS[p]) ? { opacity: 0.5, pointerEvents: 'none' } : {}}
+            href={`#${p}`}
+            onClick={(e) => { e.preventDefault(); setEditing(p); }}
           >
             {SCHEMAS[p].title}
             <span style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginTop: '4px', color: 'var(--admin-muted)' }}>Edit</span>
