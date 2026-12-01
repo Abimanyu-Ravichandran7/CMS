@@ -1,7 +1,9 @@
 import { EXAM_KINDS, EXAM_STATUSES, type ExamDetail, type ExamDto, type ExamQuestionDto } from '@ims/shared';
-import { Archive, ArrowLeft, CircleCheck, ClipboardCheck, Lock, Pencil, Plus, RotateCcw, Send, Trash2, X } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { Archive, ArrowLeft, CircleCheck, ClipboardCheck, Download, FileSpreadsheet, Lock, Pencil, Plus, RotateCcw, Send, Trash2, Upload, X } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
+import { useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import { useAuth } from '@/auth/AuthProvider';
 import { DataTableView } from '@/components/charts/ChartKit';
 import { DataTable, type Column } from '@/components/data/DataTable';
@@ -20,7 +22,8 @@ import { SegmentedItem, SegmentedList } from '@/components/ui/Segmented';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { Switch } from '@/components/ui/Toggle';
 import { useListParams } from '@/hooks/useListParams';
-import { api } from '@/lib/api';
+import { api, fetchFile, saveBlob, upload } from '@/lib/api';
+import { toastError } from '@/lib/forms';
 import { cn } from '@/lib/cn';
 import { dateTime, humanize, number, percent } from '@/utils/format';
 import { useActionParam } from '../shared/hooks';
@@ -276,13 +279,46 @@ function QuestionEditor({ examId, question, onDone }: { examId: string; question
 export function ExamDetailPage() {
   const { id } = useParams();
   const { can } = useAuth();
+  const queryClient = useQueryClient();
   const exam = useExam(id);
   const [tab, setTab] = useState<'questions' | 'results'>('questions');
   const results = useExamResults(id, tab === 'results');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [editing, setEditing] = useState<string | 'new' | null>(null);
   const [removing, setRemoving] = useState<ExamQuestionDto | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [skippedRows, setSkippedRows] = useState<{ row: number; reason: string }[]>([]);
+  const fileRef = useRef<HTMLInputElement>(null);
   const canWrite = can('exams:write');
+
+  const importSheet = async (file: File | undefined) => {
+    if (!file || !id) return;
+    setImporting(true);
+    setSkippedRows([]);
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      const res = await upload<{ importedCount: number; skipped?: { row: number; reason: string }[] }>(`/exams/${id}/questions/import`, fd);
+      await queryClient.invalidateQueries({ queryKey: ['exams'] });
+      const count = res?.importedCount ?? 0;
+      const skipped = res?.skipped ?? [];
+      setSkippedRows(skipped);
+      toast.success(`Imported ${count} question${count === 1 ? '' : 's'}${skipped.length ? ` (${skipped.length} skipped)` : ''}`);
+    } catch (err) {
+      toastError(err);
+    } finally {
+      setImporting(false);
+      if (fileRef.current) fileRef.current.value = '';
+    }
+  };
+
+  const downloadTemplate = async () => {
+    try {
+      saveBlob(await fetchFile('/exams/questions/template', { fallbackName: 'exam-questions-template.xlsx' }));
+    } catch (err) {
+      toastError(err);
+    }
+  };
 
   const status = useAction((s: string) => api.post(`/exams/${id}/status`, { status: s }), { invalidate: [['exams']], success: (r) => `Exam ${(r as ExamDetail).status}` });
   const remove = useAction((qid: string) => api.delete(`/exams/questions/${qid}`), { invalidate: [['exams']], success: 'Question removed', onDone: () => setRemoving(null) });
@@ -356,7 +392,47 @@ export function ExamDetailPage() {
               </Card>
             ),
           )}
-          {canWrite && draft && (editing === 'new' ? <QuestionEditor examId={e.id} question={null} onDone={() => setEditing(null)} /> : <Button variant="secondary" onClick={() => setEditing('new')}><Plus aria-hidden className="size-4" /> Add a question</Button>)}
+          {canWrite && draft && (
+            <div className="space-y-3 pt-1">
+              {editing === 'new' ? (
+                <QuestionEditor examId={e.id} question={null} onDone={() => setEditing(null)} />
+              ) : (
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button variant="secondary" onClick={() => setEditing('new')}>
+                    <Plus aria-hidden className="size-4" /> Add a question
+                  </Button>
+                  <input
+                    ref={fileRef}
+                    type="file"
+                    accept=".xlsx,.csv"
+                    className="hidden"
+                    aria-label="Import exam questions from Excel or CSV"
+                    onChange={(ev) => void importSheet(ev.target.files?.[0])}
+                  />
+                  <Button variant="secondary" loading={importing} onClick={() => fileRef.current?.click()}>
+                    <Upload aria-hidden className="size-4" /> Import Excel / CSV
+                  </Button>
+                  <Button variant="ghost" onClick={() => void downloadTemplate()}>
+                    <Download aria-hidden className="size-4" /> Excel template
+                  </Button>
+                  <span className="inline-flex items-center gap-1.5 text-xs text-fg-muted">
+                    <FileSpreadsheet aria-hidden className="size-3.5" />
+                    Columns: Question, Option A, Option B, Option C–H, Correct Answer (A/1/text), Marks
+                  </span>
+                </div>
+              )}
+              {skippedRows.length > 0 && (
+                <Card className="border-warning/40 bg-warning-soft/30 p-3 text-xs text-fg">
+                  <p className="font-medium">Skipped rows during Excel import ({skippedRows.length}):</p>
+                  <ul className="mt-1 list-disc pl-5">
+                    {skippedRows.slice(0, 8).map((s, idx) => (
+                      <li key={idx}>Row {s.row}: {s.reason}</li>
+                    ))}
+                  </ul>
+                </Card>
+              )}
+            </div>
+          )}
         </div>
       ) : results.isPending ? (
         <LoadingBlock />

@@ -14,12 +14,15 @@
 import { hasPermission } from '@ims/shared';
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
+import multer from 'multer';
 import { env } from '../../config/env';
 import { requireAccount, requireAnyPermission, requirePermission } from '../../middleware/auth';
 import { ApiError } from '../../utils/ApiError';
 import { contextFrom } from '../../utils/context';
 import { created, ok } from '../../utils/respond';
+import { sendDownload } from '../../utils/sendFile';
 import { paramId } from '../../utils/validate';
+import { parseQuestionSheet, questionTemplateWorkbook } from './questionSheet';
 import {
   candidateAnswer,
   candidateOverview,
@@ -83,8 +86,31 @@ const mayEdit = (req: import('express').Request) => {
   return ctx.isOwner || hasPermission(ctx.permissions, 'applications:write');
 };
 
+const uploadQuestionSheet = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 4 * 1024 * 1024, files: 1, fields: 4, fieldSize: 2_000 },
+}).single('file');
+
 recruitmentRouter.get('/assessments', requirePermission('applications:read'), async (req, res) => {
   ok(res, await listAssessments(mayEdit(req)));
+});
+
+recruitmentRouter.get('/assessments/questions/template', requirePermission('applications:read'), async (_req, res) => {
+  const buffer = await questionTemplateWorkbook();
+  sendDownload(
+    res,
+    {
+      buffer,
+      fileName: 'assessment-questions-template.xlsx',
+      mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    },
+    'attachment',
+  );
+});
+
+recruitmentRouter.post('/assessments/questions/import', requirePermission('applications:write'), uploadQuestionSheet, async (req, res) => {
+  const sheetName = typeof req.body?.sheetName === 'string' && req.body.sheetName.trim() ? req.body.sheetName.trim() : undefined;
+  ok(res, await parseQuestionSheet(req.file, sheetName));
 });
 
 recruitmentRouter.post('/assessments', requirePermission('applications:write'), async (req, res) => {

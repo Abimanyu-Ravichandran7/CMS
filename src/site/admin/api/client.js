@@ -64,7 +64,9 @@ export async function request(method, path, { body, params } = {}, retried = fal
   const headers = { Accept: 'application/json' };
   if (method !== 'GET') headers['X-CSRF-Token'] = csrfToken();
   let payload;
-  if (body !== undefined) {
+  if (body instanceof FormData) {
+    payload = body;
+  } else if (body !== undefined) {
     headers['Content-Type'] = 'application/json';
     payload = JSON.stringify(body);
   }
@@ -103,3 +105,24 @@ export const get = (path, params) => request('GET', path, { params });
 export const post = (path, body, params) => request('POST', path, { body, params });
 export const put = (path, body, params) => request('PUT', path, { body, params });
 export const del = (path, params) => request('DELETE', path, { params });
+export const uploadForm = (path, formData, params) => request('POST', path, { body: formData, params });
+
+export async function downloadFile(path, fallbackName = 'download.xlsx') {
+  let res = await fetch(`${BASE}${path}`, { credentials: 'include' });
+  if (res.status === 401 && (await refreshSession())) {
+    res = await fetch(`${BASE}${path}`, { credentials: 'include' });
+  }
+  if (!res.ok) throw new ApiError(`Download failed (${res.status})`, res.status, null);
+  const blob = await res.blob();
+  const cd = res.headers.get('content-disposition') || '';
+  const match = cd.match(/filename\*?=(?:UTF-8''|")?([^";\n]+)/i);
+  const fileName = match ? decodeURIComponent(match[1].replace(/"$/g, '')) : fallbackName;
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}

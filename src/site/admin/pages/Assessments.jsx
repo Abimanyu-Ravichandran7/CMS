@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { recruitmentApi } from '../api/recruitmentApi.js';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -214,7 +214,11 @@ export function AssessmentEditor() {
   const [status, setStatus] = useState('draft');
   const [loading, setLoading] = useState(Boolean(id));
   const [saving, setSaving] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [importReport, setImportReport] = useState(null);
+  const [lastFile, setLastFile] = useState(null);
   const [error, setError] = useState('');
+  const fileInputRef = useRef(null);
   const readOnly = !hasPermission('applications.update') || status !== 'draft';
 
   useEffect(() => {
@@ -232,6 +236,40 @@ export function AssessmentEditor() {
 
   const setQ = (qi, patch) => setForm((f) => ({ ...f, questions: f.questions.map((q, i) => (i === qi ? { ...q, ...patch } : q)) }));
   const setOpt = (qi, oi, patch) => setQ(qi, { options: form.questions[qi].options.map((o, i) => (i === oi ? { ...o, ...patch } : patch.isCorrect ? { ...o, isCorrect: false } : o)) });
+
+  const handleImportFile = async (file, sheetName) => {
+    if (!file) return;
+    setImporting(true);
+    setError('');
+    try {
+      const res = await recruitmentApi.importQuestions(file, sheetName);
+      const { questions = [], skipped = [], totalRows = 0, sheetName: pickedSheet, sheetNames = [] } = res.data || {};
+      setLastFile(file);
+      setImportReport({ imported: questions.length, skipped, totalRows, sheetName: pickedSheet, sheetNames, replaceMode: Boolean(sheetName) });
+      if (questions.length > 0) {
+        setForm((prev) => {
+          const existingNonBlank = prev.questions.filter((q) => q.text.trim());
+          return { ...prev, questions: [...existingNonBlank, ...questions].slice(0, 200) };
+        });
+        toast.success(`Added ${questions.length} question${questions.length === 1 ? '' : 's'} from ${file.name}.`);
+      } else {
+        toast.error('No valid questions found in that spreadsheet. Check the skipped rows note below.');
+      }
+    } catch (err) {
+      setError(err.message || 'Could not import spreadsheet.');
+    } finally {
+      setImporting(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
+
+  const handleDownloadTemplate = async () => {
+    try {
+      await recruitmentApi.downloadQuestionTemplate();
+    } catch (err) {
+      toast.error(err.message || 'Could not download Excel template.');
+    }
+  };
 
   const save = async (e) => {
     e.preventDefault();
@@ -344,11 +382,66 @@ export function AssessmentEditor() {
           <div className="assess-questions-header">
             <h2>Question Bank ({activeQuestionCount} Qs · {totalMarks} marks)</h2>
             {!readOnly && (
-              <button type="button" className="admin-outline-btn assess-add-q-btn" onClick={() => setForm({ ...form, questions: [...form.questions, blankQuestion()] })}>
-                + Add question
-              </button>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center', marginBottom: '14px' }}>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".xlsx,.csv"
+                  style={{ display: 'none' }}
+                  aria-label="Import questions from Excel or CSV"
+                  onChange={(e) => handleImportFile(e.target.files?.[0])}
+                />
+                <button type="button" className="admin-outline-btn" disabled={importing} onClick={handleDownloadTemplate}>
+                  Download Excel template
+                </button>
+                <button type="button" className="admin-outline-btn" disabled={importing} onClick={() => fileInputRef.current?.click()}>
+                  {importing ? 'Importing…' : 'Import from Excel / CSV'}
+                </button>
+                <button type="button" className="admin-outline-btn assess-add-q-btn" onClick={() => setForm({ ...form, questions: [...form.questions, blankQuestion()] })}>
+                  + Add question
+                </button>
+              </div>
             )}
           </div>
+
+          {!readOnly && (
+            <p className="page-sub" style={{ marginTop: 0, marginBottom: '14px', fontSize: '13px' }}>
+              Excel/CSV columns: <strong>Question</strong>, <strong>Option A</strong>, <strong>Option B</strong>, <em>Option C…H</em>, <strong>Correct Answer</strong> (<code>A/B/C/D</code>, <code>1/2/3/4</code>, or option text), <strong>Marks</strong> (optional, defaults to 1).
+            </p>
+          )}
+
+          {importReport && (
+            <div className={`admin-alert ${importReport.imported > 0 ? 'info' : 'error'}`} style={{ marginBottom: '16px' }}>
+              <div>
+                <strong>Spreadsheet import ({importReport.sheetName || 'file'}):</strong>{' '}
+                added {importReport.imported} question{importReport.imported === 1 ? '' : 's'}
+                {importReport.skipped.length > 0 ? `, skipped ${importReport.skipped.length}` : ''}.
+              </div>
+              {importReport.sheetNames.length > 1 && lastFile && (
+                <div style={{ marginTop: '8px', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                  <span>Sheet:</span>
+                  <select
+                    value={importReport.sheetName || importReport.sheetNames[0]}
+                    onChange={(e) => handleImportFile(lastFile, e.target.value)}
+                    disabled={importing}
+                    style={{ width: 'auto' }}
+                  >
+                    {importReport.sheetNames.map((name) => (
+                      <option key={name} value={name}>{name}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+              {importReport.skipped.length > 0 && (
+                <ul style={{ margin: '8px 0 0 18px', fontSize: '13px' }}>
+                  {importReport.skipped.slice(0, 8).map((s, idx) => (
+                    <li key={idx}>Row {s.row}: {s.reason}</li>
+                  ))}
+                  {importReport.skipped.length > 8 && <li>…and {importReport.skipped.length - 8} more</li>}
+                </ul>
+              )}
+            </div>
+          )}
 
           <div className="assess-questions-list">
             {form.questions.map((q, qi) => (

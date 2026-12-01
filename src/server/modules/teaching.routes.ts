@@ -57,12 +57,31 @@ import {
   revokeActivityCertificate,
 } from './certificates/activityCertificates.service';
 import { certificateFile, decideCertificate, listCertificates, requestCertificate, verifyCertificate } from './certificates/certificates.service';
-import { addQuestion, createExam, examResults, getExam, listExams, removeQuestion, setExamStatus, updateExam, updateQuestion } from './exams/exams.service';
+import { addQuestion, addQuestionsFromSheet, createExam, examResults, getExam, listExams, removeQuestion, setExamStatus, updateExam, updateQuestion } from './exams/exams.service';
 import { createMaterial, deleteMaterial, listMaterials, materialOpens, openMaterial, updateMaterial } from './materials/materials.service';
+import { questionTemplateWorkbook } from './recruitment/questionSheet';
 
 /* Exams ---------------------------------------------------------------- */
 
+const uploadExamSheet = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 4 * 1024 * 1024, files: 1, fields: 4, fieldSize: 2_000 },
+}).single('file');
+
 export const examsRouter = Router();
+
+examsRouter.get('/questions/template', requirePermission('exams:read'), async (_req, res) => {
+  const buffer = await questionTemplateWorkbook();
+  sendDownload(
+    res,
+    {
+      buffer,
+      fileName: 'exam-questions-template.xlsx',
+      mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    },
+    'attachment',
+  );
+});
 
 examsRouter.get('/', requirePermission('exams:read'), async (req, res) => {
   ok(res, await listExams(contextFrom(req), parseQuery(examListQuerySchema, req)));
@@ -87,6 +106,9 @@ examsRouter.post('/:id/status', requirePermission('exams:write'), async (req, re
 });
 examsRouter.post('/:id/questions', requirePermission('exams:write'), async (req, res) => {
   created(res, await addQuestion(contextFrom(req), paramId(req), req.body));
+});
+examsRouter.post('/:id/questions/import', requirePermission('exams:write'), uploadExamSheet, async (req, res) => {
+  created(res, await addQuestionsFromSheet(contextFrom(req), paramId(req), req.file, req.body));
 });
 examsRouter.get('/:id/results', requirePermission('exams:read'), async (req, res) => {
   ok(res, await examResults(contextFrom(req), paramId(req)));

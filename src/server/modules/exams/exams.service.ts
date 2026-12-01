@@ -40,6 +40,7 @@ import type { RequestContext } from '../../utils/context';
 import { containsText, pageWindow, paginated } from '../../utils/pagination';
 import { facultyBatchIds } from '../../utils/scope';
 import { notifyUsers, safely } from '../notifications/notifications.service';
+import { parseQuestionSheet, type SkippedQuestionRow } from '../recruitment/questionSheet';
 
 /** Network slack for a submission sent right at the deadline. */
 const GRACE_MS = 30_000;
@@ -249,6 +250,49 @@ export async function addQuestion(ctx: RequestContext, examId: string, raw: unkn
     }
   });
   return await getExam(ctx, examId);
+}
+
+export async function addQuestionsFromSheet(
+  ctx: RequestContext,
+  examId: string,
+  file: { buffer: Buffer; originalname: string } | undefined,
+  rawBody: unknown,
+): Promise<{ exam: ExamDetail; importedCount: number; skipped: SkippedQuestionRow[]; sheetName: string | null; sheetNames: string[] }> {
+  const exam = await examForStaff(ctx, examId, true);
+  assertDraft(exam);
+  const body = (rawBody && typeof rawBody === 'object' ? rawBody : {}) as Record<string, unknown>;
+  const sheetName = typeof body.sheetName === 'string' && body.sheetName.trim() ? body.sheetName.trim() : undefined;
+  const parsed = await parseQuestionSheet(file, sheetName);
+
+  if (parsed.questions.length === 0) {
+    const firstReason = parsed.skipped[0]?.reason || 'No valid questions found in the uploaded file.';
+    throw ApiError.badRequest(firstReason);
+  }
+
+  await db.transaction(async (tx) => {
+    let position = Number((await rawOne<{ n: number }>(tx, sql`select coalesce(max(position), 0) + 1 as n from exam_questions where exam_id = ${examId}`))?.n ?? 1);
+    for (const qInput of parsed.questions) {
+      const q = one(await tx.insert(examQuestions).values({ examId, position, text: qInput.text, marks: qInput.marks }).returning());
+      for (const [i, o] of qInput.options.entries()) {
+        await tx.insert(examOptions).values({ questionId: q.id, position: i + 1, text: o.text, isCorrect: o.isCorrect });
+      }
+      position += 1;
+    }
+    await recordAudit(tx, ctx, {
+      action: 'update',
+      entityType: 'exam',
+      entityId: examId,
+      summary: `Imported ${parsed.questions.length} questions from spreadsheet into "${exam.title}"`,
+    });
+  });
+
+  return {
+    exam: await getExam(ctx, examId),
+    importedCount: parsed.questions.length,
+    skipped: parsed.skipped,
+    sheetName: parsed.sheetName,
+    sheetNames: parsed.sheetNames,
+  };
 }
 
 async function questionForStaff(ctx: RequestContext, questionId: string) {
