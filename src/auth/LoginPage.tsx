@@ -33,31 +33,32 @@ function go(navigate: ReturnType<typeof useNavigate>, next: string) {
 type Audience = 'office' | 'faculty' | 'student';
 
 /**
- * Who is signing in. This only changes the wording and the help links: the
- * server decides what an account can reach, so choosing the wrong tab can
- * never open the wrong area (a student who signs in under "Office" still
- * lands in their portal).
+ * Who is signing in on CRM Login:
+ *   office  -- Owner & Administrator credentials only
+ *   faculty -- Faculty / trainers and all other office/CRM/HR staff credentials
+ *   student -- Student accounts only
+ * Enforced on the server during /auth/login as well as shaping the form copy.
  */
 const AUDIENCES: Record<Audience, { label: string; icon: LucideIcon; title: string; help: string; placeholder: string }> = {
   office: {
     label: 'Office',
     icon: Briefcase,
     title: 'Office sign in',
-    help: 'For the owner and office staff. Use the email and password the owner set up for you.',
-    placeholder: 'you@institute.com',
+    help: 'For Admin & Owner credentials only. Faculty and office/CRM staff sign in under Faculty / Staff.',
+    placeholder: 'admin@institute.com',
   },
   faculty: {
-    label: 'Faculty',
+    label: 'Faculty / Staff',
     icon: Presentation,
     title: 'Faculty sign in',
-    help: 'For trainers. Use the email on your trainer record and the password the office gave you.',
-    placeholder: 'trainer@institute.com',
+    help: 'For faculty, trainers, counsellors, accountants, HR, interviewers and office staff.',
+    placeholder: 'staff@institute.com',
   },
   student: {
     label: 'Student',
     icon: GraduationCap,
     title: 'Student portal',
-    help: 'Use the email you gave at admission to see your classes, attendance, exams, fees and certificates.',
+    help: 'For student accounts only. Use the email you gave at admission to view classes, attendance, exams, fees and certificates.',
     placeholder: 'you@example.com',
   },
 };
@@ -165,7 +166,7 @@ export function LoginPage({ portal = 'crm' }: { portal?: Portal }) {
       const payload =
         portal === 'interview' && values.assessmentId
           ? { email: values.email, password: values.password, assessmentId: values.assessmentId }
-          : { email: values.email, password: values.password };
+          : { email: values.email, password: values.password, ...(portal === 'crm' ? { audience } : {}) };
       const session = await auth.signIn({ ...payload, portal });
       if (portal === 'crm') remember(audience);
       const target = session.selectedAssessmentId ? `/candidate/assessments/${session.selectedAssessmentId}` : next;

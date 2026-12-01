@@ -4,7 +4,7 @@
 
 import { z } from 'zod';
 import { EMPLOYMENT_TYPES } from '../constants/domain';
-import { ACCOUNT_TYPES, JOB_ROLES, PERMISSIONS, ROLES } from '../constants/roles';
+import { ACCOUNT_TYPES, JOB_ROLES, LOGIN_AUDIENCES, PERMISSIONS, ROLES } from '../constants/roles';
 import { dateOnlySchema, emailSchema, nonEmptyString, optionalString, phoneSchema } from './common';
 
 /**
@@ -32,6 +32,7 @@ export const loginSchema = z.object({
   email: emailSchema,
   password: z.string().min(1, 'Password is required').max(256),
   portal: z.enum(LOGIN_PORTALS).optional(),
+  audience: z.enum(LOGIN_AUDIENCES).optional(),
   assessmentId: optionalAssessmentId,
 });
 export type LoginInput = z.input<typeof loginSchema>;

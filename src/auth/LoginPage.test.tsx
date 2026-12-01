@@ -138,7 +138,7 @@ describe('LoginPage', () => {
     const login = calls.find((c) => c.url.endsWith('/auth/login'))!;
     expect(login.method).toBe('POST');
     expect(login.headers['X-CSRF-Token']).toBe('csrf-anon-0123456789abcdefghijklmnop');
-    expect(login.body).toEqual({ email: 'priya@institute.test', password: 'Correct-Horse-42', portal: 'crm' });
+    expect(login.body).toEqual({ email: 'priya@institute.test', password: 'Correct-Horse-42', portal: 'crm', audience: 'office' });
   });
 
   it('lands on a page that needs a session, without bouncing back to sign-in', async () => {
@@ -164,6 +164,22 @@ describe('LoginPage', () => {
     await user.click(screen.getByRole('tab', { name: /Faculty/ }));
     expect(screen.getByRole('heading', { name: 'Faculty sign in' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Activate your portal login' })).not.toBeInTheDocument();
+  });
+
+  it('sends the selected CRM tab (office, faculty, student) for server validation', async () => {
+    const calls = mockApi('ok');
+    const { user } = renderLogin();
+
+    await user.click(await screen.findByRole('tab', { name: /Faculty/ }));
+    await user.type(screen.getByLabelText(/Email/), 'staff@institute.test');
+    await user.type(screen.getByLabelText(/Password/), 'Correct-Horse-42');
+    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+
+    await waitFor(() => expect(calls.some((c) => c.url.endsWith('/auth/login'))).toBe(true));
+    expect(calls.find((c) => c.url.endsWith('/auth/login'))!.body).toMatchObject({
+      portal: 'crm',
+      audience: 'faculty',
+    });
   });
 
   it('has no candidate tab on CRM Login: candidates use the Interview Portal', async () => {

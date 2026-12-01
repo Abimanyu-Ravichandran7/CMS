@@ -34,6 +34,53 @@ export const ACCOUNT_TYPE_LABELS: Record<AccountType, string> = {
   candidate: 'Job candidate',
 };
 
+export const LOGIN_AUDIENCES = ['office', 'faculty', 'student'] as const;
+export type LoginAudience = (typeof LOGIN_AUDIENCES)[number];
+
+/** Admin credentials allowed under the CRM "Office" login tab. */
+export function isAdminCredential(user: { role: Role; accountType: AccountType; jobRole: string | null }): boolean {
+  return user.role === 'owner' || (user.accountType === 'team' && user.jobRole === 'administrator');
+}
+
+/**
+ * Checks whether a signed-in user belongs to the selected CRM login tab:
+ *   office  -> Owner & Administrator credentials only
+ *   faculty -> Faculty / trainers AND all other non-admin staff credentials
+ *   student -> Student accounts only
+ */
+export function audienceMismatchMessage(
+  user: { role: Role; accountType: AccountType; jobRole: string | null },
+  portal?: 'crm' | 'interview' | 'super-admin',
+  audience?: LoginAudience,
+): string | null {
+  if (portal === 'crm' && user.accountType === 'candidate') {
+    return 'Job candidates must sign in through the Interview Portal.';
+  }
+  if (!audience) return null;
+
+  const isAdmin = isAdminCredential(user);
+  const isStudent = user.accountType === 'student';
+  const isFacultyOrStaff =
+    user.accountType === 'faculty' || (user.accountType === 'team' && !isAdmin);
+
+  if (audience === 'office') {
+    if (isAdmin) return null;
+    if (isStudent) return 'Student accounts must sign in under the Student tab.';
+    return 'Office login is for Admin credentials only. Please use the Faculty / Staff tab.';
+  }
+  if (audience === 'faculty') {
+    if (isFacultyOrStaff) return null;
+    if (isStudent) return 'Student accounts must sign in under the Student tab.';
+    if (isAdmin) return 'Admin credentials must sign in under the Office tab.';
+    return 'Please sign in from the appropriate portal.';
+  }
+  if (audience === 'student') {
+    if (isStudent) return null;
+    return 'Student login is for student accounts only. Please select the Office or Faculty / Staff tab.';
+  }
+  return null;
+}
+
 export const PERMISSIONS = [
   // Leads and CRM
   'leads:read',

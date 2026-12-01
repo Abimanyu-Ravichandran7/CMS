@@ -2,7 +2,7 @@
  * Sign-in, session refresh, sign-out and password changes.
  */
 
-import { type ChangePasswordInput, type LoginInput } from '@ims/shared';
+import { audienceMismatchMessage, type ChangePasswordInput, type LoginInput } from '@ims/shared';
 import { and, eq, gte, sql } from 'drizzle-orm';
 import { db } from '../../db';
 import { loginEvents, students, trainers, users, type User } from '../../db/schema';
@@ -42,6 +42,7 @@ const FAILURE_REASON: Record<string, string> = {
   ACCOUNT_LOCKED: 'locked',
   ACCOUNT_DISABLED: 'deactivated',
   NOT_SUPER_ADMIN: 'not_super_admin',
+  WRONG_LOGIN_AUDIENCE: 'wrong_audience',
   LOGIN_LIMIT_REACHED: 'login_limit',
   ASSESSMENT_UNAVAILABLE: 'assessment_unavailable',
   NO_APPLICATION: 'no_application',
@@ -126,6 +127,12 @@ async function attemptLogin(input: LoginInput, meta: ClientMeta): Promise<Issued
   // correct password, so it reveals nothing about which accounts exist.
   if (input.portal === 'super-admin' && user.role !== 'owner') {
     throw new ApiError(403, 'NOT_SUPER_ADMIN', 'This sign-in is for the Super Admin only. Please use CRM Login.');
+  }
+
+  // Enforce selected CRM tab: Office (admins), Faculty/Staff (faculty + other staff), Student (students).
+  const mismatch = audienceMismatchMessage(user, input.portal, input.audience);
+  if (mismatch) {
+    throw new ApiError(403, 'WRONG_LOGIN_AUDIENCE', mismatch);
   }
 
   // Revealed only after a correct password, so it leaks nothing to a guesser.
