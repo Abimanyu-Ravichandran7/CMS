@@ -20,6 +20,7 @@ const SEARCH_ENDPOINT = 'https://places.googleapis.com/v1/places:searchText';
 const FEATURABLE_V2 = 'https://featurable.com/api/v2/widgets/';
 const FEATURABLE_V1 = 'https://featurable.com/api/v1/widgets/';
 const DEFAULT_BUSINESS_QUERY = 'Qaroo India Private Limited Coimbatore';
+const DEFAULT_MAPS_URL = 'https://www.google.com/maps/search/?api=1&query=Qaroo+India+Private+Limited+Coimbatore';
 const FIELD_MASK = ['displayName', 'rating', 'userRatingCount', 'reviews', 'googleMapsUri', 'googleMapsLinks'].join(',');
 const PLACE_ID = /^[A-Za-z0-9_-]{10,300}$/;
 const WIDGET_ID = /^[A-Za-z0-9_-]{8,100}$/;
@@ -237,7 +238,8 @@ async function fetchFeaturableReviews(
 
   const widget = payload.widget;
   const rawReviews = widget?.reviews ?? payload.reviews ?? [];
-  const mapsUri = https(config.mapsUri) ?? https(widget?.profileUrl) ?? https(payload.profileUrl);
+  const mapsUri =
+    https(config.mapsUri) ?? https(widget?.profileUrl) ?? https(payload.profileUrl) ?? DEFAULT_MAPS_URL;
   const writeReviewUri = https(config.writeReviewUri);
 
   const mappedAll: GoogleReview[] = rawReviews

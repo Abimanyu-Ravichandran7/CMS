@@ -1,4 +1,5 @@
 import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import GoogleReviews from './GoogleReviews.jsx';
 
@@ -53,21 +54,27 @@ const live = {
 };
 
 describe('Google reviews section', () => {
-  it('shows only 5-star reviews with live rating and required Google attributions', async () => {
+  it('shows all review ratings and opens the Google review page when clicked', async () => {
+    const user = userEvent.setup();
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
     serve(json({ success: true, data: live }));
     render(<GoogleReviews />);
     expect(await screen.findByText('Great trainers.')).toBeInTheDocument();
+    expect(screen.getByText('Good overall, four stars.')).toBeInTheDocument();
     expect(screen.getByText('Nalla course.')).toBeInTheDocument();
-    expect(screen.queryByText('Good overall, four stars.')).not.toBeInTheDocument();
 
     expect(screen.getByText(/4\.8 out of 5/)).toBeInTheDocument();
     expect(screen.getByText('128')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Student One' })).toHaveAttribute('href', 'https://maps.google.com/contrib/1');
     expect(screen.getByText(/Translated by Google/)).toBeInTheDocument();
-    expect(screen.getAllByRole('link', { name: 'View on Google Maps' })).toHaveLength(2);
+    expect(screen.getAllByRole('link', { name: 'View on Google Maps' })).toHaveLength(3);
     expect(screen.getByRole('link', { name: 'See all reviews on Google' })).toHaveAttribute('href', live.reviewsUri);
     expect(screen.getByRole('link', { name: 'Write a review' })).toHaveAttribute('href', live.writeReviewUri);
-    expect(fetch).toHaveBeenCalledWith(expect.stringContaining('/google-reviews?minRating=5&sort=newest'), expect.anything());
+    expect(fetch).toHaveBeenCalledWith(expect.stringContaining('/google-reviews?sort=newest'), expect.anything());
+
+    await user.click(screen.getByText('Good overall, four stars.'));
+    expect(openSpy).toHaveBeenCalledWith('https://maps.google.com/review/2', '_blank', 'noopener,noreferrer');
+    openSpy.mockRestore();
   });
 
   it('shows nothing until it is set up', async () => {

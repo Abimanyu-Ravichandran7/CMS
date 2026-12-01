@@ -4,6 +4,13 @@ import { get } from '../api/api.js';
 
 const AUTO_REFRESH_MS = 5 * 60_000;
 const COLLAPSE_CHARS = 210;
+const DEFAULT_GOOGLE_MAPS_URL =
+  'https://www.google.com/maps/search/?api=1&query=Qaroo+India+Private+Limited+Coimbatore';
+
+function openExternalUrl(url) {
+  if (!url) return;
+  window.open(url, '_blank', 'noopener,noreferrer');
+}
 
 function GoogleMark({ size = 18 }) {
   return (
@@ -43,14 +50,30 @@ function authorInitials(name = '') {
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
 
-function ReviewCard({ review }) {
+function ReviewCard({ review, fallbackUri }) {
   const [expanded, setExpanded] = useState(false);
   const text = (review.text || '').trim();
   const isLong = text.length > COLLAPSE_CHARS;
   const shownText = isLong && !expanded ? `${text.slice(0, COLLAPSE_CHARS).trimEnd()}…` : text;
+  const ratingValue = typeof review.rating === 'number' ? review.rating : 5;
+  const cardHref = review.reviewUri || fallbackUri || DEFAULT_GOOGLE_MAPS_URL;
+
+  const handleCardKeyDown = (e) => {
+    if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) {
+      e.preventDefault();
+      openExternalUrl(cardHref);
+    }
+  };
 
   return (
-    <figure className="qreview-card">
+    <figure
+      className="qreview-card qreview-card--clickable"
+      role="link"
+      tabIndex={0}
+      aria-label={`Read review by ${review.author} on Google Maps`}
+      onClick={() => openExternalUrl(cardHref)}
+      onKeyDown={handleCardKeyDown}
+    >
       <div className="qreview-card__top">
         <div className="qreview-author">
           {review.photoUri ? (
@@ -75,6 +98,7 @@ function ReviewCard({ review }) {
                 target="_blank"
                 rel="noopener noreferrer nofollow"
                 className="qreview-author__name"
+                onClick={(e) => e.stopPropagation()}
               >
                 {review.author}
               </a>
@@ -92,19 +116,22 @@ function ReviewCard({ review }) {
       </div>
 
       <div className="qreview-card__rating">
-        <StarRow rating={review.rating ?? 5} size={16} />
-        <span className="qreview-pill-5">5.0</span>
+        <StarRow rating={ratingValue} size={16} />
+        <span className="qreview-pill-5">{ratingValue.toFixed(1)}</span>
       </div>
 
       <blockquote className="qreview-quote no-capitalize">
-        {shownText || 'Rated 5 stars on Google Maps.'}
+        {shownText || `Rated ${ratingValue} stars on Google Maps.`}
       </blockquote>
 
       {isLong && (
         <button
           type="button"
           className="qreview-more-btn"
-          onClick={() => setExpanded((v) => !v)}
+          onClick={(e) => {
+            e.stopPropagation();
+            setExpanded((v) => !v);
+          }}
         >
           {expanded ? 'Show less' : 'Read full review'}
         </button>
@@ -112,27 +139,26 @@ function ReviewCard({ review }) {
 
       <figcaption className="qreview-card__foot">
         {review.translated && <span className="qreview-translated">Translated by Google</span>}
-        {review.reviewUri && (
-          <a
-            href={review.reviewUri}
-            target="_blank"
-            rel="noopener noreferrer nofollow"
-            className="qreview-maps-link"
-          >
-            View on Google Maps
-          </a>
-        )}
+        <a
+          href={cardHref}
+          target="_blank"
+          rel="noopener noreferrer nofollow"
+          className="qreview-maps-link"
+          onClick={(e) => e.stopPropagation()}
+        >
+          View on Google Maps
+        </a>
       </figcaption>
     </figure>
   );
 }
 
 /**
- * Live 5-star Google Business Profile reviews for Qaroo India Private Limited,
- * fetched fresh from /api/v1/public/google-reviews?minRating=5&sort=newest.
+ * Live Google Business Profile reviews for Qaroo India Private Limited,
+ * fetched fresh from /api/v1/public/google-reviews?sort=newest.
  * Hidden automatically when unconfigured or Google is unavailable.
  */
-export default function GoogleReviews({ heading = 'What people say about us on Google', minRating = 5 }) {
+export default function GoogleReviews({ heading = 'What people say about us on Google', minRating = null }) {
   const ref = useRef(null);
   const lastFetchedRef = useRef(0);
   const [near, setNear] = useState(false);
@@ -140,7 +166,7 @@ export default function GoogleReviews({ heading = 'What people say about us on G
 
   const loadReviews = useCallback(async () => {
     try {
-      const qs = minRating ? `?minRating=${encodeURIComponent(minRating)}&sort=newest` : '';
+      const qs = minRating ? `?minRating=${encodeURIComponent(minRating)}&sort=newest` : '?sort=newest';
       const res = await get(`/google-reviews${qs}`);
       lastFetchedRef.current = Date.now();
       setData(res?.data ?? null);
@@ -187,12 +213,16 @@ export default function GoogleReviews({ heading = 'What people say about us on G
     };
   }, [near, loadReviews]);
 
-  const fiveStarReviews = useMemo(() => {
+  const reviews = useMemo(() => {
     if (!data?.enabled || !Array.isArray(data.reviews)) return [];
-    return data.reviews.filter((r) => typeof r.rating === 'number' && Math.round(r.rating) >= minRating);
+    if (typeof minRating === 'number' && Number.isFinite(minRating)) {
+      return data.reviews.filter((r) => typeof r.rating === 'number' && Math.round(r.rating) >= minRating);
+    }
+    return data.reviews;
   }, [data, minRating]);
 
-  const show = Boolean(data?.enabled && (fiveStarReviews.length > 0 || data.total > 0));
+  const show = Boolean(data?.enabled && (reviews.length > 0 || data.total > 0));
+  const profileHref = data?.reviewsUri || data?.mapsUri || DEFAULT_GOOGLE_MAPS_URL;
 
   return (
     <section
@@ -211,11 +241,17 @@ export default function GoogleReviews({ heading = 'What people say about us on G
               </p>
               <h2 id="google-reviews" className="qreview-title">{heading}</h2>
               <p className="qreview-subtitle no-capitalize">
-                Featuring live 5-star reviews from {data.name || 'Qaroo India Private Limited'} on Google Maps.
+                Featuring live reviews from {data.name || 'Qaroo India Private Limited'} on Google Maps.
               </p>
             </div>
 
-            <div className="qreview-summary">
+            <a
+              href={profileHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="qreview-summary qreview-summary--link"
+              aria-label="Open Qaroo India Google reviews page"
+            >
               <div className="qreview-summary__score">
                 <span className="qreview-summary__num">
                   {data.rating != null ? data.rating.toFixed(1) : '5.0'}
@@ -228,15 +264,15 @@ export default function GoogleReviews({ heading = 'What people say about us on G
                   </p>
                 </div>
               </div>
-              <span className="qreview-summary__tag">5-Star Only · Live Sync</span>
-            </div>
+              <span className="qreview-summary__tag">Live Sync · Google Maps</span>
+            </a>
           </div>
 
-          {fiveStarReviews.length > 0 && (
+          {reviews.length > 0 && (
             <Row className="g-4 qreview-grid">
-              {fiveStarReviews.map((r, i) => (
+              {reviews.map((r, i) => (
                 <Col md={6} lg={4} key={`${r.author}-${r.publishTime ?? i}`}>
-                  <ReviewCard review={r} />
+                  <ReviewCard review={r} fallbackUri={profileHref} />
                 </Col>
               ))}
             </Row>
@@ -244,11 +280,9 @@ export default function GoogleReviews({ heading = 'What people say about us on G
 
           <div className="qreview-actions">
             <div className="qreview-actions__btns">
-              {data.reviewsUri && (
-                <a href={data.reviewsUri} target="_blank" rel="noopener noreferrer" className="btn-eduact">
-                  See all reviews on Google
-                </a>
-              )}
+              <a href={profileHref} target="_blank" rel="noopener noreferrer" className="btn-eduact">
+                See all reviews on Google
+              </a>
               {data.writeReviewUri && (
                 <a href={data.writeReviewUri} target="_blank" rel="noopener noreferrer" className="btn-eduact-outline">
                   Write a review
@@ -256,7 +290,7 @@ export default function GoogleReviews({ heading = 'What people say about us on G
               )}
             </div>
             <p className="qreview-attribution no-capitalize">
-              Showing 5-star reviews live from Google Maps (automatically updated when new reviews are posted). Source: Google Maps.
+              Showing live reviews from Google Maps (click any review to open on Google). Source: Google Maps.
             </p>
           </div>
         </Container>
