@@ -559,9 +559,19 @@ export async function getReceipt(id: string): Promise<ReceiptDto> {
       ))?.total ?? 0;
 
   const stored = (first(await db.select({ issuer: payments.issuer }).from(payments).where(eq(payments.id, id))))?.issuer;
+  const student = first(
+    await db
+      .select({ address: students.address, city: students.city, state: students.state, pincode: students.pincode })
+      .from(students)
+      .where(eq(students.id, payment.studentId)),
+  );
+  const studentAddress = student
+    ? [student.address, student.city, student.state, student.pincode].filter(Boolean).join(', ') || null
+    : null;
   return {
     payment,
     institute: toInstituteInfo(getSettings()),
+    studentAddress,
     issuer: stored ? { ...currentIssuer(), ...stored } : currentIssuer(),
     verifyUrl: receiptVerifyUrl(payment.receiptNumber, payment.verifyCode),
     agreedFeeMinor: admission.agreedFeeMinor,

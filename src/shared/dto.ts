@@ -459,6 +459,8 @@ export interface ReceiptIssuer {
 export interface ReceiptDto {
   payment: PaymentDto;
   institute: InstituteInfo;
+  /** Student's postal address from their profile, when recorded. */
+  studentAddress?: string | null;
   /** The issuer printed on this receipt (its snapshot; the current settings for older receipts). */
   issuer: ReceiptIssuer;
   /** Public page where anyone holding the receipt can check it is genuine. */

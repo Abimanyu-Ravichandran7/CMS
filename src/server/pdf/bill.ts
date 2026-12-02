@@ -74,16 +74,34 @@ function drawTermsColumn(doc: Doc, entries: TermsEntry[], x: number, y: number, 
   }
 }
 
-export async function renderBillPdf(
-  bill: BillDto,
+export interface FormalReceiptPdfInput {
+  documentTitle: string;
+  badgeTitle?: string;
+  receiptNumber: string;
+  receiptDate: string;
+  payerName: string;
+  courseName?: string | null;
+  address?: string | null;
+  feeHeads: { head: string; amountMinor: number }[];
+  totalMinor: number;
+  amountInWords: string;
+  method: string;
+  referenceNumber?: string | null;
+  notes?: string | null;
+  watermark?: string | null;
+  statusNotice?: string | null;
+  hideTerms?: boolean;
+  verifyUrl?: string | null;
+}
+
+export async function renderFormalReceiptPdf(
+  input: FormalReceiptPdfInput,
   issuer: ReceiptIssuer,
   institute: InstituteInfo,
   images: { logo: Buffer | null; signature: Buffer | null },
-  _generatedAt: Date,
-  _timeZone: string,
 ): Promise<Buffer> {
   const money = (minor: number) => formatMoney(minor, { currency: institute.currency, locale: institute.locale });
-  const doc = createDocument(`Receipt ${bill.billNumber}`);
+  const doc = createDocument(input.documentTitle);
   doc.page.margins = { top: 20, bottom: 20, left: 20, right: 20 };
 
   const pageW = doc.page.width;
@@ -115,12 +133,13 @@ export async function renderBillPdf(
   doc.font('Inter-SemiBold').fontSize(15).fillColor(CRIMSON).text(companyName, innerX, y, { width: innerW, align: 'center' });
   y = doc.y + 4;
 
-  // Solid crimson RECEIPT badge
-  const badgeW = 104;
+  // Solid crimson RECEIPT / REFUND VOUCHER badge
+  const badgeText = input.badgeTitle || 'RECEIPT';
+  const badgeW = Math.max(104, doc.font('Inter-SemiBold').fontSize(10).widthOfString(badgeText) + 32);
   const badgeH = 18;
   const badgeX = innerX + (innerW - badgeW) / 2;
   doc.save().fillColor(CRIMSON).rect(badgeX, y, badgeW, badgeH).fill().restore();
-  doc.font('Inter-SemiBold').fontSize(10).fillColor('#ffffff').text('RECEIPT', badgeX, y + 3.5, { width: badgeW, align: 'center' });
+  doc.font('Inter-SemiBold').fontSize(10).fillColor('#ffffff').text(badgeText, badgeX, y + 3.5, { width: badgeW, align: 'center' });
   y += badgeH + 5;
 
   if (issuer.address) {
@@ -142,29 +161,30 @@ export async function renderBillPdf(
   doc.save().lineWidth(1.5).strokeColor(CRIMSON).moveTo(innerX, y).lineTo(innerX + innerW, y).stroke().restore();
   y += 10;
 
-  if (bill.status === 'cancelled') {
+  if (input.watermark) {
     doc.save();
     doc.rotate(-30, { origin: [pageW / 2, pageH / 2] });
     doc.font('Inter-SemiBold').fontSize(76).fillColor(PDF_COLORS.danger).opacity(0.12);
-    doc.text('CANCELLED', 0, pageH / 2 - 55, { width: pageW, align: 'center' });
+    doc.text(input.watermark, 0, pageH / 2 - 55, { width: pageW, align: 'center' });
     doc.restore();
     doc.opacity(1);
   }
 
   // Receipt No & Date row
+  const noW = Math.max(92, doc.font('Inter-SemiBold').fontSize(11).widthOfString(input.receiptNumber) + 16);
   doc.font('Inter-SemiBold').fontSize(9.5).fillColor('#000000').text('Receipt No:', innerX, y);
-  doc.font('Inter-SemiBold').fontSize(11.5).fillColor(CRIMSON).text(String(bill.billNumber ?? 'DRAFT'), innerX + 60, y - 1.5, { width: 92, align: 'center' });
-  doc.save().strokeColor('#000000').lineWidth(0.6).dash(1.5, { space: 2 }).moveTo(innerX + 60, y + 13).lineTo(innerX + 152, y + 13).stroke().undash().restore();
+  doc.font('Inter-SemiBold').fontSize(11).fillColor(CRIMSON).text(input.receiptNumber, innerX + 60, y - 1.5, { width: noW, align: 'center' });
+  doc.save().strokeColor('#000000').lineWidth(0.6).dash(1.5, { space: 2 }).moveTo(innerX + 60, y + 13).lineTo(innerX + 60 + noW, y + 13).stroke().undash().restore();
 
   const dateRightX = innerX + innerW - 140;
   doc.font('Inter-SemiBold').fontSize(9.5).fillColor('#000000').text('Date:', dateRightX, y);
-  doc.font('Inter-SemiBold').fontSize(9.5).fillColor('#000000').text(formatDateOnly(bill.billDate, institute.locale), dateRightX + 34, y, { width: 104, align: 'center' });
+  doc.font('Inter-SemiBold').fontSize(9.5).fillColor('#000000').text(formatDateOnly(input.receiptDate, institute.locale), dateRightX + 34, y, { width: 104, align: 'center' });
   doc.save().strokeColor('#000000').lineWidth(0.6).dash(1.5, { space: 2 }).moveTo(dateRightX + 34, y + 13).lineTo(innerX + innerW, y + 13).stroke().undash().restore();
   y += 22;
 
-  y = drawDottedField(doc, innerX, innerW, y, 'Name of Student', bill.payerName);
-  y = drawDottedField(doc, innerX, innerW, y, 'Name of Course', bill.courseName ?? '—');
-  y = drawDottedField(doc, innerX, innerW, y, 'Address', bill.address ?? '—');
+  y = drawDottedField(doc, innerX, innerW, y, 'Name of Student', input.payerName);
+  y = drawDottedField(doc, innerX, innerW, y, 'Name of Course', input.courseName ?? '—');
+  y = drawDottedField(doc, innerX, innerW, y, 'Address', input.address ?? '—');
   y += 4;
 
   // 6-row fee schedule table matching ReceiptDocument.tsx
@@ -181,7 +201,7 @@ export async function renderBillPdf(
   doc.text(`Amount (${sym})`, innerX + snoW + partW + 8, y + 5, { width: amtW - 16, align: 'right' });
   y += thH;
 
-  const headAmounts = new Map(bill.feeHeads.map((l) => [l.head, l.amountMinor]));
+  const headAmounts = new Map(input.feeHeads.map((l) => [l.head, l.amountMinor]));
   const rowH = 17;
   FEE_HEADS.forEach((head, idx) => {
     doc.save().strokeColor(GRID_RULE).lineWidth(0.5);
@@ -210,14 +230,14 @@ export async function renderBillPdf(
 
   doc.font('Inter-SemiBold').fontSize(9.5).fillColor(CRIMSON);
   doc.text('TOTAL', innerX + 8, y + 5, { width: snoW + partW - 18, align: 'right' });
-  doc.text(money(bill.totalMinor), innerX + snoW + partW + 8, y + 5, { width: amtW - 16, align: 'right' });
+  doc.text(money(input.totalMinor), innerX + snoW + partW + 8, y + 5, { width: amtW - 16, align: 'right' });
   y += totH + 8;
 
   // Total Amount in Words shaded box
   const wordsH = 30;
   doc.save().fillColor(CRIMSON_TINT).strokeColor('#d6c4c4').lineWidth(0.8).rect(innerX, y, innerW, wordsH).fillAndStroke().restore();
   doc.font('Inter-SemiBold').fontSize(7).fillColor('#000000').text('TOTAL AMOUNT IN WORDS', innerX + 10, y + 4);
-  doc.font('Inter-SemiBold').fontSize(9).fillColor('#000000').text(bill.amountInWords, innerX + 10, y + 14, { width: innerW - 20 });
+  doc.font('Inter-SemiBold').fontSize(9).fillColor('#000000').text(input.amountInWords, innerX + 10, y + 14, { width: innerW - 20 });
   y += wordsH + 7;
 
   // Payment Method & Transaction Reference boxes
@@ -226,36 +246,38 @@ export async function renderBillPdf(
   const payBoxH = 30;
   doc.save().strokeColor(CRIMSON_RULE).lineWidth(0.8).rect(innerX, y, payBoxW, payBoxH).stroke().restore();
   doc.font('Inter-SemiBold').fontSize(7).fillColor('#000000').text('PAYMENT METHOD', innerX + 10, y + 4);
-  doc.font('Inter-SemiBold').fontSize(9).fillColor('#000000').text(label(bill.method), innerX + 10, y + 14, { width: payBoxW - 20 });
+  doc.font('Inter-SemiBold').fontSize(9).fillColor('#000000').text(label(input.method), innerX + 10, y + 14, { width: payBoxW - 20 });
 
   const refBoxX = innerX + payBoxW + payGap;
   doc.save().strokeColor(CRIMSON_RULE).lineWidth(0.8).rect(refBoxX, y, payBoxW, payBoxH).stroke().restore();
   doc.font('Inter-SemiBold').fontSize(7).fillColor('#000000').text('TRANSACTION REFERENCE', refBoxX + 10, y + 4);
-  doc.font('Inter-SemiBold').fontSize(9).fillColor('#000000').text(bill.referenceNumber ?? '—', refBoxX + 10, y + 14, { width: payBoxW - 20 });
+  doc.font('Inter-SemiBold').fontSize(9).fillColor('#000000').text(input.referenceNumber ?? '—', refBoxX + 10, y + 14, { width: payBoxW - 20 });
   y += payBoxH + 8;
 
-  if (bill.status === 'cancelled') {
-    doc.font('Inter-SemiBold').fontSize(8.5).fillColor(PDF_COLORS.danger).text(`Cancelled: ${bill.cancelReason ?? ''}`, innerX, y, { width: innerW });
+  if (input.statusNotice) {
+    doc.font('Inter-SemiBold').fontSize(8.5).fillColor(PDF_COLORS.danger).text(input.statusNotice, innerX, y, { width: innerW });
     y = doc.y + 4;
   }
-  if (bill.notes) {
-    doc.font('Inter').fontSize(8).fillColor('#000000').text(`Note: ${bill.notes}`, innerX, y, { width: innerW });
+  if (input.notes) {
+    doc.font('Inter').fontSize(8).fillColor('#000000').text(`Note: ${input.notes}`, innerX, y, { width: innerW });
     y = doc.y + 4;
   }
 
   // 2-column Terms & Conditions / Refund of Fee bordered box
-  const rawTerms = issuer.receiptTerms?.trim() || DEFAULT_RECEIPT_TERMS;
-  const [termsLeft, termsRight] = splitTermsIntoColumns(parseTerms(rawTerms));
-  if (termsLeft.length + termsRight.length > 0) {
-    const colGap = 14;
-    const colW = (innerW - 18 - colGap) / 2;
-    const hL = measureTermsColumn(doc, termsLeft, colW);
-    const hR = measureTermsColumn(doc, termsRight, colW);
-    const boxH = Math.max(hL, hR) + 12;
-    doc.save().strokeColor(CRIMSON_RULE).lineWidth(0.8).rect(innerX, y, innerW, boxH).stroke().restore();
-    drawTermsColumn(doc, termsLeft, innerX + 9, y + 6, colW);
-    drawTermsColumn(doc, termsRight, innerX + 9 + colW + colGap, y + 6, colW);
-    y += boxH + 10;
+  if (!input.hideTerms) {
+    const rawTerms = issuer.receiptTerms?.trim() || DEFAULT_RECEIPT_TERMS;
+    const [termsLeft, termsRight] = splitTermsIntoColumns(parseTerms(rawTerms));
+    if (termsLeft.length + termsRight.length > 0) {
+      const colGap = 14;
+      const colW = (innerW - 18 - colGap) / 2;
+      const hL = measureTermsColumn(doc, termsLeft, colW);
+      const hR = measureTermsColumn(doc, termsRight, colW);
+      const boxH = Math.max(hL, hR) + 12;
+      doc.save().strokeColor(CRIMSON_RULE).lineWidth(0.8).rect(innerX, y, innerW, boxH).stroke().restore();
+      drawTermsColumn(doc, termsLeft, innerX + 9, y + 6, colW);
+      drawTermsColumn(doc, termsRight, innerX + 9 + colW + colGap, y + 6, colW);
+      y += boxH + 10;
+    }
   }
 
   // Push signature & footer toward the bottom of the frame while never overflowing past it.
@@ -293,10 +315,43 @@ export async function renderBillPdf(
   doc.save().strokeColor('#d6c4c4').lineWidth(0.7).moveTo(innerX, footY).lineTo(innerX + innerW, footY).stroke().restore();
   const note = issuer.receiptNote?.trim() || DEFAULT_RECEIPT_NOTE;
   doc.font('Inter-SemiBold').fontSize(8.5).fillColor(CRIMSON).text(note, innerX, footY + 4, { width: innerW, align: 'center' });
-  const verifySuffix = bill.verifyUrl ? `   |   Verify: ${bill.verifyUrl}` : '';
+  const verifySuffix = input.verifyUrl ? `   |   Verify: ${input.verifyUrl}` : '';
   doc.font('Inter').fontSize(7.2).fillColor('#000000').text(`This is a computer-generated receipt.${verifySuffix}`, innerX, footY + 16, { width: innerW, align: 'center' });
 
   return await toBuffer(doc);
+}
+
+export async function renderBillPdf(
+  bill: BillDto,
+  issuer: ReceiptIssuer,
+  institute: InstituteInfo,
+  images: { logo: Buffer | null; signature: Buffer | null },
+  _generatedAt: Date,
+  _timeZone: string,
+): Promise<Buffer> {
+  return await renderFormalReceiptPdf(
+    {
+      documentTitle: `Receipt ${bill.billNumber}`,
+      badgeTitle: 'RECEIPT',
+      receiptNumber: String(bill.billNumber ?? 'DRAFT'),
+      receiptDate: bill.billDate,
+      payerName: bill.payerName,
+      courseName: bill.courseName,
+      address: bill.address,
+      feeHeads: bill.feeHeads,
+      totalMinor: bill.totalMinor,
+      amountInWords: bill.amountInWords,
+      method: bill.method,
+      referenceNumber: bill.referenceNumber,
+      notes: bill.notes,
+      watermark: bill.status === 'cancelled' ? 'CANCELLED' : null,
+      statusNotice: bill.status === 'cancelled' ? `Cancelled: ${bill.cancelReason ?? ''}` : null,
+      verifyUrl: bill.verifyUrl,
+    },
+    issuer,
+    institute,
+    images,
+  );
 }
 
 // Keep unused PDFDocument import referenced only for type satisfaction

@@ -29,7 +29,10 @@ export interface ReceiptTemplateData {
   referenceNumber?: string | null;
   notes?: string | null;
   terms?: string | null;
+  hideTerms?: boolean;
   status?: 'draft' | 'issued' | 'cancelled';
+  title?: string;
+  watermark?: string;
   verifyUrl?: string | null;
 }
 
@@ -73,19 +76,20 @@ function ReceiptDocumentBase({ data, institute }: { data: ReceiptTemplateData; i
     .join('   |   ');
 
   const amountByHead = useMemo(() => new Map(data.feeHeads.map((l) => [l.head, l.amountMinor])), [data.feeHeads]);
-  const rawTerms = data.terms?.trim() || institute?.receiptTerms?.trim() || DEFAULT_RECEIPT_TERMS;
-  const [termsLeft, termsRight] = useMemo(() => splitTermsIntoColumns(parseTerms(rawTerms)), [rawTerms]);
+  const rawTerms = data.hideTerms ? '' : (data.terms?.trim() || institute?.receiptTerms?.trim() || DEFAULT_RECEIPT_TERMS);
+  const [termsLeft, termsRight] = useMemo(() => (rawTerms ? splitTermsIntoColumns(parseTerms(rawTerms)) : [[], []]), [rawTerms]);
   const note = institute?.receiptNote?.trim() || DEFAULT_RECEIPT_NOTE;
   const currencySymbol = institute?.currency === 'INR' || !institute?.currency ? '₹' : institute.currency;
+  const watermark = data.watermark || (data.status === 'cancelled' ? 'CANCELLED' : undefined);
 
   return (
     <div className="rd-page" data-receipt-document="">
       <div className="rd-frame">
-        {data.status === 'cancelled' && <div className="rd-watermark">CANCELLED</div>}
+        {watermark && <div className="rd-watermark">{watermark}</div>}
         <header className="rd-header">
           {logoSrc && <img className="rd-logo" src={logoSrc} alt="" />}
           <h1 className="rd-company">{displayName}</h1>
-          <div className="rd-title">RECEIPT</div>
+          <div className="rd-title">{data.title || 'RECEIPT'}</div>
           {institute?.address && <p className="rd-address">{institute.address}</p>}
           {registration && <p className="rd-cin">{registration}</p>}
           {contact && <p className="rd-contact">{contact}</p>}

@@ -5,7 +5,7 @@
 
 import type { AdmissionDto, PaymentDto, PaymentType } from '@ims/shared';
 import { useMutation } from '@tanstack/react-query';
-import { BadgePercent, CalendarClock, Landmark, Receipt, RotateCcw, Undo2 } from 'lucide-react';
+import { BadgePercent, CalendarClock, Download, Eye, Landmark, Receipt, RotateCcw, Undo2 } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { toast } from 'sonner';
@@ -14,7 +14,7 @@ import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { ErrorState, LoadingBlock } from '@/components/ui/Feedback';
 import { StatusBadge } from '@/components/ui/StatusBadge';
-import { api } from '@/lib/api';
+import { api, fetchFile, saveBlob } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { toastError } from '@/lib/forms';
 import { date, humanize, money } from '@/utils/format';
@@ -178,7 +178,7 @@ export function AdmissionFinancePanel({ admission }: { admission: AdmissionDto }
         ) : (
           <ul className="divide-y rounded-control border">
             {f.payments.map((p) => (
-              <li key={p.id} className="flex flex-wrap items-center gap-3 px-3 py-2.5">
+              <li key={p.id} className="flex flex-wrap items-center gap-2 px-3 py-2.5 sm:gap-3">
                 <button type="button" onClick={() => setReceiptId(p.id)} className="min-w-0 flex-1 text-left">
                   <span className="block text-sm font-medium text-fg hover:text-primary">
                     <span className="font-mono">{p.receiptNumber}</span> · {date(p.paymentDate)}
@@ -189,9 +189,25 @@ export function AdmissionFinancePanel({ admission }: { admission: AdmissionDto }
                   {p.direction === 'refund' ? '−' : ''}{money(p.amountMinor)}
                 </span>
                 <StatusBadge status={p.direction === 'refund' && p.status === 'succeeded' ? 'refund' : p.status} label={p.direction === 'refund' && p.status === 'succeeded' ? 'Refund' : undefined} />
-                {p.status === 'succeeded' && auth.can('payments:reverse') && (
-                  <Button size="sm" variant="ghost" onClick={() => setReversing(p)}>Reverse</Button>
-                )}
+                <div className="flex flex-wrap items-center gap-1">
+                  <Button size="sm" variant="secondary" onClick={() => setReceiptId(p.id)}>
+                    <Eye aria-hidden className="size-3.5" /> View
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() =>
+                      void fetchFile(`/payments/${p.id}/receipt.pdf`, { fallbackName: `${p.receiptNumber}.pdf` })
+                        .then(saveBlob)
+                        .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not download receipt'))
+                    }
+                  >
+                    <Download aria-hidden className="size-3.5" /> PDF
+                  </Button>
+                  {p.status === 'succeeded' && auth.can('payments:reverse') && (
+                    <Button size="sm" variant="ghost" onClick={() => setReversing(p)}>Reverse</Button>
+                  )}
+                </div>
               </li>
             ))}
           </ul>
