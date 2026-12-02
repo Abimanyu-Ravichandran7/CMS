@@ -14,7 +14,7 @@ export const BUSINESS_SOLUTIONS = [
     shortDescription:
       'Strategy, implementation, customization and pipeline reporting built around how your sales team actually sells. We help you choose, configure, and adopt the right CRM for your workflow.',
     fullDescription:
-      'A CRM only delivers value when it matches how your team actually sells. We start by understanding your sales process, then help you choose the right platform, configure it to your workflow, and adopt it in a way that sticks.\n\nWhether you are consolidating scattered customer data, automating follow-ups, or trying to turn pipeline activity into clear reporting, our approach is built around your process, not a generic feature list.\n\nWe keep scope tight, data clean, and output practical so the CRM becomes a tool your team wants to use every day.',
+      'Looking for reliable CRM software in Coimbatore? As a CRM software development company in Coimbatore, we design and customise CRM systems that match how your sales team actually sells. We start by mapping your pipeline, help you choose or build the right platform, configure automation, and drive team adoption.\n\nWhether you are consolidating scattered customer spreadsheets, automating follow-ups, or building real-time pipeline dashboards on Zoho, HubSpot, Salesforce or bespoke CRM software in Coimbatore, our approach fits your exact sales workflow.\n\nWe keep scope tight, customer data clean, and onboarding practical so the CRM becomes a tool your team uses every day.',
     services: [
       'CRM strategy & platform selection',
       'CRM implementation',
@@ -102,7 +102,7 @@ export const BUSINESS_SOLUTIONS = [
     shortDescription:
       'SEO, content and performance marketing built around measurable business growth, not vanity metrics. From keyword strategy to conversion optimization.',
     fullDescription:
-      'Digital marketing should move a metric that matters to your business - leads, sales, enquiries - not just generate traffic. We build campaigns around keyword strategy, content and performance, then measure what actually converts.\n\nWe start with what makes your business different, research the terms your customers actually search for, and build content and campaigns around them.\n\nReporting is tied to business outcomes so you always know what is working and why.',
+      'As a digital marketing company in Coimbatore and SEO company in Coimbatore, we build campaigns around measurable business results — qualified enquiries, leads and revenue — rather than vanity clicks. Whether you need a local SEO company in Coimbatore, a search engine optimization company in Coimbatore, or a performance marketing agency in Coimbatore, we tailor every campaign to your market.\n\nRecognised as a digital marketing services company in Coimbatore and social media marketing agency in Coimbatore (serving startups and B2B teams as a B2B digital marketing agency in Coimbatore, social media marketing company in Coimbatore and digital advertising agency in Coimbatore), our team manages SEO marketing, Google Ads, Meta Ads and content strategy under one roof.\n\nWith transparent analytics and conversion reporting, this online marketing company in Coimbatore (internet marketing company in Coimbatore) shows you exactly what drives enquiries and why.',
     services: [
       'Search engine optimization (SEO)',
       'Keyword & competitor research',
@@ -186,7 +186,7 @@ export const BUSINESS_SOLUTIONS = [
     shortDescription:
       'Brand identity, collateral and creative systems that hold up across every channel you use. Logos, brand guidelines, social assets, and print-ready designs.',
     fullDescription:
-      'Good branding makes your business recognizable and consistent across every touchpoint. We design identity systems and marketing collateral that hold together whether they appear on a screen, a product label or a billboard.\n\nWe begin by understanding your positioning and audience, then craft a visual identity - logo, color, typography and guidelines - that communicates who you are.\n\nEvery asset we produce is designed to be practical and consistent, so your brand looks intentional wherever it appears.',
+      'Looking for a UI UX design company in Coimbatore or a full-service branding company in Coimbatore? As a creative agency in Coimbatore, brand consulting agency in Coimbatore and design agency in Coimbatore, we build brand identity systems, UI/UX interfaces and marketing collateral that hold together across websites, mobile apps, packaging and print.\n\nWorking as a logo design agency in Coimbatore and graphic design agency in Coimbatore, we clarify your positioning and craft a visual identity — logo, typography, color systems and guidelines — paired with Figma UX research and clickable prototypes.\n\nEvery asset we deliver is practical, responsive and developer-ready so your brand stays consistent everywhere.',
     services: [
       'Logo & brand identity design',
       'Brand guidelines',
@@ -269,7 +269,7 @@ export const BUSINESS_SOLUTIONS = [
     shortDescription:
       'Fast, SEO-friendly business websites - from landing pages to full e-commerce builds. React, WordPress, or custom stacks based on your needs.',
     fullDescription:
-      'Your website and internal software tools shape both customer trust and daily team speed. We build fast, SEO-friendly websites - from focused landing pages to full e-commerce builds - alongside custom software, internal operations tools, dashboards and SaaS products engineered to fit your exact workflow.\n\nOff-the-shelf software rarely fits every business process. We choose the right stack for each project, whether that is a lightweight React and Node.js build, custom API integrations, automation of repetitive manual tasks, or a WordPress platform your team can manage itself.\n\nPerformance, clean maintainable engineering, clarity and search visibility are built in from the start, backed by ongoing support after launch.',
+      'Partner with a software company in Coimbatore and IT company in Coimbatore that builds both customer-facing websites and internal operations platforms. As a custom software development company in Coimbatore and website design company in Coimbatore (web design company in Coimbatore), we build fast, SEO-friendly business sites — from static website development and dynamic website development to full ecommerce website development and mobile app development.\n\nWhether you need an ecommerce website development company in Coimbatore (ecommerce web design company in Coimbatore), mobile app developers in Coimbatore (mobile app development company in Coimbatore), a WordPress website development company in Coimbatore, or a full-stack SaaS and internal-tools engineering partner, this website design & development company in Coimbatore selects the right React, Node.js, Python or WordPress stack for your workflow.\n\nPerformance, clean maintainable code, conversion-focused design and ongoing SLA support are built in from day one.',
     services: [
       'Business websites & landing pages',
       'E-commerce builds',
@@ -595,7 +595,7 @@ export const BUSINESS_SOLUTIONS = [
     shortDescription:
       'Growth, go-to-market and digital transformation strategy with a clear discover-to-measure methodology. Roadmaps that actually get executed.',
     fullDescription:
-      'A strategy is only useful if it can actually be executed. We help businesses define clear growth, go-to-market and digital transformation strategies - then turn them into roadmaps the team can follow.\n\nOur discover-to-measure methodology keeps things practical: understand where you are, set a clear direction, build a plan, execute and measure.\n\nWe focus on decisions that move your business forward, not documents that sit on a shelf.',
+      'Working as a practical business consultant in Coimbatore and Tamil Nadu, we help founders and leadership teams define clear growth, go-to-market and digital transformation strategies — then turn them into roadmaps the team can execute.\n\nOur discover-to-measure methodology keeps decisions grounded: audit your current position, set measurable priorities, plan software, CRM and marketing investments together, and track outcomes.\n\nWe focus on decisions that move revenue and operational speed forward, not reports that sit on a shelf.',
     services: [
       'Growth strategy',
       'Go-to-market planning',

@@ -29,7 +29,7 @@ export const COURSE_PROGRAMS = [
     shortDescription:
       'Practical data analytics course in Coimbatore covering Advanced Excel, Power BI, SQL, Tableau and Python with real business datasets and placement support.',
     fullDescription:
-      'Every company now runs on data, and the people who can clean it, question it and explain it are hired across sales, finance, operations, marketing and HR. Looking for a practical data analytics course in Coimbatore or an Excel and Power BI course in Coimbatore? At Qaroo India — a hands-on data analytics training institute in Coimbatore — this programme takes you from spreadsheet basics to the tools analysts use every day: Advanced Excel, SQL, Power BI, Tableau and Python with pandas.\n\nOur data analytics training in Coimbatore (also built for learners looking for focused data analyst training in Coimbatore or a dedicated Power BI course in Coimbatore) walks you through the full workflow on realistic business data: framing the question, cleaning and modelling datasets, building interactive dashboards and presenting what they mean. By the end, our data analyst course institute in Coimbatore gives you a portfolio of finished projects on GitHub, Power BI training in Coimbatore with certification readiness, and a data analytics course in Coimbatore with placement support for Data Analyst, MIS and Business Analyst roles.',
+      'Every company now runs on data, and the people who can clean it, question it and explain it are hired across sales, finance, operations, marketing and HR. Looking for a practical data analytics course in Coimbatore or an advanced Excel and Power BI course in Coimbatore? At Qaroo India — a hands-on data analytics training institute in Coimbatore and Power BI training institute in Coimbatore — this programme takes you from spreadsheet basics to the tools analysts use every day: Advanced Excel, SQL, Power BI, Tableau and Python with pandas.\n\nOur data analytics training in Coimbatore (also built for learners looking for focused data analyst training in Coimbatore or a dedicated Power BI course in Coimbatore) walks you through the full workflow on realistic business data: framing the question, cleaning and modelling datasets, building interactive dashboards and presenting what they mean. By the end, our data analyst course institute in Coimbatore gives you a portfolio of finished projects on GitHub, Power BI training in Coimbatore with certification readiness, and a data analytics course in Coimbatore with placement support for Data Analyst, MIS and Business Analyst roles.',
     highlights: [
       'Analyst toolkit end to end: Excel, SQL, Power BI, Tableau and Python',
       'Real business datasets: sales, marketing, HR and finance case studies',
@@ -225,7 +225,7 @@ export const COURSE_PROGRAMS = [
     shortDescription:
       'Build responsive, professional websites with HTML5, CSS3, Flexbox, Grid, Bootstrap and JavaScript basics, and publish your own portfolio.',
     fullDescription:
-      'Every business needs a website, and every front-end career starts with HTML and CSS. Designed for learners looking for a hands-on web design course in Coimbatore or a front end web development course in Coimbatore, this web designing training in Coimbatore teaches you to turn a design into a fast, responsive website using semantic HTML5, modern CSS3, Flexbox and CSS Grid.\n\nYou also learn Bootstrap and Tailwind CSS, JavaScript for interactivity and form validation, and how to publish live sites online. Whether you search for web designing course training in Coimbatore or a beginner web development course in Coimbatore, you finish with live portfolio websites ready for junior front-end roles or full stack development.',
+      'Every business needs a website, and every front-end career starts with HTML and CSS. Designed for learners looking for a hands-on web design course in Coimbatore or a front end web development course in Coimbatore, this web designing training in Coimbatore and web development training in Coimbatore at our web & design training institute in Coimbatore teaches you to turn a design into a fast, responsive website using semantic HTML5, modern CSS3, Flexbox and CSS Grid.\n\nYou also learn Bootstrap and Tailwind CSS, JavaScript for interactivity and form validation, and how to publish live sites online. Whether you search for web designing course training in Coimbatore or a beginner web development course in Coimbatore, you finish with live portfolio websites ready for junior front-end roles or full stack development.',
     highlights: [
       'HTML5 and CSS3 from the ground up',
       'Modern layouts with Flexbox and CSS Grid',
@@ -552,7 +552,7 @@ export const COURSE_PROGRAMS = [
     shortDescription:
       'Learn to design, deploy and run applications on Amazon Web Services with hands-on labs on EC2, S3, VPC, IAM, RDS, Lambda and more.',
     fullDescription:
-      'Amazon Web Services is the most widely used cloud platform, and companies of every size hire engineers who can build and run systems securely on AWS. Offered at our AWS training institute in Coimbatore, this hands-on AWS training in Coimbatore and AWS cloud course in Coimbatore covers EC2, S3, VPC, IAM, RDS, Lambda and CloudFormation directly in the AWS console and CLI.\n\nDesigned as both an AWS certification course in Coimbatore (aligned with AWS Cloud Practitioner and Solutions Architect – Associate) and an AWS DevOps course in Coimbatore foundation, it concludes with deploying a live three-tier cloud application.',
+      'Amazon Web Services is the most widely used cloud platform, and companies of every size hire engineers who can build and run systems securely on AWS. Offered at our AWS training institute in Coimbatore, this hands-on AWS training in Coimbatore, AWS cloud training in Coimbatore and AWS cloud course in Coimbatore covers EC2, S3, VPC, IAM, RDS, Lambda and CloudFormation directly in the AWS console and CLI.\n\nDesigned as both an AWS certification course in Coimbatore (aligned with AWS Cloud Practitioner and Solutions Architect – Associate) and an AWS DevOps course in Coimbatore foundation, it concludes with deploying a live three-tier cloud application.',
     highlights: [
       'Hands-on labs in the AWS console and CLI',
       'Core services: EC2, S3, VPC, IAM, RDS',
@@ -683,7 +683,7 @@ export const COURSE_PROGRAMS = [
     shortDescription:
       'Become a cloud engineer: Linux and networking, AWS and Azure, containers with Docker and Kubernetes, infrastructure as code and CI/CD.',
     fullDescription:
-      'Cloud computing powers modern software teams, and multi-cloud DevOps engineers are among the most in-demand IT roles. Our cloud computing training in Coimbatore goes beyond a single vendor: you master Linux and networking foundations, core AWS and Microsoft Azure services, and a Google Cloud overview.\n\nAlongside cloud training in Coimbatore, this cloud computing certification training in Coimbatore teaches Docker containers, Kubernetes, Terraform infrastructure as code and CI/CD pipelines, ending with a containerised cloud deployment capstone project.',
+      'Cloud computing powers modern software teams, and multi-cloud DevOps engineers are among the most in-demand IT roles. Among cloud computing courses in Coimbatore, our cloud computing training in Coimbatore goes beyond a single vendor: you master Linux and networking foundations, core AWS and Microsoft Azure services, and a Google Cloud overview.\n\nAlongside cloud training in Coimbatore, this cloud computing certification training in Coimbatore teaches Docker containers, Kubernetes, Terraform infrastructure as code and CI/CD pipelines, ending with a containerised cloud deployment capstone project.',
     highlights: [
       'Multi-cloud: AWS and Microsoft Azure, with a Google Cloud overview',
       'Linux and networking foundations',
@@ -773,6 +773,7 @@ export const COURSE_SEO = {
     title: 'Data Analytics & Data Analyst Course in Coimbatore | Qaroo',
     description: 'Data analytics & data analyst course in Coimbatore (Excel, Power BI, SQL & Python): classroom & live online training with projects & placement.',
     h1: 'Data Analyst Course in Coimbatore',
+    alternateName: ['Data Analytics Course in Coimbatore', 'Power BI & Data Analytics Course in Coimbatore'],
     breadcrumb: 'Data Analyst',
   },
   '/courses/python-course-coimbatore': {

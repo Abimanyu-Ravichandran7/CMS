@@ -96,15 +96,15 @@ export const SEO_PAGES = {
     faqs: [
       {
         q: 'Are IT courses available both in Coimbatore and live online?',
-        a: `Yes. As a software training institute in Coimbatore and computer training institute in Coimbatore, classroom batches run at our head office (${COMPANY.offices[0].lines.join(' ')}, ${COMPANY.offices[0].landmark}, near Gandhipuram and Peelamedu). Students from Tiruppur, Erode, Pollachi, Chennai and across India join our computer courses in Coimbatore at the centre or through live online classes.`
+        a: `Yes. As a software training institute in Coimbatore, software training center in Coimbatore, IT course institute in Coimbatore and computer training institute in Coimbatore, classroom batches run at our head office (${COMPANY.offices[0].lines.join(' ')}, ${COMPANY.offices[0].landmark}, near Gandhipuram and Peelamedu). Students from Tiruppur, Erode, Pollachi, Chennai and across India join our computer courses in Coimbatore, computer classes in Coimbatore and computer programming courses in Coimbatore at the IT training centre in Coimbatore or live online.`
       },
       {
         q: 'What languages are the classes taught in?',
-        a: 'Classes are taught in Tamil & English so freshers, beginners, non-IT graduates (B.Com, B.Sc, BBA, BA) and working professionals learn job oriented courses in Coimbatore clearly.'
+        a: 'Classes are taught in Tamil & English so freshers, beginners, non-IT graduates (B.Com, B.Sc, BBA, BA) and working professionals learn job oriented courses in Coimbatore and placement courses in Coimbatore clearly.'
       },
       {
         q: 'Do you offer short term certificate courses and internships?',
-        a: 'Yes. We run short term certificate courses in Coimbatore (6 to 20 weeks, 2 hours daily, Monday to Saturday) and IT internship training in Coimbatore with live projects, completion and internship certificates, resume preparation, mock interviews and placement support at our IT training institute in Coimbatore with placement assistance.'
+        a: 'Yes. We run short courses in Coimbatore, short term courses in Coimbatore, 3 months courses in Coimbatore and short term certificate courses in Coimbatore (6 to 20 weeks, 2 hours daily, Monday to Saturday) alongside an internship certificate course in Coimbatore and IT internship training in Coimbatore. Every learner receives resume preparation, mock interviews and placement training in Coimbatore at our IT training institute in Coimbatore with placement and software training institute in Coimbatore with placement support.'
       },
       {
         q: 'What is the fee structure and can I attend a free demo class?',
@@ -171,6 +171,7 @@ export const SEO_PAGES = {
     title: 'Full Stack Developer Course in Coimbatore | MERN Stack | Qaroo',
     description: 'Full stack developer, MERN stack, Java & Python full stack course in Coimbatore (Tamil & English) with live projects, internship & placement.',
     h1: 'Full Stack Developer Course in Coimbatore',
+    alternateName: ['MERN Stack Course in Coimbatore', 'Java Full Stack Developer Course in Coimbatore', 'Python Full Stack Course in Coimbatore'],
     canonical: 'https://www.qaroo.in/courses/full-stack-developer-course-coimbatore',
     breadcrumb: 'Full Stack Development',
     priority: '0.9',
@@ -266,6 +267,7 @@ export const SEO_PAGES = {
     title: 'Artificial Intelligence & ML Course in Coimbatore | Qaroo',
     description: 'Artificial intelligence & machine learning course in Coimbatore (Python, deep learning, NLP & GenAI) with projects, internship & placement.',
     h1: 'AI & Machine Learning Course in Coimbatore',
+    alternateName: ['Artificial Intelligence Course in Coimbatore', 'Machine Learning Training in Coimbatore'],
     canonical: 'https://www.qaroo.in/courses/ai-machine-learning-course-coimbatore',
     breadcrumb: 'AI & Machine Learning',
     priority: '0.9',
