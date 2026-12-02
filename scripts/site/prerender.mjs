@@ -162,14 +162,14 @@ ${section('Who can join', list(program.audience))}
 ${section('What you gain', list(program.benefits))}
 ${program.certification ? section('Certification', `<p>${esc(program.certification)}</p>`) : ''}
 ${program.placement ? section('Placement support', `<p>${esc(/95%\s*placement rate/i.test(program.placement) ? program.placement : `95% placement rate. ${program.placement}`)}</p>`) : ''}
-${program.modes?.length ? section('Learning modes', list(program.modes)) : ''}
+${section(`Online ${seo?.courseName || program.courseName || program.pageName} with certificate`, `<p>${esc(`Classroom training at our Coimbatore centre (${COMPANY.offices[0].lines.join(' ')}, ${COMPANY.offices[0].landmark}, near Gandhipuram and Peelamedu) and live online classes in Tamil & English. Free career counselling & free demo class.`)}</p><p>${esc('Students from Tiruppur, Erode and Pollachi join at our Coimbatore centre or live online.')}</p>${program.modes?.length ? list(program.modes) : ''}`)}
 ${testimonialsHtml}
 ${companiesHtml}
 ${trainersHtml}
 ${feeBoxHtml}
 ${faqHtml(faqs)}
 ${related.length ? section('Related courses', courseCards(related)) : ''}
-${cta(`Ready to start the ${seo?.courseName || program.pageName}?`, 'Talk to our counsellors about the syllabus, batch timings and fees, or book a visit to our Coimbatore centre.')}
+${cta(`Ready to start the ${seo?.courseName || program.pageName}?`, 'Talk to our counsellors for free career counselling, demo class scheduling, batch timings and fees, or visit our Coimbatore centre.')}
 </main>`;
 }
 
@@ -198,7 +198,8 @@ const officeHtml = () =>
     .map((o) => {
       const phonesList = o.id === 'coimbatore-office' ? COMPANY.phones : [o.phone || COMPANY.primaryPhone];
       const phoneLinks = phonesList.map((ph) => `<a href="tel:${esc(ph.replace(/[^+\d]/g, ''))}">${esc(ph)}</a>`).join(' · ');
-      return `<li><h3>${esc(o.title)}</h3><p>${o.lines.map(esc).join('<br>')}${o.landmark ? `<br>${esc(o.landmark)}` : ''}</p><p>Phone: ${phoneLinks} · Email: <a href="mailto:${esc(COMPANY.email)}">${esc(COMPANY.email)}</a></p></li>`;
+      const extraLandmark = o.id === 'coimbatore-office' ? ' (near Gandhipuram & Peelamedu)' : '';
+      return `<li><h3>${esc(o.title)}</h3><p>${o.lines.map(esc).join('<br>')}${o.landmark ? `<br>${esc(o.landmark + extraLandmark)}` : ''}</p><p>Phone: ${phoneLinks} · Email: <a href="mailto:${esc(COMPANY.email)}">${esc(COMPANY.email)}</a></p></li>`;
     })
     .join('');
 
@@ -207,10 +208,10 @@ function bodyFor(page) {
     case 'home':
       return `${hero({ eyebrow: 'Coimbatore · Chennai', h1: page.h1, text: page.description })}
 <main class="pr-main">
-${section('IT courses in Coimbatore & Online', `<p>Classroom and online career training with live projects and placement support.</p>${courseCards(R.COURSE_PAGES)}`)}
+${section('IT courses in Coimbatore & Live Online', `<p>Classroom training in Coimbatore (near Gandhipuram &amp; Peelamedu) and live online classes in Tamil &amp; English with live projects, free career counselling &amp; demo class, and placement support.</p>${courseCards(R.COURSE_PAGES)}`)}
 ${section('Business solutions', `<ul class="pr-cards">${Object.entries(SEO_PAGES).filter(([r]) => r.startsWith('/services/')).map(([r, s]) => `<li><h3>${link(r, s.h1)}</h3><p>${esc(s.description)}</p></li>`).join('')}</ul>`)}
 ${faqHtml(SEO_PAGES['/'].faqs ?? [])}
-${section('Visit us', `<ul class="pr-cards">${officeHtml()}</ul><p>Open ${esc(COMPANY.hours.days)}, ${esc(COMPANY.hours.time)}.</p>`)}
+${section('Visit us', `<ul class="pr-cards">${officeHtml()}</ul><p>Open ${esc(COMPANY.hours.days)}, ${esc(COMPANY.hours.time)}. Free career counselling &amp; free demo class.</p>`)}
 </main>`;
     case 'about':
       return `${hero({ eyebrow: `Founded in ${COMPANY.foundingDate}`, h1: page.h1, text: page.description, crumbs: [{ href: '/', name: 'Home' }, { href: '/about', name: 'About' }] })}
@@ -220,8 +221,8 @@ ${section('Follow us & visit our offices', `<ul class="pr-cards">${officeHtml()}
 ${section('Our courses', courseCards(R.COURSE_PAGES))}</main>`;
     case 'chennai':
       return `${hero({ eyebrow: 'Branch Office · Pallavaram, Chennai', h1: page.h1, text: page.description, crumbs: [{ href: '/', name: 'Home' }, { href: '/chennai', name: 'Chennai' }] })}
-<main class="pr-main">${section('Pallavaram, Chennai branch office', `<p>${esc(COMPANY.offices[1].lines.join(' '))} · Phone: ${esc(COMPANY.chennaiPhone)} · Email: ${esc(COMPANY.email)} (${esc(COMPANY.hours.days)}, ${esc(COMPANY.hours.time)}).</p>`)}
-${section('Popular IT courses for Chennai learners', courseCards(R.COURSE_PAGES.slice(0, 6)))}
+<main class="pr-main">${section('Pallavaram, Chennai branch office', `<p>${esc(COMPANY.offices[1].lines.join(' '))} (serving Pallavaram, Chromepet, Tambaram &amp; South Chennai) · Phone: ${esc(COMPANY.chennaiPhone)} · Email: ${esc(COMPANY.email)} (${esc(COMPANY.hours.days)}, ${esc(COMPANY.hours.time)}).</p>`)}
+${section('IT courses available live online for Chennai learners', `<p>Classroom IT batches run at our Coimbatore head office. Students across Pallavaram, Chromepet, Tambaram and Chennai join live online classes in Tamil &amp; English with free career counselling and placement support.</p>${courseCards(R.COURSE_PAGES.slice(0, 6))}`)}
 ${section('Business solutions', `<ul class="pr-cards">${Object.entries(SEO_PAGES).filter(([r]) => r.startsWith('/services/')).map(([r, s]) => `<li><h3>${link(r, s.h1)}</h3><p>${esc(s.description)}</p></li>`).join('')}</ul>`)}
 ${faqHtml(SEO_PAGES['/chennai'].faqs ?? [])}</main>`;
     case 'guides-hub':
@@ -241,7 +242,7 @@ ${guideCourses.length ? section('Recommended courses', courseCards(guideCourses)
 <main class="pr-main">${section('Our offices in Tamil Nadu', `<ul class="pr-cards">${officeHtml()}</ul><p>Open ${esc(COMPANY.hours.days)}, ${esc(COMPANY.hours.time)}.</p>`)}</main>`;
     case 'courses-hub':
       return `${hero({ eyebrow: 'Career training', h1: page.h1, text: page.description, crumbs: [{ href: '/', name: 'Home' }, { href: '/courses', name: 'Courses' }] })}
-<main class="pr-main">${section('Career tracks', `<ul class="pr-cards">${PROGRAMS.map((p) => `<li><h3>${link(R.programPath(p.slug), p.pageName)}</h3><p>${esc(p.shortDescription)}</p></li>`).join('')}</ul>`)}${section('All IT courses in Coimbatore', courseCards(R.COURSE_PAGES))}${cta('Not sure which course is right for you?', 'Our counsellors will help you choose, based on your background and goals.')}</main>`;
+<main class="pr-main">${section('Career tracks', `<ul class="pr-cards">${PROGRAMS.map((p) => `<li><h3>${link(R.programPath(p.slug), p.pageName)}</h3><p>${esc(p.shortDescription)}</p></li>`).join('')}</ul>`)}${section('All IT courses in Coimbatore', courseCards(R.COURSE_PAGES))}${section('How to join & visit us', `<p>Classes in Tamil &amp; English — classroom training at our Coimbatore centre (${esc(COMPANY.offices[0].lines.join(' '))}, ${esc(COMPANY.offices[0].landmark)}, near Gandhipuram and Peelamedu) and live online classes. Students from Tiruppur, Erode and Pollachi join at our Coimbatore centre or live online. Free career counselling &amp; free demo class available.</p>`)}${faqHtml(SEO_PAGES['/courses'].faqs ?? [])}${cta('Free career counselling & demo class', 'Talk to our counsellors to pick the right course, book a free demo class and get fee details.')}</main>`;
     case 'course':
       return programBody(page, { seo: page.seo, program: page.program, coursePath: page.route });
     case 'program':
