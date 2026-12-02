@@ -22,7 +22,7 @@ export const PROGRAMS = [
     shortDescription:
       'Build practical skills in data science, Python, machine learning, statistics, data preparation, data visualization and AI-assisted analytics through project-based learning.',
     fullDescription:
-      'The Data Science & Business Analytics program focuses on using data to generate meaningful insights and support better business decisions.\n\nThe course introduces students to Python programming, statistics, data preparation, data analysis, machine learning, deep learning and data visualization.\n\nStudents also gain exposure to practical tools and libraries used by data professionals, including NumPy, Pandas, Matplotlib, Seaborn, Tableau, Power BI, PyTorch, Keras and OpenCV.\n\nThe learning approach emphasizes practical training, project-based learning and real-world datasets so students can understand how data science concepts are applied in industry.',
+      'Our Data Science & Business Analytics programme (also ideal for learners comparing data science & analyst courses in Coimbatore or a career-focused data scientist course in Coimbatore) focuses on turning real datasets into accurate predictions and business decisions.\n\nOur data science training in Coimbatore at Qaroo India — a hands-on data science training institute in Coimbatore — introduces Python programming, statistics, data preparation, data analytics, machine learning, deep learning, AI workflows and data visualization.\n\nStudents gain practical fluency in NumPy, Pandas, Matplotlib, Seaborn, Tableau, Power BI, PyTorch, Keras and OpenCV through this AI data science course in Coimbatore with real-world capstone projects.',
     highlights: [
       'Project-based learning',
       'Practical hands-on training',
@@ -110,7 +110,7 @@ export const PROGRAMS = [
     shortDescription:
       'Learn front-end development, backend programming, databases, APIs, frameworks and version control through practical full stack development training.',
     fullDescription:
-      'The Full Stack Development program teaches students how to develop complete web applications by working with both front-end and backend technologies.\n\nStudents learn technologies such as HTML, CSS, Bootstrap, JavaScript, React, Angular, Node.js, Express.js, Python, Java, Django and Spring Boot.\n\nThe program also introduces databases such as MySQL, MongoDB and PostgreSQL along with Git and GitHub for version control.\n\nPractical exercises and projects help learners understand how different technologies work together to build modern, responsive and scalable web applications.',
+      'Our Full Stack Development programme teaches you how to build complete web applications from interface to database, covering our dedicated MERN stack course in Coimbatore alongside Python and Java backend options.\n\nWhether you are looking for a full stack web development course in Coimbatore, a MERN stack development course in Coimbatore (MongoDB, Express.js, React, Node.js), a Java full stack developer course in Coimbatore (Java, Spring Boot, MySQL), or a Python full stack developer course in Coimbatore (Python, Django, REST APIs), our full stack developer training institute in Coimbatore guides you step by step.\n\nThrough practical coding, Git and GitHub workflows, database projects and mock interviews, this full stack developer course in Coimbatore with placement support prepares you for Full Stack, MERN Stack, Java Full Stack and Front-End developer roles.',
     highlights: [
       'Front-end & backend development',
       'Database management',
@@ -198,7 +198,7 @@ export const PROGRAMS = [
     shortDescription:
       'Develop practical UI and UX design skills covering user research, wireframing, prototyping, visual design, usability and professional design tools.',
     fullDescription:
-      'The UI/UX Design program introduces students to the principles and practical techniques required to create useful, attractive and user-friendly digital products.\n\nStudents learn visual design concepts such as color theory, typography, layout and visual hierarchy together with UX concepts such as user research, personas, information architecture, user flows, wireframes and usability testing.\n\nThe program also introduces professional design and prototyping tools such as Photoshop, Illustrator, Adobe XD, Figma, Miro, Balsamiq, FigJam and Lunacy.\n\nPractical exercises and projects help students build portfolios and develop a design process that can be applied to websites, mobile applications and digital products.',
+      'Our UI/UX Design programme (designed for learners searching for a hands-on UI UX design course in Coimbatore or UI UX design training in Coimbatore) introduces the principles and tools required to build usable, attractive digital products.\n\nAt our UI UX design training institute in Coimbatore, you learn visual design (color theory, typography, layout, visual hierarchy) alongside UX design (user research, personas, information architecture, user flows, wireframes and usability testing).\n\nYou work with Figma, FigJam, Adobe XD, Photoshop, Illustrator, Miro and Balsamiq to build portfolio-ready website and mobile application case studies.',
     highlights: [
       'UI & UX Design',
       'User research',
@@ -297,7 +297,7 @@ export const PROGRAMS = [
     shortDescription:
       'Develop practical cybersecurity skills covering ethical hacking, network security, application security, cloud security and security testing.',
     fullDescription:
-      'The Cyber Security & Ethical Hacking program introduces students to modern cybersecurity concepts and techniques used to protect computer systems, applications, networks and digital information.\n\nThe course focuses on cybersecurity fundamentals, ethical hacking concepts, network defence, application security and cloud security.\n\nPractical learning can include cybersecurity demonstrations, lab exercises, case studies and security simulations to help students understand common vulnerabilities and defensive security practices.',
+      'Our Cyber Security & Ethical Hacking programme provides practical cyber security training in Coimbatore at our cyber security training institute in Coimbatore, teaching how to protect systems, applications, networks and cloud infrastructure.\n\nThe course covers cyber security fundamentals, ethical hacking workflows, network defence, application security and cloud security, preparing learners in this cyber security course in Coimbatore with placement support, hands-on lab simulations and security case studies.',
     highlights: [
       'Cybersecurity fundamentals',
       'Ethical hacking',
@@ -383,7 +383,7 @@ export const PROGRAMS = [
     shortDescription:
       'Learn Artificial Intelligence, Machine Learning, Deep Learning, Python, Natural Language Processing and Generative AI through practical projects.',
     fullDescription:
-      'The AI & Machine Learning program introduces students to the concepts and technologies behind modern intelligent systems.\n\nStudents learn Python programming, Machine Learning algorithms, Deep Learning, neural networks, Natural Language Processing, Computer Vision, Generative AI and data analytics.\n\nThe program combines theoretical learning with practical exercises and real-world datasets so learners can understand how AI models are developed, evaluated and applied to solve practical problems.',
+      'Our AI & Machine Learning programme — built for learners looking for an artificial intelligence course in Coimbatore or hands-on Python AI course in Coimbatore — introduces the algorithms and engineering behind modern intelligent systems.\n\nOffered at our machine learning training institute in Coimbatore, this artificial intelligence training in Coimbatore and machine learning training in Coimbatore covers Python programming, supervised and unsupervised Machine Learning, Deep Learning, neural networks, Natural Language Processing, Computer Vision, Generative AI and data analytics.\n\nWith real-world datasets, GitHub capstone models and an AI certificate course in Coimbatore track, this artificial intelligence course in Coimbatore with placement support prepares you for AI Engineer and ML Engineer roles.',
     highlights: [
       'Artificial Intelligence',
       'Machine Learning',
@@ -476,7 +476,7 @@ export const PROGRAMS = [
     shortDescription:
       'Develop professional graphic design and visual communication skills through typography, color theory, image editing, vector design, motion graphics and portfolio projects.',
     fullDescription:
-      'The Graphic Design & Animation program introduces students to creative design principles and practical visual communication skills.\n\nStudents learn color theory, typography, composition, layouts, visual hierarchy, concept development, image editing, vector graphics, branding, user-interface design and motion graphics.\n\nPractical projects help learners apply design concepts while building a professional portfolio for creative career opportunities.',
+      'Our Graphic Design & Animation programme delivers practical graphic design training in Coimbatore at our graphic design institute in Coimbatore, teaching creative design principles and visual communication.\n\nCovering color theory, typography, layout, vector graphics, image editing, branding, marketing graphics, UI graphics and motion graphics, our graphic design courses in Coimbatore help you build an employer-ready creative portfolio.',
     highlights: [
       'Graphic design fundamentals',
       'Color theory',
@@ -573,7 +573,7 @@ export const PROGRAMS = [
     shortDescription:
       'Practical training in SEO, content, social media, paid advertising and analytics - built around measurable business outcomes rather than vanity metrics.',
     fullDescription:
-      'The Digital Marketing program covers how businesses are found online and how that attention is turned into measurable results.\n\nThe course works through search engine optimization, keyword and competitor research, content marketing, social media, pay-per-click advertising, email marketing, conversion rate optimization and web analytics.\n\nThe same approach runs through the program as through our client work: start from a business goal, choose the channels that serve it, and measure conversions rather than clicks.',
+      'Our Digital Marketing programme provides hands-on digital marketing training in Coimbatore at our digital marketing training institute in Coimbatore (digital marketing training center in Coimbatore), covering how businesses get found online and turn traffic into measurable leads.\n\nAlongside SEO, Google Ads (PPC), content marketing, email and WhatsApp marketing, conversion rate optimisation and Google Analytics 4, you also complete a live social media marketing course in Coimbatore across Meta, Instagram and LinkedIn campaigns.',
     highlights: [
       'Search engine optimization, on-page and technical',
       'Keyword and competitor research',
@@ -623,7 +623,7 @@ export const PROGRAMS = [
     shortDescription:
       'Learn manual testing, automation testing, software quality assurance and practical testing workflows using industry-relevant testing concepts and tools.',
     fullDescription:
-      'The Software Testing program focuses on the knowledge and practical techniques required to evaluate software quality and identify application defects.\n\nStudents learn software testing fundamentals, manual testing, test planning, test execution, defect management and automation testing concepts.\n\nThe course also introduces tools such as Selenium and JIRA and provides exposure to software-quality processes, automation workflows and real-world testing scenarios.',
+      'Our Software Testing programme provides practical software testing training in Coimbatore at our software testing training institute in Coimbatore, focused on manual QA and automation engineering.\n\nYou learn software testing fundamentals, manual test scenarios and test cases, defect lifecycle management with JIRA, and automation testing in our Selenium course in Coimbatore (Selenium training in Coimbatore including Java Selenium course in Coimbatore workflows), preparing you through this software testing course in Coimbatore with placement support.',
     highlights: [
       'Software testing fundamentals',
       'Manual testing',

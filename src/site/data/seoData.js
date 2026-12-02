@@ -84,7 +84,7 @@ export const SEO_PAGES = {
   },
   '/courses': {
     title: 'IT Courses in Coimbatore with Placement Support | Qaroo',
-    description: 'IT courses in Coimbatore (classroom & live online, Tamil & English): Data Science, Full Stack, Python, Java, UI/UX, AWS, Tally with placement support.',
+    description: 'Software & IT training institute in Coimbatore: job oriented computer courses, data analytics, full stack, AI, cloud & internships with placement.',
     h1: 'IT Courses in Coimbatore',
     canonical: 'https://www.qaroo.in/courses',
     breadcrumb: 'Courses',
@@ -96,15 +96,15 @@ export const SEO_PAGES = {
     faqs: [
       {
         q: 'Are IT courses available both in Coimbatore and live online?',
-        a: `Yes. Classroom batches run at our head office (${COMPANY.offices[0].lines.join(' ')}, ${COMPANY.offices[0].landmark}, near Gandhipuram and Peelamedu). Students from Tiruppur, Erode, Pollachi, Chennai and across India join at our Coimbatore centre or through live online classes.`
+        a: `Yes. As a software training institute in Coimbatore and computer training institute in Coimbatore, classroom batches run at our head office (${COMPANY.offices[0].lines.join(' ')}, ${COMPANY.offices[0].landmark}, near Gandhipuram and Peelamedu). Students from Tiruppur, Erode, Pollachi, Chennai and across India join our computer courses in Coimbatore at the centre or through live online classes.`
       },
       {
         q: 'What languages are the classes taught in?',
-        a: 'Classes are taught in Tamil & English so freshers, beginners, non-IT graduates (B.Com, B.Sc, BBA, BA) and working professionals learn concepts clearly.'
+        a: 'Classes are taught in Tamil & English so freshers, beginners, non-IT graduates (B.Com, B.Sc, BBA, BA) and working professionals learn job oriented courses in Coimbatore clearly.'
       },
       {
         q: 'Do you offer short term certificate courses and internships?',
-        a: 'Yes. Programmes run from 6 to 20 weeks (2 hours daily, Monday to Saturday) with hands-on projects, completion and internship certificates, resume preparation, mock interviews and placement support.'
+        a: 'Yes. We run short term certificate courses in Coimbatore (6 to 20 weeks, 2 hours daily, Monday to Saturday) and IT internship training in Coimbatore with live projects, completion and internship certificates, resume preparation, mock interviews and placement support at our IT training institute in Coimbatore with placement assistance.'
       },
       {
         q: 'What is the fee structure and can I attend a free demo class?',
@@ -122,7 +122,7 @@ export const SEO_PAGES = {
     internalSlug: 'data-science-business-analytics',
     courseName: 'Data Science Course',
     title: 'Data Science Course in Coimbatore with Placement | Qaroo',
-    description: 'Data science course in Coimbatore (classroom & live online, Tamil & English): Python, ML and analytics, with live projects, internship & placement support.',
+    description: 'Data science & data scientist training in Coimbatore (Python, ML & analytics) with live projects, internship & placement in Tamil & English.',
     h1: 'Data Science Course in Coimbatore',
     canonical: 'https://www.qaroo.in/courses/data-science-course-coimbatore',
     breadcrumb: 'Data Science',
@@ -169,7 +169,7 @@ export const SEO_PAGES = {
     internalSlug: 'full-stack-development',
     courseName: 'Full Stack Developer Course',
     title: 'Full Stack Developer Course in Coimbatore | MERN Stack | Qaroo',
-    description: 'Full stack MERN developer course in Coimbatore (classroom & live online, Tamil & English) with front end, back end, projects, internship & placement support.',
+    description: 'Full stack developer, MERN stack, Java & Python full stack course in Coimbatore (Tamil & English) with live projects, internship & placement.',
     h1: 'Full Stack Developer Course in Coimbatore',
     canonical: 'https://www.qaroo.in/courses/full-stack-developer-course-coimbatore',
     breadcrumb: 'Full Stack Development',
@@ -263,8 +263,8 @@ export const SEO_PAGES = {
   '/courses/ai-machine-learning-course-coimbatore': {
     internalSlug: 'ai-machine-learning',
     courseName: 'AI & Machine Learning Course',
-    title: 'AI & Machine Learning Course in Coimbatore | Qaroo',
-    description: 'AI & machine learning course in Coimbatore (classroom & live online, Tamil & English) with Python, real projects, internship & placement support.',
+    title: 'Artificial Intelligence & ML Course in Coimbatore | Qaroo',
+    description: 'Artificial intelligence & machine learning course in Coimbatore (Python, deep learning, NLP & GenAI) with projects, internship & placement.',
     h1: 'AI & Machine Learning Course in Coimbatore',
     canonical: 'https://www.qaroo.in/courses/ai-machine-learning-course-coimbatore',
     breadcrumb: 'AI & Machine Learning',
@@ -310,8 +310,8 @@ export const SEO_PAGES = {
   '/courses/ui-ux-design-course-coimbatore': {
     internalSlug: 'ui-ux-design',
     courseName: 'UI/UX Design Course',
-    title: 'UI/UX Design Course in Coimbatore | Qaroo',
-    description: 'UI/UX design course in Coimbatore (classroom & live online, Tamil & English): user research, wireframes, Figma prototypes, portfolio & placement support.',
+    title: 'UI UX Design Course in Coimbatore | Figma & UX | Qaroo',
+    description: 'UI UX design course in Coimbatore (classroom & live online, Tamil & English): user research, wireframes, Figma prototypes, portfolio & placement.',
     h1: 'UI/UX Design Course in Coimbatore',
     canonical: 'https://www.qaroo.in/courses/ui-ux-design-course-coimbatore',
     breadcrumb: 'UI/UX Design',
@@ -358,7 +358,7 @@ export const SEO_PAGES = {
     internalSlug: 'digital-marketing',
     courseName: 'Digital Marketing Course',
     title: 'Digital Marketing Course in Coimbatore with Placement | Qaroo',
-    description: 'Digital marketing course in Coimbatore (classroom & live online, Tamil & English): SEO, Google Ads, social media, live campaigns & placement support.',
+    description: 'Digital marketing training in Coimbatore (SEO, Google Ads & social media marketing course) with live campaigns, Tamil & English classes & placement.',
     h1: 'Digital Marketing Course in Coimbatore',
     canonical: 'https://www.qaroo.in/courses/digital-marketing-course-coimbatore',
     breadcrumb: 'Digital Marketing Course',

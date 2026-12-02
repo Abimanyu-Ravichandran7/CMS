@@ -22,14 +22,14 @@ export const COURSE_PROGRAMS = [
     slug: 'data-analyst',
     pageName: 'Data Analyst Course',
     courseName: 'Data Analyst Course',
-    keyword: 'data analyst course in Coimbatore',
-    metaTitle: 'Data Analyst Course in Coimbatore | SQL, Power BI | Qaroo',
+    keyword: 'data analytics course in Coimbatore',
+    metaTitle: 'Data Analytics & Data Analyst Course in Coimbatore | Qaroo',
     metaDescription:
-      'Data analyst course in Coimbatore: Excel, SQL, Power BI, Tableau and Python for analysis, with real business datasets, a portfolio and placement support.',
+      'Data analytics & data analyst course in Coimbatore (Excel, Power BI, SQL & Python): classroom & live online training with projects & placement.',
     shortDescription:
-      'Learn to turn raw business data into clear answers with Excel, SQL, Power BI, Tableau and Python, working on real datasets from day one.',
+      'Practical data analytics course in Coimbatore covering Advanced Excel, Power BI, SQL, Tableau and Python with real business datasets and placement support.',
     fullDescription:
-      'Every company now runs on data, and the people who can clean it, question it and explain it are hired across sales, finance, operations, marketing and HR. This data analyst course takes you from spreadsheet basics to the tools analysts use every day: advanced Excel, SQL, Power BI, Tableau and Python with pandas.\n\nYou learn the full analysis workflow on realistic business data: framing the question, preparing the data, analysing it, building dashboards and presenting what it means. By the end you have a portfolio of finished projects you can show in interviews, and the confidence to take on a data analyst, MIS or business analyst role.',
+      'Every company now runs on data, and the people who can clean it, question it and explain it are hired across sales, finance, operations, marketing and HR. Looking for a practical data analytics course in Coimbatore or an Excel and Power BI course in Coimbatore? At Qaroo India — a hands-on data analytics training institute in Coimbatore — this programme takes you from spreadsheet basics to the tools analysts use every day: Advanced Excel, SQL, Power BI, Tableau and Python with pandas.\n\nOur data analytics training in Coimbatore (also built for learners looking for focused data analyst training in Coimbatore or a dedicated Power BI course in Coimbatore) walks you through the full workflow on realistic business data: framing the question, cleaning and modelling datasets, building interactive dashboards and presenting what they mean. By the end, our data analyst course institute in Coimbatore gives you a portfolio of finished projects on GitHub, Power BI training in Coimbatore with certification readiness, and a data analytics course in Coimbatore with placement support for Data Analyst, MIS and Business Analyst roles.',
     highlights: [
       'Analyst toolkit end to end: Excel, SQL, Power BI, Tableau and Python',
       'Real business datasets: sales, marketing, HR and finance case studies',
@@ -75,10 +75,11 @@ export const COURSE_PROGRAMS = [
     placement,
     modes: [],
     faq: [
-      { q: 'Do I need to know coding to join the data analyst course?', a: 'No. The course starts with Excel and introduces SQL and Python step by step. Many learners join from commerce, management and science backgrounds with no programming experience.' },
-      { q: 'What is the difference between the data analyst and data science courses?', a: 'The data analyst course focuses on cleaning, analysing and presenting business data with Excel, SQL, Power BI, Tableau and Python. The data science course goes further into machine learning and predictive models. Many students start as analysts and move on to data science.' },
-      { q: 'Is Power BI covered in the data analyst course?', a: 'Yes. Power BI is covered in depth: Power Query, data modelling, DAX measures and interactive reports. Tableau is taught as well, so you can work with either tool.' },
-      { q: 'What projects will I build?', a: 'You analyse realistic sales, marketing, HR and finance datasets, build published dashboards, and finish with a capstone project that you present and keep in your portfolio.' },
+      { q: 'Do I need to know coding to join the data analytics course in Coimbatore?', a: 'No. The course starts with Advanced Excel and introduces SQL and Python step by step. Many learners join from commerce, management and science backgrounds with no programming experience.' },
+      { q: 'Is this an Excel and Power BI course in Coimbatore as well?', a: 'Yes. Along with SQL, Tableau and Python, it serves as a complete advanced Excel and Power BI certification course in Coimbatore covering XLOOKUP, Power Query, data modelling, DAX measures and published dashboards.' },
+      { q: 'What is the difference between the data analyst and data science courses?', a: 'The data analytics course focuses on cleaning, analysing and presenting business data with Excel, SQL, Power BI, Tableau and Python. The data science course goes further into machine learning and predictive models. Many students start as analysts and move on to data science.' },
+      { q: 'Do you offer a data analytics course in Coimbatore with placement support?', a: 'Yes. Whether you are looking for a data analyst course in Coimbatore with placement or a data analytics course in Coimbatore with placement, every learner gets resume preparation, portfolio reviews, mock interviews and interview referrals.' },
+      { q: 'What projects will I build?', a: 'You analyse realistic sales, marketing, HR and finance datasets, build published Power BI and Tableau dashboards, and finish with a capstone project that you present and keep in your portfolio.' },
       { q: 'What jobs can I apply for after the course?', a: 'Common roles are data analyst, business analyst, MIS executive, reporting analyst and Power BI developer. With experience, many analysts move into data science or analytics management.' },
     ],
   },
@@ -93,7 +94,7 @@ export const COURSE_PROGRAMS = [
     shortDescription:
       'Learn Python from your first line of code to object-oriented programming, databases, web apps with Django and Flask, and everyday automation.',
     fullDescription:
-      'Python is the most popular first programming language and the language behind data analysis, machine learning, automation and many web applications. This course is built for beginners: you start with the basics, write code in every class, and grow into object-oriented programming, working with files and databases, and building web applications.\n\nAlong the way you automate real tasks, call web APIs and complete projects that show employers you can write clean, working Python. The course is also the foundation for our data analyst, data science and AI & machine learning programmes.',
+      'Python is the most popular first programming language and the language behind data analysis, machine learning, automation and many web applications. Built as a practical Python training in Coimbatore, this Python developer course starts from your first line of code, guides you through coding exercises in every session, and takes you into object-oriented programming, databases and Django/Flask web applications.\n\nWhether you join our Python training institute in Coimbatore in the classroom or live online, you automate real tasks, call web APIs, and complete Python internship training in Coimbatore with portfolio projects on GitHub. This course is also the foundation for our data analytics, data science and AI & machine learning programmes.',
     highlights: [
       'Beginner friendly: no programming experience needed',
       'Code in every session, with exercises after each topic',
@@ -159,7 +160,7 @@ export const COURSE_PROGRAMS = [
     shortDescription:
       'Master core and advanced Java, from object-oriented programming and collections to JDBC and Spring Boot, with projects and interview practice.',
     fullDescription:
-      'Java powers banking systems, enterprise applications and a large share of the backend jobs offered to freshers in service and product companies. This course builds strong fundamentals first, because that is what technical interviews test: object-oriented programming, collections, exception handling and clean code.\n\nYou then move on to the tools used in real projects: SQL and JDBC, web basics with servlets, and Spring Boot for building REST APIs with Spring Data JPA. Regular coding practice, data structures basics and mock interview questions prepare you for placement drives.',
+      'Java powers banking systems, enterprise applications and a large share of backend engineering jobs offered to freshers in service and product companies. Our Java training in Coimbatore builds strong Core Java and OOP fundamentals first, because that is what technical interviews test: object-oriented programming, collections, exception handling and clean code.\n\nThis Java developer course and Java certification course in Coimbatore then progresses to SQL and JDBC, web basics with servlets, and Spring Boot for REST APIs with Spring Data JPA. Offered at our Java training institute in Coimbatore with regular coding practice and mock technical interviews, it prepares you directly for placement drives.',
     highlights: [
       'Strong core Java and OOP fundamentals',
       'Collections, generics, streams and lambdas',
@@ -224,7 +225,7 @@ export const COURSE_PROGRAMS = [
     shortDescription:
       'Build responsive, professional websites with HTML5, CSS3, Flexbox, Grid, Bootstrap and JavaScript basics, and publish your own portfolio.',
     fullDescription:
-      'Every business needs a website, and every front-end career starts with HTML and CSS. This course teaches you to turn a design into a fast, responsive website that works on every screen, using clean, standards-based HTML5 and modern CSS3 layouts with Flexbox and Grid.\n\nYou also learn Bootstrap and Tailwind CSS for faster development, enough JavaScript to add interactivity and form validation, and how to publish your sites online. You finish with a portfolio of real websites, ready for web designer and junior front-end roles, or to continue into full stack development.',
+      'Every business needs a website, and every front-end career starts with HTML and CSS. Designed for learners looking for a hands-on web design course in Coimbatore or a front end web development course in Coimbatore, this web designing training in Coimbatore teaches you to turn a design into a fast, responsive website using semantic HTML5, modern CSS3, Flexbox and CSS Grid.\n\nYou also learn Bootstrap and Tailwind CSS, JavaScript for interactivity and form validation, and how to publish live sites online. Whether you search for web designing course training in Coimbatore or a beginner web development course in Coimbatore, you finish with live portfolio websites ready for junior front-end roles or full stack development.',
     highlights: [
       'HTML5 and CSS3 from the ground up',
       'Modern layouts with Flexbox and CSS Grid',
@@ -290,7 +291,7 @@ export const COURSE_PROGRAMS = [
     shortDescription:
       'Design web and mobile interfaces the way product teams do: auto layout, components, variables, design systems, prototypes and developer handoff in Figma.',
     fullDescription:
-      'Figma is the tool most product and design teams use to design, prototype and hand over interfaces. This course teaches Figma in depth, from the essentials to the features that separate beginners from professionals: auto layout, components and variants, variables, shared libraries and interactive prototypes.\n\nYou design complete web and mobile screens, build a small design system, prototype a real user flow and prepare it for developers with Dev Mode. Figma is also a core module of our UI/UX Design course, which adds user research and usability testing for those who want the full UX skill set.',
+      'Figma is the tool product and design teams use to design, prototype and hand over interfaces. This hands-on Figma training in Coimbatore teaches Figma in depth, from the essentials to auto layout, components and variants, variables, shared design systems and interactive prototypes.\n\nYou design complete web and mobile screens, prototype a real user flow and prepare developer handoffs in Dev Mode. Figma is also a core module of our UI/UX Design course in Coimbatore, which adds user research and usability testing for those pursuing the full product design track.',
     highlights: [
       'Figma from essentials to advanced features',
       'Auto layout, components, variants and variables',
@@ -355,7 +356,7 @@ export const COURSE_PROGRAMS = [
     shortDescription:
       'Learn the 3D production pipeline from modelling and texturing to rigging, animation, lighting and rendering, and finish with a demo reel.',
     fullDescription:
-      '3D artists create the characters, products and worlds seen in films, games, advertising and product visualisation. This course follows the same pipeline studios use: you start with the principles of animation and the 3D workspace, then model, texture, light, rig and animate your own assets before rendering them as finished shots.\n\nEvery module ends with practical work, so by the end you have a demo reel of your best shots, the most important thing studios ask for when hiring 3D animators, modellers and lighting artists.',
+      '3D artists create the characters, products and worlds seen in films, games, advertising and product visualisation. This 3D course in Coimbatore and practical 3D animation training in Coimbatore follows the studio production pipeline: you start with animation principles and the 3D workspace, then model, texture, light, rig and animate your own assets in Blender and Maya.\n\nEvery module in our 3D animation courses in Coimbatore ends with practical studio-style shots, so you graduate with a polished demo reel for 3D animator, modeller and lighting artist roles.',
     highlights: [
       'The full 3D pipeline, from modelling to final render',
       'The twelve principles of animation in practice',
@@ -420,7 +421,7 @@ export const COURSE_PROGRAMS = [
     shortDescription:
       'Learn to find security weaknesses the way attackers do, legally and safely, in hands-on labs with Kali Linux, Nmap, Burp Suite and Metasploit.',
     fullDescription:
-      'Organisations hire ethical hackers to break into their systems before criminals do, and report how to fix what they find. This course teaches the attacker mindset and the methods of a penetration test, always inside authorised lab environments and within the law.\n\nYou learn the networking and Linux skills hackers rely on, then work through each phase of an ethical hack: reconnaissance, scanning, gaining access, web application attacks, wireless and network attacks, and social engineering, ending with a professional penetration test report. Capture-the-flag exercises keep the learning practical throughout.',
+      'Organisations hire ethical hackers to find vulnerabilities before attackers do and report how to fix them. Delivered at our ethical hacking institute in Coimbatore, this practical ethical hacking training in Coimbatore teaches penetration testing methods inside safe, authorised lab environments and within the IT Act.\n\nYou learn networking and Linux essentials with Kali Linux, Nmap, Wireshark, Burp Suite and Metasploit, working through reconnaissance, scanning, web application hacking (OWASP Top 10), network attacks and professional pentest reporting with CTF exercises.',
     highlights: [
       'Hands-on labs in a safe, authorised environment',
       'Every phase of a penetration test',
@@ -485,7 +486,7 @@ export const COURSE_PROGRAMS = [
     shortDescription:
       'Learn practical business accounting in TallyPrime: vouchers, inventory, banking, GST returns, TDS, payroll and financial reports.',
     fullDescription:
-      'Tally is the accounting software used by most small and medium businesses in India, and accounts executives who know it well, with GST, are always in demand. This course starts from accounting fundamentals, so you understand why each entry is made, and then teaches TallyPrime the way it is used in real offices.\n\nYou record purchases, sales, payments and receipts, manage inventory and godowns, reconcile bank accounts, handle GST invoicing and returns, deduct TDS, process payroll and produce the reports managers and auditors ask for. Practice is based on realistic business transactions from start to finish.',
+      'Tally is the accounting software used by small and medium businesses across India, and accounts executives skilled in TallyPrime with GST are always in demand. Our Tally training institute in Coimbatore starts from accounting fundamentals so you understand why each entry is made, then gives you practical Tally training in Coimbatore on TallyPrime.\n\nThis Tally Prime course in Coimbatore (and Tally Prime training institute in Coimbatore) covers vouchers, inventory, godowns, bank reconciliation, GST invoicing (GSTR-1, GSTR-3B, e-way bill), TDS and payroll, ending with realistic office accounting workflows.',
     highlights: [
       'Accounting fundamentals before software',
       'TallyPrime, the current version of Tally',
@@ -551,7 +552,7 @@ export const COURSE_PROGRAMS = [
     shortDescription:
       'Learn to design, deploy and run applications on Amazon Web Services with hands-on labs on EC2, S3, VPC, IAM, RDS, Lambda and more.',
     fullDescription:
-      'Amazon Web Services is the most widely used cloud platform, and companies of every size need people who can build and run systems on it securely and cost-effectively. This course covers the AWS services cloud engineers use every day, in hands-on labs in the AWS console and command line.\n\nYou learn compute, storage, networking, databases, serverless, monitoring and security, then bring them together to deploy a real three-tier application. The syllabus is aligned with the topics of the AWS Certified Cloud Practitioner and Solutions Architect – Associate exams, so you are ready to sit for them when you finish.',
+      'Amazon Web Services is the most widely used cloud platform, and companies of every size hire engineers who can build and run systems securely on AWS. Offered at our AWS training institute in Coimbatore, this hands-on AWS training in Coimbatore and AWS cloud course in Coimbatore covers EC2, S3, VPC, IAM, RDS, Lambda and CloudFormation directly in the AWS console and CLI.\n\nDesigned as both an AWS certification course in Coimbatore (aligned with AWS Cloud Practitioner and Solutions Architect – Associate) and an AWS DevOps course in Coimbatore foundation, it concludes with deploying a live three-tier cloud application.',
     highlights: [
       'Hands-on labs in the AWS console and CLI',
       'Core services: EC2, S3, VPC, IAM, RDS',
@@ -617,7 +618,7 @@ export const COURSE_PROGRAMS = [
     shortDescription:
       'Learn to deploy, secure and manage services on Microsoft Azure, from virtual machines and storage to networking, identity, monitoring and automation.',
     fullDescription:
-      'Microsoft Azure is the cloud of choice for many enterprises that already run on Microsoft products, which makes Azure administrators and cloud engineers sought after across IT services and corporate IT teams. This course teaches you to deploy, secure, monitor and automate Azure resources in hands-on labs.\n\nYou cover compute, storage, networking, identity with Microsoft Entra ID, databases, governance, backup and automation with templates and the command line. The syllabus follows the topics of the AZ-900 Azure Fundamentals and AZ-104 Azure Administrator exams, so you can prepare for both.',
+      'Microsoft Azure is the cloud platform of choice for enterprises running Microsoft workloads, making Azure administrators and cloud engineers in high demand. Our Azure training in Coimbatore (Azure training center in Coimbatore) provides hands-on Microsoft Azure training in Coimbatore covering virtual machines, storage, virtual networks, Entra ID identity and automation.\n\nCovering Microsoft Windows Azure training in Coimbatore alongside Bicep/ARM templates, DevOps foundations (for learners seeking an Azure DevOps course in Coimbatore) and AZ-900/AZ-104 exam preparation, you deploy and secure a complete cloud application.',
     highlights: [
       'Hands-on labs in the Azure portal, CLI and PowerShell',
       'Compute, storage and networking on Azure',
@@ -682,7 +683,7 @@ export const COURSE_PROGRAMS = [
     shortDescription:
       'Become a cloud engineer: Linux and networking, AWS and Azure, containers with Docker and Kubernetes, infrastructure as code and CI/CD.',
     fullDescription:
-      'Cloud computing has changed how every company runs its software, and cloud and DevOps engineers are among the most sought-after IT roles. This course gives you the broad, practical foundation those roles need, instead of a single vendor: the Linux and networking basics underneath everything, the core services of AWS and Microsoft Azure, and an overview of Google Cloud.\n\nYou then learn the modern way of shipping software: containers with Docker, orchestration with Kubernetes, infrastructure as code with Terraform and automated CI/CD pipelines. The course ends with a capstone in which you deploy a containerised application to the cloud with a working pipeline.',
+      'Cloud computing powers modern software teams, and multi-cloud DevOps engineers are among the most in-demand IT roles. Our cloud computing training in Coimbatore goes beyond a single vendor: you master Linux and networking foundations, core AWS and Microsoft Azure services, and a Google Cloud overview.\n\nAlongside cloud training in Coimbatore, this cloud computing certification training in Coimbatore teaches Docker containers, Kubernetes, Terraform infrastructure as code and CI/CD pipelines, ending with a containerised cloud deployment capstone project.',
     highlights: [
       'Multi-cloud: AWS and Microsoft Azure, with a Google Cloud overview',
       'Linux and networking foundations',
@@ -754,7 +755,7 @@ export const DIGITAL_MARKETING_MODULES = [
 ];
 
 export const DIGITAL_MARKETING_FAQ = [
-  { q: 'What does the digital marketing course cover?', a: 'SEO, Google Ads, social media marketing and advertising, content marketing, email and WhatsApp marketing, WordPress basics and Google Analytics 4, with live projects.' },
+  { q: 'What does the digital marketing training in Coimbatore cover?', a: 'Our digital marketing training institute in Coimbatore covers SEO, Google Ads, social media marketing course modules (Meta Ads, Instagram, LinkedIn), content marketing, email and WhatsApp marketing, WordPress basics and Google Analytics 4 with live campaigns.' },
   { q: 'Do I need a technical background for digital marketing?', a: 'No. The course suits students from any stream, business owners and working professionals. You learn the tools step by step.' },
   { q: 'Will I run real campaigns?', a: 'Yes. You plan and run campaigns as live projects and audit a real website, so you have results to show in interviews.' },
   { q: 'Does the course help with Google certifications?', a: 'Yes. The course prepares you for Google’s free certifications, such as Google Ads and Google Analytics, which you take online.' },
@@ -769,8 +770,8 @@ export const COURSE_SEO = {
   '/courses/data-analyst-course-coimbatore': {
     internalSlug: 'data-analyst',
     courseName: 'Data Analyst Course',
-    title: 'Data Analyst Course in Coimbatore | SQL, Power BI | Qaroo',
-    description: 'Data analyst course in Coimbatore (classroom & live online, Tamil & English): Excel, SQL, Power BI, Tableau & Python, projects & placement support.',
+    title: 'Data Analytics & Data Analyst Course in Coimbatore | Qaroo',
+    description: 'Data analytics & data analyst course in Coimbatore (Excel, Power BI, SQL & Python): classroom & live online training with projects & placement.',
     h1: 'Data Analyst Course in Coimbatore',
     breadcrumb: 'Data Analyst',
   },
@@ -793,8 +794,8 @@ export const COURSE_SEO = {
   '/courses/web-designing-course-coimbatore': {
     internalSlug: 'web-designing',
     courseName: 'Web Designing Course',
-    title: 'Web Designing Course in Coimbatore | HTML & CSS | Qaroo',
-    description: 'Web designing course in Coimbatore (classroom & live online, Tamil & English): HTML5, CSS3, Flexbox, Grid, Bootstrap, JS & responsive design projects.',
+    title: 'Web Design & Web Designing Course in Coimbatore | Qaroo',
+    description: 'Web design & front end web development course in Coimbatore (HTML5, CSS3, Flexbox, Grid, Bootstrap & JS) with responsive projects & portfolio.',
     h1: 'Web Designing Course in Coimbatore (HTML, CSS & JavaScript)',
     breadcrumb: 'Web Designing',
   },
@@ -809,8 +810,8 @@ export const COURSE_SEO = {
   '/courses/graphic-design-course-coimbatore': {
     internalSlug: 'graphic-design-animation',
     courseName: 'Graphic Design Course',
-    title: 'Graphic Design Course in Coimbatore | Adobe Tools | Qaroo',
-    description: 'Graphic design course in Coimbatore (classroom & live online, Tamil & English): Photoshop, Illustrator, branding, print & motion graphics projects.',
+    title: 'Graphic Design Courses in Coimbatore | Adobe Tools | Qaroo',
+    description: 'Graphic design training in Coimbatore (classroom & live online, Tamil & English): Photoshop, Illustrator, branding, print & motion graphics.',
     h1: 'Graphic Design Course in Coimbatore',
     breadcrumb: 'Graphic Design',
     faqs: [
@@ -870,8 +871,8 @@ export const COURSE_SEO = {
   '/courses/software-testing-course-coimbatore': {
     internalSlug: 'software-testing',
     courseName: 'Software Testing Course',
-    title: 'Software Testing Course in Coimbatore | Selenium, JIRA | Qaroo',
-    description: 'Software testing course in Coimbatore (classroom & live online, Tamil & English): manual QA, test cases, JIRA & Selenium with placement support.',
+    title: 'Software Testing Course in Coimbatore | Selenium, QA | Qaroo',
+    description: 'Software testing & Selenium course in Coimbatore (manual QA, JIRA, Java Selenium, Tamil & English) with projects & placement support.',
     h1: 'Software Testing Course in Coimbatore',
     breadcrumb: 'Software Testing',
   },

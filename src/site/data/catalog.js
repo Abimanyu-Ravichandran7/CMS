@@ -14,7 +14,7 @@ export const BUSINESS_LINKS = [
 
 export const LEARNING_LINKS = [
   { label: 'Data Science Course', path: '/courses/data-science-course-coimbatore' },
-  { label: 'Data Analyst Course', path: '/courses/data-analyst-course-coimbatore' },
+  { label: 'Data Analytics & Analyst Course', path: '/courses/data-analyst-course-coimbatore' },
   { label: 'Full Stack (MERN) Course', path: '/courses/full-stack-developer-course-coimbatore' },
   { label: 'Python Course', path: '/courses/python-course-coimbatore' },
   { label: 'AI & Machine Learning Course', path: '/courses/ai-machine-learning-course-coimbatore' },

@@ -51,14 +51,14 @@ export const GUIDES = [
     title: 'Data Science vs Data Analyst: Which Course to Pick? | Qaroo',
     h1: 'Data Science vs Data Analyst: Tools, Syllabus and Career Paths',
     description:
-      'Compare Data Science and Data Analyst courses in Coimbatore: tools (Excel, SQL, Power BI vs Python & ML), syllabus duration, projects and job roles.',
+      'Compare Data Science and Data Analytics courses in Coimbatore: tools (Excel, SQL, Power BI vs Python & ML), syllabus duration, projects and job roles.',
     intro:
-      'Students researching analytics courses often ask whether to start with Data Analytics or go straight into Data Science and Machine Learning. Both work with business data, but their daily tools, project depth and target roles are distinct.',
+      'Students researching a data analytics course in Coimbatore often ask whether to start as a Data Analyst or go straight into Data Science and Machine Learning. Both work with business data, but their daily tools, project depth and target roles are distinct.',
     sections: [
       {
-        heading: 'Data Analyst: Reporting, SQL & Dashboards (10 Weeks / 120 Hours)',
+        heading: 'Data Analytics / Data Analyst: Reporting, SQL & Dashboards (10 Weeks / 120 Hours)',
         body:
-          'A Data Analyst turns historical operational data into executive dashboards and clear decisions. At Qaroo India, the Data Analyst syllabus focuses on advanced Excel, SQL querying, Power BI, Tableau and Python with pandas using sales, HR and finance case studies.',
+          'A Data Analyst turns historical operational data into executive dashboards and clear decisions. At Qaroo India, the Data Analytics & Data Analyst syllabus focuses on advanced Excel, SQL querying, Power BI, Tableau and Python with pandas using sales, HR and finance case studies.',
       },
       {
         heading: 'Data Science & AI: Predictive Modelling & Machine Learning (14 Weeks / 168 Hours)',
