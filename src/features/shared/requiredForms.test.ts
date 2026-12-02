@@ -12,7 +12,7 @@ import {
 const UUID = '00000000-0000-4000-8000-000000000001';
 
 describe('CRM form required field validation', () => {
-  it('requires main enquiry fields while leaving notes and campaign tracking optional', () => {
+  it('requires main enquiry fields and notes while leaving course, follow-up date, batch timing and tracking optional', () => {
     const invalid = leadFormRequiredSchema.safeParse({
       name: 'Priya Nair',
       phone: '9876543210',
@@ -23,9 +23,11 @@ describe('CRM form required field validation', () => {
     if (!invalid.success) {
       const paths = invalid.error.issues.map((i) => i.path[0]);
       expect(paths).toEqual(
-        expect.arrayContaining(['email', 'interestedCourseId', 'counsellorId', 'followUpDate', 'yearOfPassing', 'batchTiming']),
+        expect.arrayContaining(['email', 'counsellorId', 'yearOfPassing', 'notes']),
       );
-      expect(paths).not.toContain('notes');
+      expect(paths).not.toContain('interestedCourseId');
+      expect(paths).not.toContain('followUpDate');
+      expect(paths).not.toContain('batchTiming');
       expect(paths).not.toContain('campaignName');
     }
 
@@ -35,12 +37,10 @@ describe('CRM form required field validation', () => {
       email: 'priya@example.com',
       enquiryDate: '2026-11-30',
       leadSourceId: UUID,
-      interestedCourseId: UUID,
       counsellorId: UUID,
-      followUpDate: '2026-12-05',
       yearOfPassing: 2024,
-      batchTiming: '10 AM – 11 AM',
       priority: 'medium',
+      notes: 'Interested in upcoming batch',
     });
     expect(valid.success).toBe(true);
   });

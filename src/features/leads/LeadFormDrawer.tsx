@@ -183,7 +183,7 @@ export function LeadFormDrawer({ lead, candidate, open, onOpenChange, onChangeCa
                 </Field>
               )}
               {converted && <input type="hidden" {...form.register('leadSourceId')} />}
-              <Field label="Interested course" error={errors.interestedCourseId?.message} required>
+              <Field label="Interested course" error={errors.interestedCourseId?.message}>
                 <Select options={toOptions(courses.data)} placeholder="Select a course…" {...form.register('interestedCourseId')} />
               </Field>
               <Field label="Counsellor" error={errors.counsellorId?.message} required>
@@ -192,7 +192,7 @@ export function LeadFormDrawer({ lead, candidate, open, onOpenChange, onChangeCa
               <Field label="Priority" error={errors.priority?.message} required>
                 <Select options={LEAD_PRIORITIES.map((p) => ({ value: p, label: humanize(p) }))} {...form.register('priority')} />
               </Field>
-              <Field label="Follow-up date" error={errors.followUpDate?.message} required>
+              <Field label="Follow-up date" error={errors.followUpDate?.message}>
                 <Input type="date" {...form.register('followUpDate')} />
               </Field>
               <Field label="Year of passing" error={errors.yearOfPassing?.message} required>
@@ -202,7 +202,7 @@ export function LeadFormDrawer({ lead, candidate, open, onOpenChange, onChangeCa
                   {...form.register('yearOfPassing')}
                 />
               </Field>
-              <Field label="Batch timing" error={errors.batchTiming?.message} required>
+              <Field label="Batch timing" error={errors.batchTiming?.message}>
                 <Select
                   placeholder="Select timing…"
                   options={BATCH_TIMINGS.map((t) => ({ value: t, label: t }))}
@@ -210,7 +210,7 @@ export function LeadFormDrawer({ lead, candidate, open, onOpenChange, onChangeCa
                 />
               </Field>
             </div>
-            <Field label="Notes" error={errors.notes?.message}>
+            <Field label="Notes" error={errors.notes?.message} required>
               <Textarea {...form.register('notes')} />
             </Field>
           </FormSection>

@@ -16,11 +16,9 @@ function requireValue(ctx: z.RefinementCtx, value: unknown, path: string, messag
 
 export const leadFormRequiredSchema = leadSchema.superRefine((v, ctx) => {
   requireValue(ctx, v.email, 'email', 'Email is required');
-  requireValue(ctx, v.interestedCourseId, 'interestedCourseId', 'Choose a course');
   requireValue(ctx, v.counsellorId, 'counsellorId', 'Assign a counsellor');
-  requireValue(ctx, v.followUpDate, 'followUpDate', 'Follow-up date is required');
   requireValue(ctx, v.yearOfPassing, 'yearOfPassing', 'Select year of passing');
-  requireValue(ctx, v.batchTiming, 'batchTiming', 'Select batch timing');
+  requireValue(ctx, v.notes, 'notes', 'Notes are required');
 });
 
 export const studentBasicRequiredSchema = studentSchema.superRefine((v, ctx) => {
