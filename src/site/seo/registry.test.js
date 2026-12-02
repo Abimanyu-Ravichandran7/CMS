@@ -99,7 +99,7 @@ describe('course pages', () => {
       expect(facts.nextBatch).toBe('');
       const schema = R.courseSchema(c.path, c.seo, R.findProgram(c.seo.internalSlug), facts);
       expect(schema.offers, `${c.path} must not carry a price that the page does not show`).toBeUndefined();
-      expect(schema.hasCourseInstance.courseWorkload).toBe(`PT${facts.hours}H`);
+      expect(schema.hasCourseInstance[0].courseWorkload).toBe(`PT${facts.hours}H`);
     }
   });
 
@@ -161,7 +161,7 @@ describe('FAQs and structured data', () => {
     expect(without.provider['@id']).toBe(`${SITE}/#organization`);
     const withFee = R.courseSchema(c.path, c.seo, program, { fee: 40000, modes: ['Online'], hours: 100 });
     expect(withFee.offers).toMatchObject({ price: 40000, priceCurrency: 'INR', category: 'Paid' });
-    expect(withFee.hasCourseInstance).toMatchObject({ courseMode: ['Online'], courseWorkload: 'PT100H' });
+    expect(withFee.hasCourseInstance).toMatchObject([{ courseMode: 'Online', courseWorkload: 'PT100H' }]);
   });
 
   it('take the name, address and phone only from company.js, and index.html carries the same', () => {

@@ -273,7 +273,7 @@ export default function NavigationBar() {
           <Nav className="mx-auto" style={{ gap: '4px' }}>
             {/* Business Solutions Mega Dropdown */}
             {renderDropdown('business', cfg.businessTitle,
-              location.pathname.startsWith('/business-solutions') || location.pathname.startsWith('/services') ? 'active' : '',
+              location.pathname.startsWith('/services') ? 'active' : '',
               (
                 <>
                   <Link to="/services" className="mega-head" onClick={closeAll}>Explore All Solutions</Link>
@@ -320,7 +320,7 @@ export default function NavigationBar() {
 
             {/* Learnings Mega Dropdown */}
             {renderDropdown('learning', cfg.learningTitle,
-              location.pathname.startsWith('/learning-programs') || location.pathname.startsWith('/courses') ? 'active' : '',
+              location.pathname.startsWith('/courses') ? 'active' : '',
               (
                 <>
                   <Link to="/courses" className="mega-head" onClick={closeAll}>Explore All Programs</Link>

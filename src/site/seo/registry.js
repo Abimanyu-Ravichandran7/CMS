@@ -260,18 +260,29 @@ export function reviewSummary(reviews) {
 const ORG_ID = `${SITE_URL}/#organization`;
 const phoneE164 = (p) => (p ? p.replace(/[^\d+]/g, '').replace(/^\+91(\d{5})(\d{5})$/, '+91-$1-$2') : '');
 
-/** The organisation and both offices, from data/company.js only. */
+/** The organisation and both offices, from data/company.js only (Task 8a schema). */
 export function organizationSchema() {
+  const head = COMPANY.offices[0];
+  const hoursSpec = [
+    {
+      '@type': 'OpeningHoursSpecification',
+      dayOfWeek: COMPANY.openingHours.days,
+      opens: COMPANY.openingHours.opens,
+      closes: COMPANY.openingHours.closes,
+    },
+  ];
   const offices = COMPANY.offices.map((o) => ({
-    '@type': ['EducationalOrganization', 'ProfessionalService'],
+    '@type': ['EducationalOrganization', 'LocalBusiness'],
     '@id': `${SITE_URL}/#${o.id}`,
-    name: `${COMPANY.name} - ${o.title.replace(/^(Head Office|Branch Office) - /, '')} ${/^Head/.test(o.title) ? 'Head Office' : 'Branch Office'}`,
+    name: COMPANY.name,
+    description: o.id === 'coimbatore-office'
+      ? 'Head office and IT training centre in Coimbatore, opposite LuLu Hypermarket, Lakshmi Mills Junction.'
+      : 'Branch office in Pallavaram, Chennai.',
     parentOrganization: { '@id': ORG_ID },
-    url: `${SITE_URL}/contact`,
+    url: `${SITE_URL}/`,
     image: `${SITE_URL}/logos/qaroo-logo.jpg`,
-    logo: { '@type': 'ImageObject', url: `${SITE_URL}/favicon-512x512.png`, width: 512, height: 512 },
-    email: COMPANY.email,
     telephone: phoneE164(o.phone || COMPANY.primaryPhone),
+    email: COMPANY.email,
     address: {
       '@type': 'PostalAddress',
       streetAddress: o.address.street,
@@ -281,7 +292,8 @@ export function organizationSchema() {
       addressCountry: o.address.country,
     },
     ...(o.geo ? { geo: { '@type': 'GeoCoordinates', latitude: o.geo.latitude, longitude: o.geo.longitude } } : {}),
-    openingHoursSpecification: { '@type': 'OpeningHoursSpecification', dayOfWeek: COMPANY.openingHours.days, opens: COMPANY.openingHours.opens, closes: COMPANY.openingHours.closes },
+    openingHoursSpecification: hoursSpec,
+    areaServed: o.address.locality,
   }));
   return {
     '@context': 'https://schema.org',
@@ -290,53 +302,104 @@ export function organizationSchema() {
         '@type': 'Organization',
         '@id': ORG_ID,
         name: COMPANY.name,
-        alternateName: ['Qaroo', 'Qaroo Tech & Learnings'],
+        alternateName: ['Qaroo India', 'Qaroo'],
         url: `${SITE_URL}/`,
-        logo: { '@type': 'ImageObject', url: `${SITE_URL}/favicon-512x512.png`, width: 512, height: 512 },
+        logo: { '@type': 'ImageObject', url: `${SITE_URL}/logos/qaroo-logo.jpg` },
+        description: 'IT training institute offering job-ready courses with internships and placement support, and a software, CRM and digital marketing company for businesses. Offices in Coimbatore and Chennai.',
         email: COMPANY.email,
-        telephone: phoneE164(COMPANY.primaryPhone),
+        foundingDate: COMPANY.foundingDate,
+        address: {
+          '@type': 'PostalAddress',
+          streetAddress: head.address.street,
+          addressLocality: head.address.locality,
+          addressRegion: head.address.region,
+          postalCode: head.address.postalCode,
+          addressCountry: head.address.country,
+        },
+        contactPoint: COMPANY.phones.map((p, i) => ({
+          '@type': 'ContactPoint',
+          contactType: i === 0 ? 'customer service' : 'sales',
+          telephone: phoneE164(p),
+          email: COMPANY.email,
+          areaServed: 'IN',
+          availableLanguage: ['English', 'Tamil'],
+        })),
+        location: offices.map((o) => ({ '@id': o['@id'] })),
         sameAs: COMPANY.sameAs,
-        contactPoint: COMPANY.phones.map((p, i) => ({ '@type': 'ContactPoint', telephone: phoneE164(p), contactType: i === 0 ? 'customer service' : 'sales', areaServed: 'IN', availableLanguage: ['English', 'Tamil'] })),
-        department: offices.map((o) => ({ '@id': o['@id'] })),
       },
-      { '@type': 'WebSite', '@id': `${SITE_URL}/#website`, url: `${SITE_URL}/`, name: 'Qaroo India', publisher: { '@id': ORG_ID }, inLanguage: 'en-IN' },
+      { '@type': 'WebSite', '@id': `${SITE_URL}/#website`, url: `${SITE_URL}/`, name: 'Qaroo India', inLanguage: 'en-IN', publisher: { '@id': ORG_ID } },
       ...offices,
     ],
   };
 }
 
 /**
- * The Course structured data for a course page. A price only with a known
- * fee; a rating and reviews only with genuine student reviews shown on the page.
+ * The Course structured data for a course page (Task 8b).
+ * No offers/prices or aggregateRating unless genuine student reviews exist.
  */
 export function courseSchema(pathname, seo, program, facts, reviews = reviewsFor(pathname)) {
   const url = canonicalUrl(pathname);
   const base = seo?.schema ? JSON.parse(JSON.stringify(seo.schema)) : {};
+  const weeks = facts?.hours && facts.hours % 12 === 0 ? facts.hours / 12 : undefined;
   const schema = {
     '@context': 'https://schema.org',
     '@type': 'Course',
+    '@id': `${url}#course`,
     name: seo?.h1 || program?.pageName,
     description: seo?.description || program?.shortDescription,
     inLanguage: 'en',
     ...base,
     url,
-    provider: { '@type': 'EducationalOrganization', '@id': ORG_ID, name: COMPANY.name, sameAs: `${SITE_URL}/` },
+    ...(weeks ? { timeRequired: `P${weeks}W` } : {}),
+    educationalCredentialAwarded: base.educationalCredentialAwarded || 'Course completion and internship certificates',
+    provider: { '@type': 'Organization', '@id': ORG_ID, name: COMPANY.name, url: `${SITE_URL}/` },
   };
   if (!isEmpty(program?.learn)) schema.teaches = program.learn;
   if (!isEmpty(program?.modules)) {
-    schema.syllabusSections = program.modules.map((m) => ({ '@type': 'Syllabus', name: m.title, description: (m.items || []).join(', ') }));
+    schema.syllabusSections = program.modules.map((m) => ({ '@type': 'Syllabus', name: m.title }));
   }
-  // An offer without a price is incomplete; one is added only with a real fee.
   delete schema.offers;
   if (facts?.fee) schema.offers = { '@type': 'Offer', category: 'Paid', price: facts.fee, priceCurrency: 'INR', url, availability: 'https://schema.org/InStock' };
-  const modes = (facts?.modes ?? []).map((m) => (/online/i.test(m) ? 'Online' : 'Onsite'));
+  const modes = [...new Set((facts?.modes ?? []).map((m) => (/online/i.test(m) ? 'Online' : 'Onsite')))];
   if (modes.length || facts?.hours) {
-    schema.hasCourseInstance = {
-      '@type': 'CourseInstance',
-      ...(modes.length ? { courseMode: [...new Set(modes)] } : {}),
-      ...(facts?.hours ? { courseWorkload: `PT${facts.hours}H` } : {}),
-      location: { '@id': `${SITE_URL}/#coimbatore-office` },
-    };
+    const head = COMPANY.offices[0];
+    const instances = [];
+    if (modes.includes('Onsite') || (!modes.length && facts?.hours)) {
+      instances.push({
+        '@type': 'CourseInstance',
+        courseMode: 'Onsite',
+        ...(facts?.hours ? { courseWorkload: `PT${facts.hours}H` } : {}),
+        location: {
+          '@type': 'Place',
+          name: 'Qaroo India – Coimbatore',
+          address: {
+            '@type': 'PostalAddress',
+            streetAddress: head.address.street,
+            addressLocality: head.address.locality,
+            addressRegion: head.address.region,
+            postalCode: head.address.postalCode,
+            addressCountry: head.address.country,
+          },
+        },
+        ...(weeks ? {
+          courseSchedule: {
+            '@type': 'Schedule',
+            duration: 'PT2H',
+            repeatFrequency: 'P1W',
+            repeatCount: weeks,
+            byDay: COMPANY.openingHours.days.map((d) => `https://schema.org/${d}`),
+          },
+        } : {}),
+      });
+    }
+    if (modes.includes('Online')) {
+      instances.push({
+        '@type': 'CourseInstance',
+        courseMode: 'Online',
+        ...(facts?.hours ? { courseWorkload: `PT${facts.hours}H` } : {}),
+      });
+    }
+    schema.hasCourseInstance = instances;
   }
   delete schema.aggregateRating;
   delete schema.review;
@@ -356,14 +419,27 @@ export function courseSchema(pathname, seo, program, facts, reviews = reviewsFor
 
 /**
  * Structured data of a hand-written page in SEO_PAGES (home, hubs, services):
- * breadcrumbs, its own schema (with the context it lacked) and its FAQ.
- * A service page passes the FAQ list it shows.
+ * breadcrumbs, its own schema (normalized @id & provider for Service pages) and FAQ.
  */
 export function seoPageSchemas(pathname, faqs) {
   const p = normalizePath(pathname);
   const seo = SEO_PAGES[p];
   if (!seo) return [];
-  const own = seo.schema ? { '@context': 'https://schema.org', ...JSON.parse(JSON.stringify(seo.schema)), url: canonicalUrl(p) } : null;
+  const url = canonicalUrl(p);
+  let own = seo.schema ? { '@context': 'https://schema.org', ...JSON.parse(JSON.stringify(seo.schema)), url } : null;
+  if (own && own['@type'] === 'Service') {
+    own = {
+      '@context': 'https://schema.org',
+      '@type': 'Service',
+      '@id': `${url}#service`,
+      name: own.name,
+      serviceType: own.serviceType,
+      description: own.description,
+      url,
+      provider: { '@type': 'Organization', '@id': ORG_ID, name: COMPANY.name, url: `${SITE_URL}/` },
+      areaServed: { '@type': 'Country', name: 'India' },
+    };
+  }
   return [buildBreadcrumbSchema(seo.breadcrumbs), own, buildFAQSchema(faqs ?? seo.faqs)].filter(Boolean);
 }
 

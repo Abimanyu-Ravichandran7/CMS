@@ -88,7 +88,7 @@ export default function LearningForm({ initial, onSubmit, submitting }) {
         <div className="field">
           <label htmlFor="learning-slug">Slug (auto-generated from title; leave empty to auto-generate)</label>
           <input id="learning-slug" type="text" value={form.slug} onChange={(e) => onSlug(e.target.value)} placeholder="cloud-computing" />
-          <p className="hint">Public URL: /learning-programs/{form.slug || '<slug>'}</p>
+          <p className="hint">Public URL: /courses/{form.slug || '<slug>'}</p>
         </div>
         <div className="field">
           <label htmlFor="learning-short-description">Short Description</label>

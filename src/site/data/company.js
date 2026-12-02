@@ -4,6 +4,11 @@
 
 export const COMPANY = {
   name: 'Qaroo India Private Limited',
+  foundingDate: '2023',
+  founders: [
+    { name: 'Gobinath', role: 'Founder & CEO' },
+    { name: 'Suganya Priya Gobinath', role: "Director & Leadership — World Women's Association Lifetime Achiever (2024)" },
+  ],
   email: 'support@qaroo.in',
   phones: ['+91 90439 27967', '+91 90439 97967'],
   primaryPhone: '+91 90439 27967',
@@ -33,9 +38,13 @@ export const COMPANY = {
       geo: null,
     },
   ],
-  hours: { days: 'Monday - Saturday', time: '9:00 AM - 6:00 PM IST' },
+  hours: { days: 'Monday–Saturday', time: '09:00 AM – 08:00 PM IST' },
   /** Opening hours for structured data (24-hour clock). */
-  openingHours: { days: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'], opens: '09:00', closes: '18:00' },
-  /** Official profiles. Add the Google Business Profile, LinkedIn and YouTube links here when available. */
-  sameAs: ['https://www.facebook.com/qarootech/', 'https://www.instagram.com/qarootech/'],
+  openingHours: { days: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'], opens: '09:00', closes: '20:00' },
+  /** Official profiles. */
+  sameAs: [
+    'https://www.instagram.com/qarootech/',
+    'https://www.facebook.com/qarootech/',
+    'https://www.justdial.com/Coimbatore/Qaroo-Technologies-India-Pvt-Ltd-Opp-to-Lulu-Hypermarket-Near-By-Lakshmi-Mills-Signal-Papanaickenpalayam/0422PX422-X422-240210020613-L4C2_BZDET',
+  ],
 };

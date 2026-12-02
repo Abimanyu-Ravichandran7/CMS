@@ -94,8 +94,8 @@ function TwoUp({ left, right }) {
 }
 
 export default function BusinessSolutionTemplate({ solution, otherSolutions, seoData }) {
-  const isServicePath = seoData || window.location.pathname.startsWith('/services');
-  const path = seoData?.canonical ? new URL(seoData.canonical).pathname : `/business-solutions/${solution.slug}`;
+  const isServicePath = true;
+  const path = seoData?.canonical ? new URL(seoData.canonical).pathname : solutionPath(solution.slug);
   // The FAQ shown and the FAQ structured data are the same list.
   const faqs = mergeFaqs(seoData?.faqs ?? [], solution.faq ?? []);
   const schemas = seoData ? seoPageSchemas(path, faqs) : [buildFAQSchema(faqs)].filter(Boolean);
@@ -138,8 +138,8 @@ export default function BusinessSolutionTemplate({ solution, otherSolutions, seo
           <Breadcrumb.Item linkAs={Link} linkProps={{ to: '/' }} style={{ color: 'rgba(255,255,255,0.6)' }}>
             Home
           </Breadcrumb.Item>
-          <Breadcrumb.Item linkAs={Link} linkProps={{ to: isServicePath ? '/services' : '/business-solutions' }} style={{ color: 'rgba(255,255,255,0.6)' }}>
-            {isServicePath ? 'Services' : 'Business Solutions'}
+          <Breadcrumb.Item linkAs={Link} linkProps={{ to: '/services' }} style={{ color: 'rgba(255,255,255,0.6)' }}>
+            Services
           </Breadcrumb.Item>
           <Breadcrumb.Item active style={{ color: '#fff' }}>
             {seoData?.breadcrumb || solution.pageName}
@@ -168,7 +168,7 @@ export default function BusinessSolutionTemplate({ solution, otherSolutions, seo
           >
             Download Brochure
           </button>
-          <Link to="/business-solutions" className="btn-eduact-outline" style={{ color: '#fff' }}>
+          <Link to="/services" className="btn-eduact-outline" style={{ color: '#fff' }}>
             View All Solutions
           </Link>
         </div>

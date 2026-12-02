@@ -94,7 +94,7 @@ export default function BusinessSolutionForm({ initial, onSubmit, submitting }) 
         <div className="field">
           <label htmlFor="solution-slug">Slug (auto-generated from title; leave empty to auto-generate)</label>
           <input id="solution-slug" type="text" value={form.slug} onChange={(e) => onSlug(e.target.value)} placeholder="crm-solutions" />
-          <p className="hint">Public URL: /business-solutions/{form.slug || '<slug>'}</p>
+          <p className="hint">Public URL: /services/{form.slug || '<slug>'}</p>
         </div>
         <div className="field">
           <label htmlFor="solution-short-description">Short Description</label>

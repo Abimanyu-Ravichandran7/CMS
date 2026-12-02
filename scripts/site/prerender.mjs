@@ -21,6 +21,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { COMPANY } from '../../src/site/data/company.js';
+import { EMI_AVAILABLE, TRAINER_EXPERIENCE_LINE, TRUST_SECTION_PATHS } from '../../src/site/data/courseFacts.js';
 import { BUSINESS_SOLUTIONS } from '../../src/site/data/businessSolutions.js';
 import { GUIDES } from '../../src/site/data/guidesData.js';
 import { PROGRAMS } from '../../src/site/data/programs.js';
@@ -29,6 +30,8 @@ import * as R from '../../src/site/seo/registry.js';
 import { fileFor, sitePages } from './pages.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const TESTIMONIALS = JSON.parse(fs.readFileSync(path.join(ROOT, 'src/site/data/testimonials.json'), 'utf8'));
+const PLACEMENT_COMPANIES = JSON.parse(fs.readFileSync(path.join(ROOT, 'src/site/data/placements.json'), 'utf8'));
 const DIST = path.join(ROOT, 'dist');
 const INDEX_HTML = path.join(DIST, 'index.html');
 
@@ -116,20 +119,38 @@ const courseCards = (courses) => `<ul class="pr-cards">${courses.map((c) => `<li
 function programBody(page, { seo, program, coursePath }) {
   const facts = coursePath ? R.factsFor(coursePath) : null;
   const rows = R.factRows(facts);
+  const showTrustSections = Boolean(coursePath && TRUST_SECTION_PATHS.has(coursePath));
+  const visibleRows = showTrustSections ? rows.filter((r) => r.label !== 'Course fee') : rows;
   const trainers = facts?.trainers ?? [];
   const faqs = R.courseFaqs(seo, program, facts);
   const related = coursePath ? R.relatedCourses(coursePath) : [];
-  const reviews = coursePath ? R.reviewsFor(coursePath) : [];
-  const summary = R.reviewSummary(reviews);
-  const stars = (n) => '\u2605'.repeat(n) + '\u2606'.repeat(5 - n);
-  const reviewsHtml = summary
-    ? section('What our students say', `<p><strong>${summary.average.toFixed(1)} out of 5</strong> from ${summary.count} ${summary.count === 1 ? 'review' : 'reviews'} by students of this course.</p>${reviews.map((r) => `<figure class="pr-module"><p aria-label="${r.rating} out of 5">${stars(r.rating)}</p><blockquote>${esc(r.text)}</blockquote><figcaption>${esc(r.name)}${r.batch ? ` \u00b7 ${esc(r.batch)}` : ''} \u00b7 ${esc(r.date)}</figcaption></figure>`).join('')}`)
+  const courseTestimonials = (Array.isArray(TESTIMONIALS) ? TESTIMONIALS : [])
+    .filter((t) => t && (!t.course || t.course === coursePath || t.course === program.slug))
+    .slice(0, 5);
+  const courseCompanies = (Array.isArray(PLACEMENT_COMPANIES) ? PLACEMENT_COMPANIES : [])
+    .filter((c) => c && (!c.course || c.course === coursePath || c.course === program.slug));
+  const testimonialsHtml = courseTestimonials.length
+    ? section('What our students say', courseTestimonials.map((t) => `<figure class="pr-module"><blockquote>${esc(t.reviewText)}</blockquote><figcaption>${esc(t.name)}${t.companyJoined ? ` · ${esc(t.companyJoined)}` : ''}${t.monthYear ? ` · ${esc(t.monthYear)}` : ''}</figcaption></figure>`).join(''))
     : '';
-  const crumbs = coursePath
-    ? [{ href: '/', name: 'Home' }, { href: '/courses', name: 'Courses' }, { href: coursePath, name: seo.breadcrumb || program.pageName }]
-    : [{ href: '/', name: 'Home' }, { href: '/learning-programs', name: 'Learning Programs' }, { href: page.route, name: program.pageName }];
+  const companiesHtml = courseCompanies.length
+    ? section('Where our students work', list(courseCompanies.map((c) => (typeof c === 'string' ? c : c.name))))
+    : '';
+  const trainersHtml = showTrustSections
+    ? section('Your trainers', `<p>${esc(TRAINER_EXPERIENCE_LINE)}${program.tools?.length ? `, teaching hands-on projects with ${esc(program.tools.join(', '))}.` : '.'}</p>`)
+    : '';
+  const feeBoxHtml = (showTrustSections || visibleRows.length > 0 || trainers.length > 0)
+    ? section(
+        'Fees, duration and batches',
+        `${showTrustSections ? `<ul class="pr-list">${EMI_AVAILABLE ? '<li>Interest-free EMI available</li>' : ''}<li>Free demo class</li>${facts?.nextBatch ? `<li>Next batch starts: ${esc(facts.nextBatch)}</li>` : ''}</ul><p><a href="tel:${esc(COMPANY.primaryPhone.replace(/[^+\d]/g, ''))}">Call ${esc(COMPANY.primaryPhone)}</a> · WhatsApp ${esc(COMPANY.whatsapp)}</p>` : ''}${visibleRows.length ? `<dl class="pr-facts">${visibleRows.map((r) => `<dt>${esc(r.label)}</dt><dd>${esc(r.value)}</dd>`).join('')}</dl>` : ''}${!showTrustSections && trainers.length ? `<h3>Your trainers</h3>${list(trainers.map((t) => [t.name, t.role, t.experience].filter(Boolean).join(', ')))}` : ''}`,
+      )
+    : '';
+  const crumbs = [
+    { href: '/', name: 'Home' },
+    { href: '/courses', name: 'Courses' },
+    { href: coursePath || page.route, name: seo?.breadcrumb || program.pageName },
+  ];
   const modules = (program.modules ?? []).map((m) => `<div class="pr-module"><h3>${esc(m.title)}</h3><p>${esc((m.items ?? []).join(' · '))}</p></div>`).join('');
-  return `${hero({ eyebrow: coursePath ? 'Course in Coimbatore' : 'Learning Program', h1: page.h1, text: program.shortDescription || page.description, crumbs })}
+  return `${hero({ eyebrow: 'Course in Coimbatore', h1: page.h1, text: program.shortDescription || page.description, crumbs })}
 <main class="pr-main">
 ${section(`Why learn ${program.pageName}?`, para(program.fullDescription))}
 ${section('What makes this program valuable', list(program.highlights))}
@@ -139,11 +160,13 @@ ${section(`${seo?.courseName || program.pageName} syllabus`, modules)}
 ${section('Career opportunities', list(program.careers))}
 ${section('Who can join', list(program.audience))}
 ${section('What you gain', list(program.benefits))}
-${rows.length || trainers.length ? section('Fees, duration and batches', `${rows.length ? `<dl class="pr-facts">${rows.map((r) => `<dt>${esc(r.label)}</dt><dd>${esc(r.value)}</dd>`).join('')}</dl>` : ''}${trainers.length ? `<h3>Your trainers</h3>${list(trainers.map((t) => [t.name, t.role, t.experience].filter(Boolean).join(', ')))}` : ''}`) : ''}
 ${program.certification ? section('Certification', `<p>${esc(program.certification)}</p>`) : ''}
-${program.placement ? section('Placement support', `<p>${esc(program.placement)}</p>`) : ''}
+${program.placement ? section('Placement support', `<p>${esc(/95%\s*placement rate/i.test(program.placement) ? program.placement : `95% placement rate. ${program.placement}`)}</p>`) : ''}
 ${program.modes?.length ? section('Learning modes', list(program.modes)) : ''}
-${reviewsHtml}
+${testimonialsHtml}
+${companiesHtml}
+${trainersHtml}
+${feeBoxHtml}
 ${faqHtml(faqs)}
 ${related.length ? section('Related courses', courseCards(related)) : ''}
 ${cta(`Ready to start the ${seo?.courseName || program.pageName}?`, 'Talk to our counsellors about the syllabus, batch timings and fees, or book a visit to our Coimbatore centre.')}
@@ -152,9 +175,11 @@ ${cta(`Ready to start the ${seo?.courseName || program.pageName}?`, 'Talk to our
 
 function solutionBody(page, { seo, solution, servicePath }) {
   const faqs = R.mergeFaqs(seo?.faqs ?? [], solution.faq ?? []);
-  const crumbs = servicePath
-    ? [{ href: '/', name: 'Home' }, { href: '/services', name: 'Services' }, { href: servicePath, name: seo.breadcrumb || solution.pageName }]
-    : [{ href: '/', name: 'Home' }, { href: '/business-solutions', name: 'Business Solutions' }, { href: page.route, name: solution.pageName }];
+  const crumbs = [
+    { href: '/', name: 'Home' },
+    { href: '/services', name: 'Services' },
+    { href: servicePath || page.route, name: seo?.breadcrumb || solution.pageName },
+  ];
   return `${hero({ eyebrow: 'Business Solution in Coimbatore', h1: page.h1, text: page.description, crumbs })}
 <main class="pr-main">
 ${section('Overview', para(solution.fullDescription || solution.shortDescription))}
@@ -170,7 +195,11 @@ ${cta('Partner with Qaroo India', 'Offices in Coimbatore and Chennai. Tell us ab
 
 const officeHtml = () =>
   COMPANY.offices
-    .map((o) => `<li><h3>${esc(o.title)}</h3><p>${o.lines.map(esc).join('<br>')}${o.landmark ? `<br>${esc(o.landmark)}` : ''}</p><p>Phone: <a href="tel:${esc((o.phone || COMPANY.primaryPhone).replace(/[^+\d]/g, ''))}">${esc(o.phone || COMPANY.primaryPhone)}</a> · Email: <a href="mailto:${esc(COMPANY.email)}">${esc(COMPANY.email)}</a></p></li>`)
+    .map((o) => {
+      const phonesList = o.id === 'coimbatore-office' ? COMPANY.phones : [o.phone || COMPANY.primaryPhone];
+      const phoneLinks = phonesList.map((ph) => `<a href="tel:${esc(ph.replace(/[^+\d]/g, ''))}">${esc(ph)}</a>`).join(' · ');
+      return `<li><h3>${esc(o.title)}</h3><p>${o.lines.map(esc).join('<br>')}${o.landmark ? `<br>${esc(o.landmark)}` : ''}</p><p>Phone: ${phoneLinks} · Email: <a href="mailto:${esc(COMPANY.email)}">${esc(COMPANY.email)}</a></p></li>`;
+    })
     .join('');
 
 function bodyFor(page) {
@@ -178,15 +207,16 @@ function bodyFor(page) {
     case 'home':
       return `${hero({ eyebrow: 'Coimbatore · Chennai', h1: page.h1, text: page.description })}
 <main class="pr-main">
-${section('IT courses in Coimbatore', `<p>Classroom and online career training with live projects and placement support.</p>${courseCards(R.COURSE_PAGES)}`)}
+${section('IT courses in Coimbatore & Online', `<p>Classroom and online career training with live projects and placement support.</p>${courseCards(R.COURSE_PAGES)}`)}
 ${section('Business solutions', `<ul class="pr-cards">${Object.entries(SEO_PAGES).filter(([r]) => r.startsWith('/services/')).map(([r, s]) => `<li><h3>${link(r, s.h1)}</h3><p>${esc(s.description)}</p></li>`).join('')}</ul>`)}
 ${faqHtml(SEO_PAGES['/'].faqs ?? [])}
-${section('Visit us', `<ul class="pr-cards">${officeHtml()}</ul>`)}
+${section('Visit us', `<ul class="pr-cards">${officeHtml()}</ul><p>Open ${esc(COMPANY.hours.days)}, ${esc(COMPANY.hours.time)}.</p>`)}
 </main>`;
     case 'about':
-      return `${hero({ eyebrow: 'About us', h1: page.h1, text: page.description, crumbs: [{ href: '/', name: 'Home' }, { href: '/about', name: 'About' }] })}
-<main class="pr-main">${section('Building digital solutions. Building careers.', `<p>${esc(COMPANY.name)} is a technology and career training company headquartered in Coimbatore, Tamil Nadu, with a branch office in ${link('/chennai', 'Pallavaram, Chennai')}. We build software, CRM and marketing solutions for businesses and run job-ready IT courses.</p>`)}
-${section('Our offices and official profiles', `<ul class="pr-cards">${officeHtml()}</ul><p>Official profiles: ${(COMPANY.sameAs || []).map((u) => `<a href="${esc(u)}" rel="noopener noreferrer">${esc(u)}</a>`).join(' · ')} · <a href="/app/verify">Verify student certificate</a></p>`)}
+      return `${hero({ eyebrow: `Founded in ${COMPANY.foundingDate}`, h1: page.h1, text: page.description, crumbs: [{ href: '/', name: 'Home' }, { href: '/about', name: 'About' }] })}
+<main class="pr-main">${section('Building digital solutions. Building careers.', `<p>Founded in ${esc(COMPANY.foundingDate)}, ${esc(COMPANY.name)} is a technology and career training company headquartered in Coimbatore, Tamil Nadu, with a branch office in ${link('/chennai', 'Pallavaram, Chennai')}. We build software, CRM and marketing solutions for businesses and run job-ready IT courses.</p>`)}
+${section('Leadership', `<ul class="pr-cards">${(COMPANY.founders || []).map((f) => `<li><h3>${esc(f.name)}</h3><p>${esc(f.role)}</p></li>`).join('')}</ul>`)}
+${section('Follow us & visit our offices', `<ul class="pr-cards">${officeHtml()}</ul><p>Follow us: ${(COMPANY.sameAs || []).map((u) => `<a href="${esc(u)}" rel="noopener noreferrer">${esc(u.includes('instagram') ? 'Instagram' : u.includes('facebook') ? 'Facebook' : u.includes('justdial') ? 'Justdial' : u)}</a>`).join(' · ')} · <a href="/app/verify">Verify student certificate</a></p>`)}
 ${section('Our courses', courseCards(R.COURSE_PAGES))}</main>`;
     case 'chennai':
       return `${hero({ eyebrow: 'Branch Office · Pallavaram, Chennai', h1: page.h1, text: page.description, crumbs: [{ href: '/', name: 'Home' }, { href: '/chennai', name: 'Chennai' }] })}
@@ -211,7 +241,7 @@ ${guideCourses.length ? section('Recommended courses', courseCards(guideCourses)
 <main class="pr-main">${section('Our offices in Tamil Nadu', `<ul class="pr-cards">${officeHtml()}</ul><p>Open ${esc(COMPANY.hours.days)}, ${esc(COMPANY.hours.time)}.</p>`)}</main>`;
     case 'courses-hub':
       return `${hero({ eyebrow: 'Career training', h1: page.h1, text: page.description, crumbs: [{ href: '/', name: 'Home' }, { href: '/courses', name: 'Courses' }] })}
-<main class="pr-main">${section('All IT courses in Coimbatore', courseCards(R.COURSE_PAGES))}${cta('Not sure which course is right for you?', 'Our counsellors will help you choose, based on your background and goals.')}</main>`;
+<main class="pr-main">${section('Career tracks', `<ul class="pr-cards">${PROGRAMS.map((p) => `<li><h3>${link(R.programPath(p.slug), p.pageName)}</h3><p>${esc(p.shortDescription)}</p></li>`).join('')}</ul>`)}${section('All IT courses in Coimbatore', courseCards(R.COURSE_PAGES))}${cta('Not sure which course is right for you?', 'Our counsellors will help you choose, based on your background and goals.')}</main>`;
     case 'course':
       return programBody(page, { seo: page.seo, program: page.program, coursePath: page.route });
     case 'program':
@@ -221,14 +251,6 @@ ${guideCourses.length ? section('Recommended courses', courseCards(guideCourses)
 <main class="pr-main">${section('Services for growing businesses', `<ul class="pr-cards">${Object.entries(SEO_PAGES).filter(([r]) => r.startsWith('/services/')).map(([r, s]) => `<li><h3>${link(r, s.h1)}</h3><p>${esc(s.description)}</p></li>`).join('')}</ul>`)}</main>`;
     case 'service':
       return solutionBody(page, { seo: page.seo, solution: page.solution, servicePath: page.route });
-    case 'solution':
-      return solutionBody(page, { seo: null, solution: page.solution, servicePath: null });
-    case 'programs-hub':
-      return `${hero({ eyebrow: 'Learning programs', h1: page.h1, text: page.description })}
-<main class="pr-main">${section('Career tracks', `<ul class="pr-cards">${PROGRAMS.map((p) => `<li><h3>${link(R.programPath(p.slug), p.pageName)}</h3><p>${esc(p.shortDescription)}</p></li>`).join('')}</ul>`)}${section('All IT courses in Coimbatore', courseCards(R.COURSE_PAGES))}</main>`;
-    case 'solutions-hub':
-      return `${hero({ eyebrow: 'Business solutions', h1: page.h1, text: page.description })}
-<main class="pr-main">${section('Solutions', `<ul class="pr-cards">${BUSINESS_SOLUTIONS.map((s) => `<li><h3>${link(R.solutionPath(s.slug), s.pageName)}</h3><p>${esc(s.shortDescription)}</p></li>`).join('')}</ul>`)}</main>`;
     case 'simple':
       if (page.route === '/sitemap') {
         const all = sitePages().filter((p) => p.ownCanonical && p.route !== '/sitemap');
@@ -279,7 +301,7 @@ function setMeta(html, attr, key, value) {
   return re.test(html) ? html.replace(re, tag) : html.replace('</head>', `  ${tag}\n</head>`);
 }
 
-function render({ title, description, canonical, robots, schemas = [], body }) {
+function render({ route, title, description, canonical, robots, schemas = [], body }) {
   let html = template;
   html = html.replace(/<title>[\s\S]*?<\/title>/i, `<title>${esc(title)}</title>`);
   html = setMeta(html, 'name', 'description', description);
@@ -294,8 +316,12 @@ function render({ title, description, canonical, robots, schemas = [], body }) {
   } else {
     html = html.replace(/\s*<link rel="canonical" href="[^"]*" ?\/?>/i, '').replace(/\s*<meta property="og:url" content="[^"]*" ?\/?>/i, '');
   }
-  // The organisation and offices, always from data/company.js.
-  html = html.replace(/<script type="application\/ld\+json" id="org-schema">[\s\S]*?<\/script>/, `<script type="application/ld+json" id="org-schema">${json(R.organizationSchema())}</script>`);
+  // Organization/WebSite/Offices schema on Homepage only (Task 8a); subpages reference @id #organization.
+  if (route === '/') {
+    html = html.replace(/<script type="application\/ld\+json" id="org-schema">[\s\S]*?<\/script>/, `<script type="application/ld+json" id="org-schema">${json(R.organizationSchema())}</script>`);
+  } else {
+    html = html.replace(/\s*<!-- Unified Organization, WebSite & Dual Offices Schema Graph -->\s*\n?/, '\n').replace(/\s*<script type="application\/ld\+json" id="org-schema">[\s\S]*?<\/script>/, '');
+  }
   const extra = [verification, STYLE, ...schemas.map((s) => `<script type="application/ld+json" data-page-schema>${json(s)}</script>`)].filter(Boolean).join('\n  ');
   html = html.replace('</head>', `  ${extra}\n</head>`);
   if (body) html = html.replace('<div id="root"></div>', `<div id="root">${body}</div>`);
@@ -309,6 +335,7 @@ let count = 0;
 const seenTitles = new Map();
 for (const page of sitePages()) {
   const html = render({
+    route: page.route,
     title: page.title,
     description: page.description,
     canonical: R.absoluteUrl(page.canonical),

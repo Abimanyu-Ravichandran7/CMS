@@ -1,13 +1,13 @@
 // Writes public/sitemap.xml from the same page list the prerender uses
 // (scripts/site/pages.mjs): every page that is its own canonical address,
-// once, with no trailing slash. Pages shown under a second address
-// (/learning-programs/<x> that has a course page) are left out; their
-// canonical page is listed instead.
+// once, with no trailing slash. Redirected legacy URLs never appear.
 //
-// Each URL carries a <lastmod> derived from the real filesystem modification
-// date of its underlying page/data source files (YYYY-MM-DD).
+// Each URL carries a <lastmod> derived from the latest git commit date
+// (YYYY-MM-DD) of that page's actual component/data source files, falling
+// back to filesystem mtime if not yet committed. No <priority> or <changefreq>.
 //
 // Run as part of `npm run build`, or on its own: node scripts/site/build-sitemap.mjs
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,23 +18,48 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.
 const OUT = path.join(ROOT, 'public/sitemap.xml');
 
 const SOURCE_FILES = {
-  home: ['src/site/pages/Home.jsx', 'src/site/data/seoData.js', 'src/site/data/company.js'],
-  about: ['src/site/pages/About.jsx', 'src/site/data/company.js', 'src/site/data/seoData.js'],
-  contact: ['src/site/pages/Contact.jsx', 'src/site/data/company.js', 'src/site/data/seoData.js'],
-  chennai: ['src/site/pages/Chennai.jsx', 'src/site/data/company.js', 'src/site/data/seoData.js'],
+  home: ['src/site/pages/Home.jsx', 'src/site/data/company.js', 'index.html'],
+  about: ['src/site/pages/About.jsx', 'src/site/data/company.js', 'src/site/data/partners.js'],
+  contact: ['src/site/pages/Contact.jsx', 'src/site/data/company.js'],
+  chennai: ['src/site/pages/Chennai.jsx', 'src/site/data/company.js'],
   'guides-hub': ['src/site/pages/Guides.jsx', 'src/site/data/guidesData.js'],
   guide: ['src/site/pages/Guides.jsx', 'src/site/data/guidesData.js'],
-  course: ['src/site/data/coursePrograms.js', 'src/site/data/programs.js', 'src/site/data/courseFacts.js'],
-  'courses-hub': ['src/site/data/coursePrograms.js', 'src/site/data/seoData.js'],
-  'programs-hub': ['src/site/data/programs.js', 'src/site/data/seoData.js'],
-  service: ['src/site/data/businessSolutions.js', 'src/site/data/seoData.js'],
-  'services-hub': ['src/site/data/businessSolutions.js', 'src/site/data/seoData.js'],
-  'solutions-hub': ['src/site/data/businessSolutions.js', 'src/site/data/seoData.js'],
-  simple: ['src/site/data/seoData.js'],
+  course: ['src/site/pages/learning/ProgramTemplate.jsx', 'src/site/data/coursePrograms.js', 'src/site/data/programs.js', 'src/site/data/courseFacts.js'],
+  'courses-hub': ['src/site/pages/LearningPrograms.jsx', 'src/site/data/coursePrograms.js', 'src/site/data/programs.js'],
+  service: ['src/site/pages/business/BusinessSolutionTemplate.jsx', 'src/site/data/businessSolutions.js'],
+  'services-hub': ['src/site/pages/BusinessSolutions.jsx', 'src/site/data/businessSolutions.js'],
 };
 
+const ROUTE_FILES = {
+  '/careers': ['src/site/pages/Careers.jsx', 'src/site/data/careers.js'],
+  '/csr-projects': ['src/site/pages/CSRProjects.jsx'],
+  '/mou-directory': ['src/site/pages/MOUDirectory.jsx'],
+  '/sitemap': ['src/site/pages/SitemapPage.jsx'],
+  '/privacy-policy': ['src/site/pages/PrivacyPolicy.jsx'],
+  '/terms': ['src/site/pages/Terms.jsx'],
+};
+
+function gitLastMod(relFiles) {
+  let latest = '';
+  for (const rel of relFiles) {
+    try {
+      const out = execFileSync('git', ['log', '-1', '--format=%cs', '--', rel], {
+        cwd: ROOT,
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'ignore'],
+      }).trim();
+      if (out && out > latest) latest = out;
+    } catch {
+      // Ignore if git is unavailable in environment.
+    }
+  }
+  return latest;
+}
+
 function lastModFor(page) {
-  const files = SOURCE_FILES[page.kind] ?? ['src/site/data/seoData.js'];
+  const files = ROUTE_FILES[page.route] ?? SOURCE_FILES[page.kind] ?? ['src/site/data/seoData.js'];
+  const fromGit = gitLastMod(files);
+  if (fromGit) return fromGit;
   let latest = 0;
   for (const rel of files) {
     try {

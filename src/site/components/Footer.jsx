@@ -5,7 +5,9 @@ import { Container, Row, Col } from 'react-bootstrap';
 import { COMPANY } from '../data/company.js';
 import { contentApi } from '../api/contentApi.js';
 import { mailtoHref } from '../utils/mailto.js';
-import { COURSE_PAGES } from '../seo/registry.js';
+import { canonicalPath, COURSE_PAGES } from '../seo/registry.js';
+
+const JUSTDIAL_URL = 'https://www.justdial.com/Coimbatore/Qaroo-Technologies-India-Pvt-Ltd-Opp-to-Lulu-Hypermarket-Near-By-Lakshmi-Mills-Signal-Papanaickenpalayam/0422PX422-X422-240210020613-L4C2_BZDET';
 
 const DEFAULT_FOOTER = {
   brandName: COMPANY.name,
@@ -14,8 +16,9 @@ const DEFAULT_FOOTER = {
   phones: [...COMPANY.phones],
   socials: [
     { platform: 'instagram', url: 'https://www.instagram.com/qarootech/' },
-    { platform: 'linkedin', url: '' },
     { platform: 'facebook', url: 'https://www.facebook.com/qarootech/' },
+    { platform: 'justdial', url: JUSTDIAL_URL },
+    { platform: 'linkedin', url: '' },
     { platform: 'youtube', url: '' },
     { platform: 'email', url: COMPANY.email },
   ],
@@ -65,6 +68,12 @@ const SOCIAL_SVG = {
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
       <path d="M22.54 6.42a2.78 2.78 0 0 0-1.94-2C18.88 4 12 4 12 4s-6.88 0-8.6.46a2.78 2.78 0 0 0-1.94 2A29 29 0 0 0 1 11.75a29 29 0 0 0 .46 5.33A2.78 2.78 0 0 0 3.4 19.1c1.72.46 8.6.46 8.6.46s6.88 0 8.6-.46a2.78 2.78 0 0 0 1.94-2 29 29 0 0 0 .46-5.25 29 29 0 0 0-.46-5.43z" />
       <polygon points="9.75 15.02 15.5 11.75 9.75 8.48 9.75 15.02" />
+    </svg>
+  ),
+  justdial: (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="12" cy="12" r="9" />
+      <text x="12" y="16" textAnchor="middle" fontSize="10" fontWeight="700" fill="currentColor" stroke="none">Jd</text>
     </svg>
   ),
   email: (
@@ -126,14 +135,13 @@ export default function Footer() {
             : [];
           const cleanLinks = (list, fallback) =>
             Array.isArray(list) && list.length
-              ? list.map((item) => ({
-                  ...item,
-                  path: item.path === '/learning-programs/software-testing'
-                    ? '/courses/software-testing-course-coimbatore'
-                    : item.path === '/business-solutions'
-                      ? fallback.find((f) => f.label.toLowerCase().includes((item.label || '').toLowerCase().split(' ')[0]))?.path || item.path
-                      : item.path,
-                }))
+              ? list.map((item) => {
+                  const norm = canonicalPath(item.path || '');
+                  const resolved = norm === item.path && item.path
+                    ? fallback.find((f) => f.label.toLowerCase().includes((item.label || '').toLowerCase().split(' ')[0]))?.path || item.path
+                    : norm || item.path;
+                  return { ...item, path: resolved };
+                })
               : fallback;
           return {
             ...prev,

@@ -12,7 +12,7 @@ const SITE = 'https://www.qaroo.in';
 
 export const SEO_PAGES = {
   '/': {
-    title: 'Qaroo India | IT Courses & Software in Coimbatore & Chennai',
+    title: 'IT Courses & Software Services in Coimbatore & Chennai | Qaroo',
     description: 'Job-ready IT courses with internships and dedicated placement support, plus software, CRM and digital marketing. Offices in Coimbatore and Chennai.',
     h1: 'IT Courses & Digital Solutions in Coimbatore & Chennai',
     canonical: 'https://www.qaroo.in/',
@@ -30,7 +30,7 @@ export const SEO_PAGES = {
       },
       {
         q: 'Do your IT training programs provide placement support?',
-        a: 'Yes, Qaroo India provides dedicated placement assistance with 20+ MoUs, mock interviews, portfolio development, and direct hiring partner referrals.'
+        a: 'Yes. Backed by a 95% placement rate and 20+ institutional MoUs, Qaroo India provides placement support for every student: resume preparation, mock interviews and interview referrals.'
       },
       {
         q: 'Do you work with businesses and train individuals at the same time?',
@@ -116,7 +116,7 @@ export const SEO_PAGES = {
     ],
     faqs: [
       { q: 'Who is eligible to join the Data Science course in Coimbatore?', a: 'Graduates, students, and working professionals from any stream (Engineering, B.Sc, BCA, B.Com, MBA) with analytical interest can join. No prior programming background is required.' },
-      { q: 'Does this course include placement assistance?', a: 'Yes, Qaroo India provides dedicated placement support (backed by a 95% placement rate), including resume workshops, mock technical interviews, and referrals to hiring companies in Coimbatore, Chennai, and Bangalore.' },
+      { q: 'Does this course include placement assistance?', a: 'Yes. Backed by our 95% placement rate, we provide placement support for every student: resume preparation, mock interviews and interview referrals across Coimbatore, Chennai and Bangalore.' },
       { q: 'Will I work on real-world projects and get an internship certificate?', a: 'Yes, learners build practical capstone projects with real datasets and receive an official internship completion certificate.' }
     ],
     schema: {
@@ -164,7 +164,7 @@ export const SEO_PAGES = {
     faqs: [
       { q: 'Is this a MERN stack course?', a: 'Yes. The full stack course is built on the MERN stack: MongoDB, Express, React and Node.js, together with HTML, CSS, JavaScript, REST APIs, Git and deployment.' },
       { q: 'What technologies are covered in the Full Stack Developer course?', a: 'The curriculum covers HTML5, CSS3, JavaScript (ES6+), React.js, Node.js, Express, MongoDB, REST APIs, Git, and cloud deployment.' },
-      { q: 'Is there internship and job placement assistance?', a: 'Yes, students receive dedicated placement support with interview scheduling across leading IT firms in Coimbatore, Chennai, and Bangalore.' },
+      { q: 'Is there internship and job placement assistance?', a: 'Yes. Backed by our 95% placement rate, we provide placement support for every student: resume preparation, mock interviews and interview referrals across IT firms in Coimbatore, Chennai and Bangalore.' },
       { q: 'Can non-computer science students enroll?', a: 'Yes, our training starts from fundamentals and guides learners step-by-step through practical software development practices.' },
     ],
     schema: {
@@ -645,16 +645,6 @@ for (const [path, entry] of Object.entries(COURSE_SEO)) {
  * results show in full.
  */
 export const PAGE_META = {
-  '/learning-programs': {
-    title: 'Learning Programs & Career Tracks | Qaroo India',
-    description: 'Career-ready IT learning programs from Qaroo India: data science, full stack, UI/UX, cyber security, AI & ML, graphic design, software testing and more.',
-    h1: 'Learning Programs',
-  },
-  '/business-solutions': {
-    title: 'Business Solutions | Software, CRM & Marketing | Qaroo India',
-    description: 'Business solutions from Qaroo India: web and software development, CRM, UX research, branding, digital marketing and strategy, from Coimbatore and Chennai.',
-    h1: 'Business Solutions',
-  },
   '/careers': {
     title: CAREERS_PAGE.seoTitle || 'Careers at Qaroo India | Jobs in Coimbatore',
     description: CAREERS_PAGE.seoDescription || 'Open positions at Qaroo India in Coimbatore. See current vacancies and apply online.',

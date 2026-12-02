@@ -3,7 +3,7 @@ import { Container, Row, Col } from 'react-bootstrap';
 import { Link, useNavigate } from 'react-router';
 import ScrollExpand from '../components/ScrollExpand';
 import Seo from '../components/Seo.jsx';
-import { PAGE_META } from '../data/seoData.js';
+import { SEO_PAGES } from '../data/seoData.js';
 import { seoPageSchemas, solutionPath } from '../seo/registry.js';
 import ArchitecturalFrames from '../components/ArchitecturalFrames.jsx';
 import BlueprintSectionTitle from '../components/BlueprintSectionTitle.jsx';
@@ -43,8 +43,8 @@ const OVERVIEW_SECTIONS = [
 const withRoadmap = (list) =>
   list.map((s) => ({ process: [], problems: [], benefits: [], ...s }));
 
-export default function BusinessSolutions({ isServiceHub }) {
-  const isServices = isServiceHub || (typeof window !== 'undefined' && window.location.pathname.startsWith('/services'));
+export default function BusinessSolutions({ isServiceHub = true }) {
+  const servicesMeta = SEO_PAGES['/services'];
   const [services, setServices] = useState(() => withRoadmap(DEFAULT_SERVICES));
   const [errors, setErrors] = useState('');
   // The overview proposal is handed over only after the visitor has said who
@@ -148,13 +148,9 @@ export default function BusinessSolutions({ isServiceHub }) {
     };
   }, [compact, carouselItems.length]);
 
-  const pageTitle = isServices
-    ? 'Software, CRM & Digital Marketing Services | Qaroo India'
-    : PAGE_META['/business-solutions'].title;
-  const pageDesc = isServices
-    ? 'Custom software, web development, CRM, UI/UX and branding, digital marketing and strategy for businesses in Coimbatore, Chennai and across India.'
-    : PAGE_META['/business-solutions'].description;
-  const pagePath = isServices ? '/services' : '/business-solutions';
+  const pageTitle = servicesMeta.title;
+  const pageDesc = servicesMeta.description;
+  const pagePath = '/services';
 
   // The same structured data the prerendered HTML carries.
   const servicesHubBreadcrumbs = seoPageSchemas('/services');
@@ -165,13 +161,13 @@ export default function BusinessSolutions({ isServiceHub }) {
         title={pageTitle}
         description={pageDesc}
         path={pagePath}
-        jsonLd={isServices ? servicesHubBreadcrumbs : null}
+        jsonLd={servicesHubBreadcrumbs}
       />
       {/* ScrollExpand Hero */}
       <ScrollExpand
         src="https://images.unsplash.com/photo-1497366216548-37526070297c?auto=format&fit=crop&w=1200&q=80"
         alt="Modern office workspace"
-        title={isServices ? 'Digital Solutions for Businesses' : 'Work that moves a real metric.'}
+        title={servicesMeta.h1}
         scrollHint="Scroll to expand"
         useWindowScroll
         startWidth={42}
@@ -247,13 +243,13 @@ export default function BusinessSolutions({ isServiceHub }) {
             }
           `}</style>
           <div className="services-nav">
-            <Link to="/business-solutions" className="services-nav-link is-home" style={{ textDecoration: 'none' }}>
+            <Link to="/services" className="services-nav-link is-home" style={{ textDecoration: 'none' }}>
               Business Solutions
             </Link>
             {services.map((s) => (
                 <Link
                   key={s.idx || s.title}
-                  to={s.slug ? solutionPath(s.slug) : '/business-solutions'}
+                  to={s.slug ? solutionPath(s.slug) : '/services'}
                   className="services-nav-link"
                   style={{ textDecoration: 'none' }}
                 >
@@ -292,7 +288,7 @@ export default function BusinessSolutions({ isServiceHub }) {
                   return (
                     <li className="rm-gallery__slide" key={item.title}>
                       <Link
-                        to={solution?.slug ? solutionPath(solution.slug) : '/business-solutions'}
+                        to={solution?.slug ? solutionPath(solution.slug) : '/services'}
                         aria-label={`Open ${item.title}`}
                       >
                         <img src={item.src} alt={item.alt} width="620" height="826" />
@@ -371,7 +367,7 @@ export default function BusinessSolutions({ isServiceHub }) {
 
         <Row className="g-4 reveal-stagger">
           {services.map((s) => {
-            const detailPath = s.slug ? solutionPath(s.slug) : '/business-solutions';
+            const detailPath = s.slug ? solutionPath(s.slug) : '/services';
             return (
             <Col key={s.idx || s.title} md={6} lg={4}>
               <TiltCard>

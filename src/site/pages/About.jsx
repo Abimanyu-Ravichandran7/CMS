@@ -106,6 +106,9 @@ export default function About() {
           fontSize: 'clamp(2rem, 4vw, 3rem)',
           marginTop: '10px',
         }}>About Qaroo India Private Limited</h1>
+        <p style={{ color: 'rgba(255,255,255,0.78)', fontSize: '15.5px', maxWidth: '620px', marginTop: '12px', marginBottom: 0 }}>
+          Founded in {COMPANY.foundingDate} — building software solutions for businesses and career-ready IT training across Coimbatore and Chennai.
+        </p>
       </PageHero>
 
       <Container className="page-section">
@@ -181,6 +184,11 @@ export default function About() {
                 <div className="reveal-stagger">
                   {[
                     {
+                      year: COMPANY.foundingDate,
+                      title: 'Founded in Coimbatore',
+                      desc: `Founded in ${COMPANY.foundingDate} as ${COMPANY.name} to deliver practical IT training and software, branding and digital solutions from Tamil Nadu.`,
+                    },
+                    {
                       year: '2024',
                       title: 'Recognition for impact',
                       desc: 'Mrs. Suganya Priya Gobinath was honored with the "Lifetime Achiever" Award by the World Women\'s Association for outstanding contributions in software development, branding and digital empowerment.',
@@ -208,6 +216,22 @@ export default function About() {
             </Row>
           </Container>
         </section>
+
+        {/* Leadership */}
+        <div className="mt-5 pt-5 reveal">
+          <p className="eyebrow">Leadership</p>
+          <h2 style={{ fontSize: '28px', marginBottom: '28px' }}>Founded in {COMPANY.foundingDate} · Leading Qaroo India</h2>
+          <Row className="g-4">
+            {COMPANY.founders.map((leader) => (
+              <Col md={6} key={leader.name}>
+                <div className="eduact-card" style={{ height: '100%', borderLeft: '4px solid var(--eduact-base)' }}>
+                  <h3 style={{ fontSize: '20px', marginBottom: '6px' }}>{leader.name}</h3>
+                  <p style={{ margin: 0, fontSize: '14.5px', color: 'var(--eduact-text)' }}>{leader.role}</p>
+                </div>
+              </Col>
+            ))}
+          </Row>
+        </div>
 
         {/* Prestigious Partners */}
         <div className="mt-5 pt-5 reveal">
@@ -305,9 +329,9 @@ export default function About() {
             ))}
             <Col md={12} lg={4}>
               <div className="eduact-card" style={{ height: '100%', background: 'var(--eduact-soft2)' }}>
-                <h3 style={{ fontSize: '18px', marginBottom: '10px' }}>Official Channels &amp; Verification</h3>
+                <h3 style={{ fontSize: '18px', marginBottom: '10px' }}>Follow us &amp; Certificate Check</h3>
                 <p style={{ fontSize: '13.5px', marginBottom: '12px' }}>
-                  Connect with {COMPANY.name} on our verified profiles or verify any student training certificate online.
+                  Follow {COMPANY.name} on our official social and directory profiles, or verify any student training certificate online.
                 </p>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: '12px' }}>
                   {(COMPANY.sameAs || []).map((url) => (
@@ -319,7 +343,13 @@ export default function About() {
                       className="btn-eduact"
                       style={{ padding: '7px 14px', fontSize: '12.5px' }}
                     >
-                      {url.includes('facebook') ? 'Facebook' : url.includes('instagram') ? 'Instagram' : 'Official Profile'}
+                      {url.includes('instagram')
+                        ? 'Instagram'
+                        : url.includes('facebook')
+                          ? 'Facebook'
+                          : url.includes('justdial')
+                            ? 'Justdial'
+                            : 'Official Profile'}
                     </a>
                   ))}
                 </div>

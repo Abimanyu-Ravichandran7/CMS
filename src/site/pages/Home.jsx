@@ -14,6 +14,7 @@ import { learningApi } from '../api/learningApi.js';
 import { COMPANY } from '../data/company.js';
 import { businessSolutionApi } from '../api/businessSolutionApi.js';
 import { BUSINESS_LINKS, LEARNING_LINKS } from '../data/catalog.js';
+import { COURSE_PAGES } from '../seo/registry.js';
 
 const DEFAULT_HOME = {
   heroEyebrow: 'Coimbatore - Chennai',
@@ -139,8 +140,8 @@ export default function Home() {
   return (
     <>
       <Seo
-        title="Qaroo India | IT Courses & Digital Solutions in Coimbatore"
-        description="Job-ready IT courses with internships and placement support, plus software, CRM and digital marketing for businesses. Offices in Coimbatore and Chennai."
+        title={SEO_PAGES['/'].title}
+        description={SEO_PAGES['/'].description}
         path="/"
         jsonLd={buildFAQSchema(HOME_FAQS)}
       />
@@ -197,7 +198,7 @@ export default function Home() {
                   <FeatureLine key={item} label={item} />
                 ))}
               </ul>
-              <Link to="/business-solutions" className="btn-eduact" style={BOTTOM_CTA}>Explore Business</Link>
+              <Link to="/services" className="btn-eduact" style={BOTTOM_CTA}>Explore Business</Link>
             </GlareHover>
             <GlareHover
               width="100%"
@@ -223,7 +224,7 @@ export default function Home() {
                   <FeatureLine key={item} label={item} />
                 ))}
               </ul>
-              <Link to="/learning-programs" className="btn-eduact" style={BOTTOM_CTA}>Explore Courses</Link>
+              <Link to="/courses" className="btn-eduact" style={BOTTOM_CTA}>Explore Courses</Link>
             </GlareHover>
           </div>
         </Container>
@@ -243,8 +244,8 @@ export default function Home() {
           <div className="reveal">
             <MagicBento
               cards={[
-                { color: 'var(--eduact-black)', title: 'Business Solutions', description: 'CRM, marketing, design, software and strategy - scoped around a business outcome.', label: 'For businesses', link: '/business-solutions', linkLabel: 'Explore Business Solutions', metric: { ...metrics.services, unit: 'services' } },
-                { color: 'var(--eduact-black)', title: 'Learning Programs', description: 'Industry-linked training across technology, design and analytics - built around real projects.', label: 'For learners', link: '/learning-programs', linkLabel: 'Explore Learning Programs', metric: { ...metrics.tracks, unit: 'career tracks' } },
+                { color: 'var(--eduact-black)', title: 'Business Solutions', description: 'CRM, marketing, design, software and strategy - scoped around a business outcome.', label: 'For businesses', link: '/services', linkLabel: 'Explore Business Solutions', metric: { ...metrics.services, unit: 'services' } },
+                { color: 'var(--eduact-black)', title: 'Learning Programs', description: 'Industry-linked training across technology, design and analytics - built around real projects.', label: 'For learners', link: '/courses', linkLabel: 'Explore Courses', metric: { ...metrics.tracks, unit: 'career tracks' } },
                 { color: 'var(--eduact-black)', title: 'CSR Projects', description: 'Workforce readiness, education access and digital empowerment - delivered through institutional partnerships.', label: 'CSR', link: '/csr-projects', linkLabel: 'View All CSR Projects', metric: { ...metrics.csr, unit: 'projects delivered' } },
                 { color: 'var(--eduact-black)', title: 'MOU Directory', description: `${mouCount} memorandums of understanding across software, branding and digital marketing.`, label: 'Partners', link: '/mou-directory', linkLabel: 'View MOU Directory', metric: { ...metrics.mou, unit: 'MoUs signed' } },
               ]}
@@ -362,11 +363,36 @@ export default function Home() {
                 >
                   <h4>{card.title}</h4>
                   <p>{card.desc}</p>
-                  <Link to="/learning-programs" className="card-link">View curriculum {'->'}</Link>
+                  <Link to="/courses" className="card-link">View curriculum {'->'}</Link>
                 </GlareHover>
               </Col>
             ))}
           </Row>
+
+          {/* All 19 courses in Coimbatore & online */}
+          <div className="mt-5 pt-4 reveal">
+            <div className="section-head" style={{ marginBottom: '24px' }}>
+              <div>
+                <p className="eyebrow">All 19 Courses</p>
+                <h2 style={{ fontSize: '26px' }}>IT Courses in Coimbatore &amp; Online</h2>
+              </div>
+              <Link to="/courses" className="btn-eduact-outline">Browse All Courses</Link>
+            </div>
+            <Row className="g-3">
+              {COURSE_PAGES.map((course) => (
+                <Col key={course.path} xs={12} sm={6} lg={4}>
+                  <Link
+                    to={course.path}
+                    className="eduact-card"
+                    style={{ display: 'block', height: '100%', textDecoration: 'none' }}
+                  >
+                    <h4 style={{ fontSize: '16.5px', marginBottom: '6px' }}>{course.shortName}</h4>
+                    <p style={{ fontSize: '13.5px', margin: 0 }}>{course.description}</p>
+                  </Link>
+                </Col>
+              ))}
+            </Row>
+          </div>
         </Container>
       </section>
 
@@ -515,6 +541,39 @@ export default function Home() {
             <Link to="/csr-projects" className="btn-eduact">View All CSR Projects</Link>
             <Link to="/mou-directory" className="btn-eduact-outline">View MOU Directory</Link>
           </div>
+        </Container>
+      </section>
+
+      {/* ========== VISIT US ========== */}
+      <section className="page-section" id="visit" style={{ background: 'var(--eduact-soft2)' }}>
+        <Container>
+          <div className="section-head reveal">
+            <div>
+              <p className="eyebrow">Visit us</p>
+              <h2 style={{ fontSize: '26px' }}>Coimbatore &amp; Chennai Offices</h2>
+            </div>
+            <p className="desc">Open {COMPANY.hours.days}, {COMPANY.hours.time}.</p>
+          </div>
+          <Row className="g-4 reveal">
+            {COMPANY.offices.map((office) => (
+              <Col key={office.id} md={6}>
+                <div className="eduact-card" style={{ height: '100%' }}>
+                  <h3 style={{ fontSize: '19px', marginBottom: '10px' }}>{office.title}</h3>
+                  <p style={{ fontSize: '14.5px', marginBottom: '10px' }}>
+                    {office.lines.join(' ')}{office.landmark ? ` (${office.landmark})` : ''}
+                  </p>
+                  <p style={{ fontSize: '14px', marginBottom: '8px', fontWeight: 700, color: 'var(--eduact-base)' }}>
+                    {office.id === 'coimbatore-office'
+                      ? COMPANY.phones.join(' · ')
+                      : office.phone}
+                  </p>
+                  <Link to={office.id === 'chennai-office' ? '/chennai' : '/contact'} className="card-link">
+                    {office.id === 'chennai-office' ? 'Explore Chennai office ->' : 'Directions & contact ->'}
+                  </Link>
+                </div>
+              </Col>
+            ))}
+          </Row>
         </Container>
       </section>
 

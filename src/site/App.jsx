@@ -155,14 +155,10 @@ function App() {
               {/* Courses - SEO Landing Hub & Pages */}
               <Route path="/courses" element={<PageWrapper><LearningPrograms isCourseHub /></PageWrapper>} />
               <Route path="/courses/:slug" element={<PageWrapper><CourseDetailPage /></PageWrapper>} />
-              <Route path="/learning-programs" element={<PageWrapper><LearningPrograms /></PageWrapper>} />
-              <Route path="/learning-programs/:slug" element={<PageWrapper><CourseDetailPage /></PageWrapper>} />
 
               {/* Services - SEO Landing Hub & Pages */}
               <Route path="/services" element={<PageWrapper><BusinessSolutions isServiceHub /></PageWrapper>} />
               <Route path="/services/:slug" element={<PageWrapper><BusinessSolutionDetail /></PageWrapper>} />
-              <Route path="/business-solutions" element={<PageWrapper><BusinessSolutions /></PageWrapper>} />
-              <Route path="/business-solutions/:slug" element={<PageWrapper><BusinessSolutionDetail /></PageWrapper>} />
 
               <Route path="/csr-projects" element={<PageWrapper><CSRProjects /></PageWrapper>} />
               <Route path="/mou-directory" element={<PageWrapper><MOUDirectory /></PageWrapper>} />

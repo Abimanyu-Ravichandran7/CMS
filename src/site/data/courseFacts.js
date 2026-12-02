@@ -28,7 +28,17 @@
 
 const SCHEDULE = '2 hours a day, Monday to Saturday';
 const MODES = ['Classroom', 'Online'];
-const trainers = (domain) => `Certified ${domain} trainers with hands-on industry experience.`;
+const trainers = (domain) => `Certified ${domain} trainers with 8+ years of industry experience.`;
+
+export const TRAINER_EXPERIENCE_LINE = 'Trainers with 8+ years of industry experience';
+export const EMI_AVAILABLE = true;
+export const TRUST_SECTION_PATHS = new Set([
+  '/courses/data-science-course-coimbatore',
+  '/courses/full-stack-developer-course-coimbatore',
+  '/courses/data-analyst-course-coimbatore',
+  '/courses/software-testing-course-coimbatore',
+  '/courses/ai-machine-learning-course-coimbatore',
+]);
 
 const course = (hours, duration, domain) => ({
   // Not published: the page asks people to call or WhatsApp for the fee.

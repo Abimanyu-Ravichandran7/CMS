@@ -14,7 +14,7 @@
  */
 
 const placement =
-  'Career and placement support may include resume preparation, portfolio review, mock interviews, career guidance and referrals to hiring partners.';
+  'Placement support for every student: resume preparation, mock interviews and interview referrals.';
 const certification = (name) => `Certification can be provided after successful completion of the applicable ${name} training program.`;
 
 export const COURSE_PROGRAMS = [

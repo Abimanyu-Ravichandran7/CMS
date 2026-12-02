@@ -90,7 +90,7 @@ export default function Chennai() {
                 <span className="eyebrow" style={{ marginBottom: '8px' }}>One Team &middot; Two Cities</span>
                 <h2 style={{ fontSize: '24px', marginBottom: '12px' }}>Connected to Our Coimbatore Engineering &amp; Training Hub</h2>
                 <p style={{ fontSize: '14.5px', marginBottom: '14px' }}>
-                  {COMPANY.name} operates both our Head Office ({headOffice.lines.join(' ')}) and our Pallavaram, Chennai branch as one team — with 20+ college and institutional MoUs, 12+ CSR initiatives and a 95% placement track record.
+                  {COMPANY.name} operates both our Head Office ({headOffice.lines.join(' ')}) and our Pallavaram, Chennai branch as one team — with 20+ college and institutional MoUs, 12+ CSR initiatives and a 95% placement rate.
                 </p>
                 <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
                   <Link to="/mou-directory" className="btn-eduact">View MoU Directory</Link>

@@ -50,7 +50,6 @@ export function sitePages() {
     add(route, 'service', seo, { seo, solution });
   }
 
-  add('/learning-programs', 'programs-hub', PAGE_META['/learning-programs']);
   for (const p of PROGRAMS) {
     // Redirected to its course page (vercel.json): never served, so not built.
     if (redirectFor(`/learning-programs/${p.slug}`)) continue;
@@ -58,7 +57,6 @@ export function sitePages() {
     add(`/learning-programs/${p.slug}`, 'program', { title: program.metaTitle || `${program.pageName} | Qaroo India`, description: program.metaDescription || program.shortDescription, h1: program.pageName }, { program });
   }
 
-  add('/business-solutions', 'solutions-hub', PAGE_META['/business-solutions']);
   for (const s of BUSINESS_SOLUTIONS) {
     if (redirectFor(`/business-solutions/${s.slug}`)) continue;
     add(`/business-solutions/${s.slug}`, 'solution', { title: s.metaTitle || `${s.pageName} | Qaroo India`, description: s.metaDescription || s.shortDescription, h1: s.pageName }, { solution: s });

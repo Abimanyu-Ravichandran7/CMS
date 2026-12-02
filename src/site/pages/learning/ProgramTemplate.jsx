@@ -1,11 +1,13 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { Container, Row, Col, Accordion, Breadcrumb } from 'react-bootstrap';
 import { Link } from 'react-router';
 import Seo from '../../components/Seo.jsx';
 import InkLines from '../../components/InkLines.jsx';
 import GradientBlobBackground from '../../components/GradientBlobBackground.jsx';
 import { COMPANY } from '../../data/company.js';
-import { placementApi } from '../../api/placementApi.js';
+import { EMI_AVAILABLE, TRAINER_EXPERIENCE_LINE, TRUST_SECTION_PATHS } from '../../data/courseFacts.js';
+import TESTIMONIALS from '../../data/testimonials.json';
+import PLACEMENT_COMPANIES from '../../data/placements.json';
 import BrochureGate from '../../components/BrochureGate';
 import { buildFAQSchema } from '../../data/seoData.js';
 import { courseFaqs, coursePageSchemas, factRows, factsFor, programPath, relatedCourses, reviewsFor, reviewSummary } from '../../seo/registry.js';
@@ -70,31 +72,16 @@ export default function ProgramTemplate({ program, otherPrograms, seoData }) {
   // The brochure is handed over only after the visitor has told us who they
   // are, so the button opens the form rather than the document.
   const [brochureOpen, setBrochureOpen] = useState(false);
-  const [placements, setPlacements] = useState([]);
-
-  useEffect(() => {
-    let active = true;
-    const needles = [program.slug, program.pageName, seoData?.courseName]
-      .filter(Boolean)
-      .map((s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim());
-    placementApi
-      .list({ limit: 50 }, { credentials: 'omit' })
-      .then((res) => {
-        if (!active) return;
-        const rows = res?.data?.placements || [];
-        const matched = rows.filter((r) => {
-          const hay = [r.course, r.program, r.track, r.role]
-            .filter(Boolean)
-            .join(' ')
-            .toLowerCase()
-            .replace(/[^a-z0-9]+/g, ' ');
-          return needles.some((n) => n && hay.includes(n.split(' ')[0]));
-        });
-        setPlacements((matched.length ? matched : rows).slice(0, 4));
-      })
-      .catch(() => {});
-    return () => { active = false; };
-  }, [program.slug, program.pageName, seoData?.courseName]);
+  const showTrustSections = Boolean(coursePath && TRUST_SECTION_PATHS.has(coursePath));
+  const courseTestimonials = (Array.isArray(TESTIMONIALS) ? TESTIMONIALS : [])
+    .filter((t) => t && (!t.course || t.course === coursePath || t.course === program.slug))
+    .slice(0, 5);
+  const courseCompanies = (Array.isArray(PLACEMENT_COMPANIES) ? PLACEMENT_COMPANIES : [])
+    .filter((c) => c && (!c.course || c.course === coursePath || c.course === program.slug));
+  const visibleFactRows = showTrustSections
+    ? facts_.filter((row) => row.label !== 'Course fee')
+    : facts_;
+  const whatsappUrl = `https://wa.me/${COMPANY.whatsapp.replace(/[^0-9]/g, '')}?text=${encodeURIComponent(`Hi Qaroo India, I would like to book a free demo class and know the batch & fee details for ${seoData?.courseName || program.pageName}.`)}`;
 
   const sections = [
     { heading: 'Key highlights', items: program.highlights },
@@ -130,8 +117,8 @@ export default function ProgramTemplate({ program, otherPrograms, seoData }) {
             <Breadcrumb.Item linkAs={Link} linkProps={{ to: '/' }} style={{ color: 'rgba(255,255,255,0.6)' }}>
               Home
             </Breadcrumb.Item>
-            <Breadcrumb.Item linkAs={Link} linkProps={{ to: isCoursePath ? '/courses' : '/learning-programs' }} style={{ color: 'rgba(255,255,255,0.6)' }}>
-              {isCoursePath ? 'Courses' : 'Learning Programs'}
+            <Breadcrumb.Item linkAs={Link} linkProps={{ to: '/courses' }} style={{ color: 'rgba(255,255,255,0.6)' }}>
+              Courses
             </Breadcrumb.Item>
             <Breadcrumb.Item active style={{ color: '#fff' }}>
               {seoData?.breadcrumb || program.pageName}
@@ -160,8 +147,8 @@ export default function ProgramTemplate({ program, otherPrograms, seoData }) {
             >
               Download Brochure
             </button>
-            <Link to="/learning-programs" className="btn-eduact-outline" style={{ color: '#fff' }}>
-              View All Programs
+            <Link to="/courses" className="btn-eduact-outline" style={{ color: '#fff' }}>
+              View All Courses
             </Link>
           </div>
         </Container>
@@ -303,7 +290,7 @@ export default function ProgramTemplate({ program, otherPrograms, seoData }) {
                 <div className="eduact-card reveal" style={{ height: '100%' }}>
                   <span className="idx">Career Support</span>
                   <h3>Placement support</h3>
-                  <p>{program.placement}</p>
+                  <p>{/95%\s*placement rate/i.test(program.placement) ? program.placement : `95% placement rate. ${program.placement}`}</p>
                 </div>
               </Col>
             )}
@@ -320,13 +307,98 @@ export default function ProgramTemplate({ program, otherPrograms, seoData }) {
         </Container>
       </section>
 
-      {(facts_.length > 0 || trainers.length > 0) && (
+      {/* 1. What our students say (from testimonials.json; hidden when empty; no star-rating schema) */}
+      {courseTestimonials.length > 0 && (
+        <section className="page-section" style={{ background: 'var(--eduact-soft2)' }} aria-labelledby="course-testimonials">
+          <Container style={{ maxWidth: '960px' }}>
+            <div className="section-head reveal">
+              <div>
+                <p className="eyebrow">Student Reviews</p>
+                <h2 id="course-testimonials">What our students say</h2>
+              </div>
+            </div>
+            <Row className="g-3">
+              {courseTestimonials.map((t, idx) => (
+                <Col md={6} key={`${t.name}-${t.monthYear || idx}`}>
+                  <figure className="eduact-card" style={{ height: '100%', margin: 0 }}>
+                    {t.photo && (
+                      <img src={t.photo} alt={t.name} width="48" height="48" style={{ borderRadius: '50%', objectFit: 'cover', marginBottom: '10px' }} />
+                    )}
+                    <blockquote style={{ margin: 0, fontSize: '14.5px' }}>{t.reviewText}</blockquote>
+                    <figcaption style={{ marginTop: '10px', fontSize: '13px', color: 'var(--eduact-text)' }}>
+                      <strong>{t.name}</strong>
+                      {t.companyJoined ? ` · ${t.companyJoined}` : ''}
+                      {t.monthYear ? ` · ${t.monthYear}` : ''}
+                    </figcaption>
+                  </figure>
+                </Col>
+              ))}
+            </Row>
+          </Container>
+        </section>
+      )}
+
+      {/* 2. Where our students work (from placements.json; hidden when empty) */}
+      {courseCompanies.length > 0 && (
+        <section className="page-section" aria-labelledby="where-students-work">
+          <Container style={{ maxWidth: '960px' }}>
+            <SectionTitle eyebrow="Alumni Employers" title="Where our students work" />
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', alignItems: 'center' }}>
+              {courseCompanies.map((item, idx) => {
+                const name = typeof item === 'string' ? item : item.name;
+                const logo = typeof item === 'object' ? item.logo : '';
+                return (
+                  <div key={`${name}-${idx}`} className="eduact-card" style={{ padding: '12px 18px', display: 'inline-flex', alignItems: 'center', gap: '10px' }}>
+                    {logo && <img src={logo} alt={name} style={{ height: '24px', width: 'auto', objectFit: 'contain' }} />}
+                    <span style={{ fontWeight: 700, fontSize: '14px' }}>{name}</span>
+                  </div>
+                );
+              })}
+            </div>
+          </Container>
+        </section>
+      )}
+
+      {/* 3. Your trainers (experience + course tools; zero trainer names/photos) */}
+      {showTrustSections && (
+        <section className="page-section" style={{ background: 'var(--eduact-soft2)' }}>
+          <Container style={{ maxWidth: '960px' }}>
+            <SectionTitle eyebrow="Faculty" title="Your trainers" />
+            <div className="eduact-card">
+              <p style={{ margin: 0, fontSize: '15.5px', color: 'var(--eduact-black)' }}>
+                {TRAINER_EXPERIENCE_LINE}
+                {program.tools?.length ? `, teaching hands-on projects with ${program.tools.join(', ')}.` : '.'}
+              </p>
+            </div>
+          </Container>
+        </section>
+      )}
+
+      {/* 4. Fee box, duration and batches */}
+      {(visibleFactRows.length > 0 || showTrustSections || trainers.length > 0) && (
         <section className="page-section">
           <Container style={{ maxWidth: '960px' }}>
             <SectionTitle eyebrow="Course details" title={`${seoData?.courseName || program.pageName}: fees, duration and batches`} />
-            {facts_.length > 0 && (
+            {showTrustSections && (
+              <div className="eduact-card mb-4" style={{ background: 'var(--eduact-soft2)' }}>
+                <ul style={{ listStyle: 'none', padding: 0, margin: '0 0 18px', display: 'grid', gap: '8px', fontSize: '15px', fontWeight: 600, color: 'var(--eduact-black)' }}>
+                  {EMI_AVAILABLE && <li>✓ Interest-free EMI available</li>}
+                  <li>✓ Free demo class</li>
+                  {facts?.nextBatch && <li>✓ Next batch starts: {facts.nextBatch}</li>}
+                </ul>
+                <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
+                  <a href={`tel:${COMPANY.primaryPhone.replace(/[^+\d]/g, '')}`} className="btn-eduact">
+                    Call {COMPANY.primaryPhone}
+                  </a>
+                  <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" className="btn-eduact btn-eduact-yellow">
+                    WhatsApp {COMPANY.whatsapp}
+                  </a>
+                </div>
+              </div>
+            )}
+            {visibleFactRows.length > 0 && (
               <dl className="lt-facts" style={{ display: 'grid', gridTemplateColumns: 'minmax(140px, max-content) 1fr', gap: '10px 24px', fontSize: '15px' }}>
-                {facts_.map((row) => (
+                {visibleFactRows.map((row) => (
                   <div key={row.label} style={{ display: 'contents' }}>
                     <dt style={{ fontWeight: 700, color: 'var(--eduact-black)' }}>{row.label}</dt>
                     <dd style={{ margin: 0, color: 'var(--eduact-text)' }}>{row.value}</dd>
@@ -334,7 +406,7 @@ export default function ProgramTemplate({ program, otherPrograms, seoData }) {
                 ))}
               </dl>
             )}
-            {trainers.length > 0 && (
+            {!showTrustSections && trainers.length > 0 && (
               <>
                 <h3 className="lt-title" style={{ fontSize: '22px', marginTop: '28px' }}>Your trainers</h3>
                 <Row className="g-3">
@@ -379,31 +451,6 @@ export default function ProgramTemplate({ program, otherPrograms, seoData }) {
                       {r.batch ? ` \u00b7 ${r.batch}` : ''} {'\u00b7'} <time dateTime={r.date}>{r.date}</time>
                     </figcaption>
                   </figure>
-                </Col>
-              ))}
-            </Row>
-          </Container>
-        </section>
-      )}
-
-      {placements.length > 0 && (
-        <section className="page-section" style={{ background: 'var(--eduact-soft2)' }}>
-          <Container style={{ maxWidth: '960px' }}>
-            <SectionTitle
-              eyebrow="Student Outcomes"
-              title="Verified Graduate Placements"
-              desc="Recent Qaroo India learners placed across hiring partners in Tamil Nadu and Bengaluru."
-            />
-            <Row className="g-3">
-              {placements.map((p) => (
-                <Col md={6} key={p._id || `${p.studentName}-${p.company}`}>
-                  <div className="eduact-card" style={{ height: '100%' }}>
-                    <h3 style={{ fontSize: '17px', marginBottom: '4px' }}>{p.studentName}</h3>
-                    <p style={{ margin: '0 0 6px', fontWeight: 700, color: 'var(--eduact-base)', fontSize: '14px' }}>
-                      {[p.role, p.company].filter(Boolean).join(' · ')}
-                    </p>
-                    {p.course && <p style={{ margin: 0, fontSize: '13px' }}>{p.course}</p>}
-                  </div>
                 </Col>
               ))}
             </Row>

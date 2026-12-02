@@ -9,6 +9,8 @@
     { "source": "/(.*)", "has": [{ "type": "host", "value": "qaroo.in" }], "destination": "https://www.qaroo.in/$1", "permanent": true },
     { "source": "/about.html", "destination": "/about", "permanent": true },
     { "source": "/contact.html", "destination": "/contact", "permanent": true },
+    { "source": "/learning-programs", "destination": "/courses", "permanent": true },
+    { "source": "/business-solutions", "destination": "/services", "permanent": true },
     { "source": "/learning-programs/data-science-business-analytics", "destination": "/courses/data-science-course-coimbatore", "permanent": true },
     { "source": "/learning-programs/full-stack-development", "destination": "/courses/full-stack-developer-course-coimbatore", "permanent": true },
     { "source": "/learning-programs/cyber-security-ethical-hacking", "destination": "/courses/cyber-security-course-coimbatore", "permanent": true },

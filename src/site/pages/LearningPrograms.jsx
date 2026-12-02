@@ -11,8 +11,16 @@ import { placementApi } from '../api/placementApi.js';
 import PlacementShowcase from '../components/PlacementShowcase.jsx';
 import TiltCard from '../components/TiltCard.jsx';
 import PageHero from '../components/PageHero';
-import { PAGE_META, SEO_PAGES, buildBreadcrumbSchema } from '../data/seoData.js';
-import { COURSE_PAGES, programPath } from '../seo/registry.js';
+import { SEO_PAGES } from '../data/seoData.js';
+import { PROGRAMS } from '../data/programs.js';
+import { COURSE_PAGES, programPath, seoPageSchemas } from '../seo/registry.js';
+
+const DEFAULT_TRACKS = PROGRAMS.map((p) => ({
+  slug: p.slug,
+  title: p.pageName,
+  shortDescription: p.shortDescription,
+  skills: (p.tools || []).slice(0, 4),
+}));
 
 const DEFAULT_LEARNING_STEPS = [
   { title: 'Connect', desc: 'Browse our career tracks and submit an enquiry. Our team will reach out within 24 hours to discuss your background and goals.' },
@@ -34,10 +42,10 @@ function categoryOf(track) {
   return 'Other';
 }
 
-export default function LearningPrograms({ isCourseHub }) {
-  const isCourses = isCourseHub || (typeof window !== 'undefined' && window.location.pathname.startsWith('/courses'));
-  const [tracks, setTracks] = useState([]);
-  const [loading, setLoading] = useState(true);
+export default function LearningPrograms({ isCourseHub = true }) {
+  const isCourses = isCourseHub || true;
+  const [tracks, setTracks] = useState(DEFAULT_TRACKS);
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [content, setContent] = useState({});
   const [placements, setPlacements] = useState([]);
@@ -50,8 +58,11 @@ export default function LearningPrograms({ isCourseHub }) {
     setError(null);
     learningApi
       .list({}, { credentials: 'omit' })
-      .then((res) => { if (aliveRef.current) setTracks(res.data.programs || []); })
-      .catch((err) => { if (aliveRef.current) setError(err?.message || 'We could not load the programs. Please try again.'); })
+      .then((res) => {
+        const list = res?.data?.programs || [];
+        if (aliveRef.current && list.length > 0) setTracks(list);
+      })
+      .catch(() => {})
       .finally(() => { if (aliveRef.current) setLoading(false); });
   }, []);
 
@@ -91,15 +102,13 @@ export default function LearningPrograms({ isCourseHub }) {
     : [];
 
   // The same titles the prerendered HTML carries (data/seoData.js).
-  const meta = isCourses ? SEO_PAGES['/courses'] : PAGE_META['/learning-programs'];
+  const meta = SEO_PAGES['/courses'];
   const pageTitle = meta.title;
   const pageDesc = meta.description;
-  const pageH1 = isCourses
-    ? meta.h1
-    : (content.heading || 'Skills that move your career forward.');
-  const pagePath = isCourses ? '/courses' : '/learning-programs';
+  const pageH1 = meta.h1;
+  const pagePath = '/courses';
 
-  const courseHubBreadcrumbs = buildBreadcrumbSchema(SEO_PAGES['/courses'].breadcrumbs);
+  const courseHubSchemas = seoPageSchemas('/courses');
 
   return (
     <>
@@ -107,10 +116,10 @@ export default function LearningPrograms({ isCourseHub }) {
         title={pageTitle}
         description={pageDesc}
         path={pagePath}
-        jsonLd={isCourses ? courseHubBreadcrumbs : null}
+        jsonLd={courseHubSchemas}
       />
       <PageHero padding="80px 0 100px" facts={heroFacts}>
-        <span className="eyebrow">{isCourses ? 'Courses in Coimbatore' : 'Learning Programs'}</span>
+        <span className="eyebrow">Courses in Coimbatore</span>
         <h1 style={{
           fontFamily: 'var(--heading-font)',
           fontWeight: 800,
