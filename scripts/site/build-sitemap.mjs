@@ -56,10 +56,26 @@ function gitLastMod(relFiles) {
   return latest;
 }
 
-function lastModFor(page) {
+function readExistingLastMods() {
+  const existing = new Map();
+  try {
+    const prev = fs.readFileSync(OUT, 'utf8');
+    for (const m of prev.matchAll(/<url><loc>([^<]+)<\/loc><lastmod>(\d{4}-\d{2}-\d{2})<\/lastmod><\/url>/g)) {
+      existing.set(m[1], m[2]);
+    }
+  } catch {
+    // Ignore when public/sitemap.xml does not exist yet.
+  }
+  return existing;
+}
+
+const existingLastMods = readExistingLastMods();
+
+function lastModFor(page, loc) {
   const files = ROUTE_FILES[page.route] ?? SOURCE_FILES[page.kind] ?? ['src/site/data/seoData.js'];
   const fromGit = gitLastMod(files);
   if (fromGit) return fromGit;
+  if (existingLastMods.has(loc)) return existingLastMods.get(loc);
   let latest = 0;
   for (const rel of files) {
     try {
@@ -76,7 +92,7 @@ const byLoc = new Map();
 for (const p of sitePages()) {
   if (!p.index || !p.ownCanonical) continue;
   const loc = `${SITE_URL}${p.route === '/' ? '/' : p.route}`;
-  if (!byLoc.has(loc)) byLoc.set(loc, lastModFor(p));
+  if (!byLoc.has(loc)) byLoc.set(loc, lastModFor(p, loc));
 }
 
 const xml = `<?xml version="1.0" encoding="UTF-8"?>
