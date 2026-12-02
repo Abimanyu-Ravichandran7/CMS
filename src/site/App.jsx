@@ -14,6 +14,9 @@ import { COMPANY } from './data/company.js';
 
 const Home = lazy(() => import('./pages/Home'));
 const About = lazy(() => import('./pages/About'));
+const Chennai = lazy(() => import('./pages/Chennai'));
+const GuidesIndex = lazy(() => import('./pages/Guides').then((m) => ({ default: m.GuidesIndex })));
+const GuideDetail = lazy(() => import('./pages/Guides').then((m) => ({ default: m.GuideDetail })));
 const BusinessSolutions = lazy(() => import('./pages/BusinessSolutions'));
 const BusinessSolutionDetail = lazy(() => import('./pages/business/BusinessSolutionDetail'));
 const LearningPrograms = lazy(() => import('./pages/LearningPrograms'));
@@ -143,6 +146,9 @@ function App() {
               <Route path="/" element={<PageWrapper><Home /></PageWrapper>} />
               <Route path="/about" element={<PageWrapper><About /></PageWrapper>} />
               <Route path="/about.html" element={<Navigate to="/about" replace />} />
+              <Route path="/chennai" element={<PageWrapper><Chennai /></PageWrapper>} />
+              <Route path="/guides" element={<PageWrapper><GuidesIndex /></PageWrapper>} />
+              <Route path="/guides/:slug" element={<PageWrapper><GuideDetail /></PageWrapper>} />
               <Route path="/contact" element={<PageWrapper><Contact /></PageWrapper>} />
               <Route path="/contact.html" element={<Navigate to="/contact" replace />} />
               

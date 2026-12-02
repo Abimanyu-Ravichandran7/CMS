@@ -39,6 +39,7 @@ describe('course pages', () => {
       aws: '/courses/aws-course-coimbatore',
       azure: '/courses/azure-course-coimbatore',
       'cloud computing': '/courses/cloud-computing-course-coimbatore',
+      'software testing': '/courses/software-testing-course-coimbatore',
     };
     const paths = R.COURSE_PAGES.map((c) => c.path);
     for (const [topic, path] of Object.entries(wanted)) expect(paths, topic).toContain(path);
@@ -122,8 +123,11 @@ describe('one address per page', () => {
     expect(R.canonicalPath('/courses/ui-ux-design-course-coimbatore/')).toBe('/courses/ui-ux-design-course-coimbatore');
     expect(R.canonicalPath('/learning-programs/ui-ux-design')).toBe('/courses/ui-ux-design-course-coimbatore');
     expect(R.canonicalPath('/learning-programs/graphic-design-animation')).toBe('/courses/graphic-design-course-coimbatore');
-    expect(R.canonicalPath('/learning-programs/software-testing')).toBe('/learning-programs/software-testing');
+    expect(R.canonicalPath('/learning-programs/software-testing')).toBe('/courses/software-testing-course-coimbatore');
     expect(R.canonicalPath('/business-solutions/web-development')).toBe('/services/software-web-development');
+    expect(R.canonicalPath('/business-solutions/software-development')).toBe('/services/software-web-development');
+    expect(R.canonicalPath('/business-solutions/ui-ux-design')).toBe('/services/ui-ux-branding');
+    expect(R.canonicalPath('/business-solutions/ux-research')).toBe('/services/ui-ux-branding');
     expect(R.canonicalPath('/about.html')).toBe('/about');
     expect(R.canonicalUrl('/')).toBe(`${SITE}/`);
     expect(R.programPath('ui-ux-design')).toBe('/courses/ui-ux-design-course-coimbatore');
@@ -181,7 +185,9 @@ describe('old addresses', () => {
     for (const w of wanted) expect(configured.get(w.source), w.source).toMatchObject({ destination: w.destination, permanent: true });
     // The address Google ranks today moves to the course page.
     expect(R.redirectFor('/learning-programs/ui-ux-design')).toBe('/courses/ui-ux-design-course-coimbatore');
-    expect(R.redirectFor('/learning-programs/software-testing')).toBeNull();
+    expect(R.redirectFor('/learning-programs/software-testing')).toBe('/courses/software-testing-course-coimbatore');
+    expect(R.redirectFor('/business-solutions/software-development')).toBe('/services/software-web-development');
+    expect(R.redirectFor('/business-solutions/ux-research')).toBe('/services/ui-ux-branding');
   });
 });
 

@@ -66,4 +66,5 @@ export const COURSE_FACTS = {
   '/courses/azure-course-coimbatore': course(96, '8 weeks (about 2 months)', 'Microsoft Azure'),
   '/courses/cloud-computing-course-coimbatore': course(120, '10 weeks (about 2.5 months)', 'cloud computing and DevOps'),
   '/courses/digital-marketing-course-coimbatore': course(120, '10 weeks (about 2.5 months)', 'digital marketing'),
+  '/courses/software-testing-course-coimbatore': course(96, '8 weeks (about 2 months)', 'manual and automation software testing'),
 };

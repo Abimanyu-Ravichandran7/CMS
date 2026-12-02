@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Container, Row, Col, Accordion, Breadcrumb } from 'react-bootstrap';
 import { Link } from 'react-router';
 import Seo from '../../components/Seo.jsx';
 import InkLines from '../../components/InkLines.jsx';
 import GradientBlobBackground from '../../components/GradientBlobBackground.jsx';
 import { COMPANY } from '../../data/company.js';
+import { placementApi } from '../../api/placementApi.js';
 import BrochureGate from '../../components/BrochureGate';
 import { buildFAQSchema } from '../../data/seoData.js';
 import { courseFaqs, coursePageSchemas, factRows, factsFor, programPath, relatedCourses, reviewsFor, reviewSummary } from '../../seo/registry.js';
@@ -69,6 +70,31 @@ export default function ProgramTemplate({ program, otherPrograms, seoData }) {
   // The brochure is handed over only after the visitor has told us who they
   // are, so the button opens the form rather than the document.
   const [brochureOpen, setBrochureOpen] = useState(false);
+  const [placements, setPlacements] = useState([]);
+
+  useEffect(() => {
+    let active = true;
+    const needles = [program.slug, program.pageName, seoData?.courseName]
+      .filter(Boolean)
+      .map((s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim());
+    placementApi
+      .list({ limit: 50 }, { credentials: 'omit' })
+      .then((res) => {
+        if (!active) return;
+        const rows = res?.data?.placements || [];
+        const matched = rows.filter((r) => {
+          const hay = [r.course, r.program, r.track, r.role]
+            .filter(Boolean)
+            .join(' ')
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, ' ');
+          return needles.some((n) => n && hay.includes(n.split(' ')[0]));
+        });
+        setPlacements((matched.length ? matched : rows).slice(0, 4));
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [program.slug, program.pageName, seoData?.courseName]);
 
   const sections = [
     { heading: 'Key highlights', items: program.highlights },
@@ -359,6 +385,50 @@ export default function ProgramTemplate({ program, otherPrograms, seoData }) {
           </Container>
         </section>
       )}
+
+      {placements.length > 0 && (
+        <section className="page-section" style={{ background: 'var(--eduact-soft2)' }}>
+          <Container style={{ maxWidth: '960px' }}>
+            <SectionTitle
+              eyebrow="Student Outcomes"
+              title="Verified Graduate Placements"
+              desc="Recent Qaroo India learners placed across hiring partners in Tamil Nadu and Bengaluru."
+            />
+            <Row className="g-3">
+              {placements.map((p) => (
+                <Col md={6} key={p._id || `${p.studentName}-${p.company}`}>
+                  <div className="eduact-card" style={{ height: '100%' }}>
+                    <h3 style={{ fontSize: '17px', marginBottom: '4px' }}>{p.studentName}</h3>
+                    <p style={{ margin: '0 0 6px', fontWeight: 700, color: 'var(--eduact-base)', fontSize: '14px' }}>
+                      {[p.role, p.company].filter(Boolean).join(' · ')}
+                    </p>
+                    {p.course && <p style={{ margin: 0, fontSize: '13px' }}>{p.course}</p>}
+                  </div>
+                </Col>
+              ))}
+            </Row>
+          </Container>
+        </section>
+      )}
+
+      {/* Trust & Verification Strip */}
+      <section className="page-section" style={{ paddingTop: '28px', paddingBottom: '28px' }}>
+        <Container style={{ maxWidth: '960px' }}>
+          <div className="eduact-card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '16px' }}>
+            <div>
+              <p className="eyebrow" style={{ marginBottom: '4px' }}>Verified Reviews &amp; Credentials</p>
+              <h3 style={{ fontSize: '18px', marginBottom: '4px' }}>See real Google Maps student reviews &amp; certificate verification</h3>
+              <p style={{ margin: 0, fontSize: '13.5px' }}>
+                In-person &amp; live online training backed by our Coimbatore head office and <Link to="/chennai">Pallavaram, Chennai</Link> branch.
+              </p>
+            </div>
+            <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+              <Link to="/about#google-reviews" className="btn-eduact" style={{ padding: '9px 16px', fontSize: '13px' }}>Google Reviews</Link>
+              <Link to="/app/verify" className="btn-eduact btn-eduact-yellow" style={{ padding: '9px 16px', fontSize: '13px' }}>Verify Certificate</Link>
+            </div>
+          </div>
+        </Container>
+      </section>
 
       {/* FAQ */}
       <section className="page-section" style={{ background: 'var(--eduact-soft2)' }}>

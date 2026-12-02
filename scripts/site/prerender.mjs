@@ -22,6 +22,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { COMPANY } from '../../src/site/data/company.js';
 import { BUSINESS_SOLUTIONS } from '../../src/site/data/businessSolutions.js';
+import { GUIDES } from '../../src/site/data/guidesData.js';
 import { PROGRAMS } from '../../src/site/data/programs.js';
 import { SEO_PAGES } from '../../src/site/data/seoData.js';
 import * as R from '../../src/site/seo/registry.js';
@@ -183,11 +184,30 @@ ${faqHtml(SEO_PAGES['/'].faqs ?? [])}
 ${section('Visit us', `<ul class="pr-cards">${officeHtml()}</ul>`)}
 </main>`;
     case 'about':
-      return `${hero({ eyebrow: 'About us', h1: page.h1, text: page.description })}
-<main class="pr-main">${section('Building digital solutions. Building careers.', `<p>${esc(COMPANY.name)} is a technology and career training company headquartered in Coimbatore, Tamil Nadu, with a branch office in Chennai. We build software, CRM and marketing solutions for businesses and run job-ready IT courses.</p>`)}
+      return `${hero({ eyebrow: 'About us', h1: page.h1, text: page.description, crumbs: [{ href: '/', name: 'Home' }, { href: '/about', name: 'About' }] })}
+<main class="pr-main">${section('Building digital solutions. Building careers.', `<p>${esc(COMPANY.name)} is a technology and career training company headquartered in Coimbatore, Tamil Nadu, with a branch office in ${link('/chennai', 'Pallavaram, Chennai')}. We build software, CRM and marketing solutions for businesses and run job-ready IT courses.</p>`)}
+${section('Our offices and official profiles', `<ul class="pr-cards">${officeHtml()}</ul><p>Official profiles: ${(COMPANY.sameAs || []).map((u) => `<a href="${esc(u)}" rel="noopener noreferrer">${esc(u)}</a>`).join(' · ')} · <a href="/app/verify">Verify student certificate</a></p>`)}
 ${section('Our courses', courseCards(R.COURSE_PAGES))}</main>`;
+    case 'chennai':
+      return `${hero({ eyebrow: 'Branch Office · Pallavaram, Chennai', h1: page.h1, text: page.description, crumbs: [{ href: '/', name: 'Home' }, { href: '/chennai', name: 'Chennai' }] })}
+<main class="pr-main">${section('Pallavaram, Chennai branch office', `<p>${esc(COMPANY.offices[1].lines.join(' '))} · Phone: ${esc(COMPANY.chennaiPhone)} · Email: ${esc(COMPANY.email)} (${esc(COMPANY.hours.days)}, ${esc(COMPANY.hours.time)}).</p>`)}
+${section('Popular IT courses for Chennai learners', courseCards(R.COURSE_PAGES.slice(0, 6)))}
+${section('Business solutions', `<ul class="pr-cards">${Object.entries(SEO_PAGES).filter(([r]) => r.startsWith('/services/')).map(([r, s]) => `<li><h3>${link(r, s.h1)}</h3><p>${esc(s.description)}</p></li>`).join('')}</ul>`)}
+${faqHtml(SEO_PAGES['/chennai'].faqs ?? [])}</main>`;
+    case 'guides-hub':
+      return `${hero({ eyebrow: 'Career & Course Guides', h1: page.h1, text: page.description, crumbs: [{ href: '/', name: 'Home' }, { href: '/guides', name: 'Guides' }] })}
+<main class="pr-main">${section('All career guides', `<ul class="pr-cards">${GUIDES.map((g) => `<li><h3>${link(`/guides/${g.slug}`, g.h1)}</h3><p>${esc(g.description)}</p></li>`).join('')}</ul>`)}</main>`;
+    case 'guide': {
+      const g = page.guide;
+      const guideCourses = R.COURSE_PAGES.filter((c) => g.relatedCourses.includes(c.path));
+      return `${hero({ eyebrow: g.category, h1: page.h1, text: page.description, crumbs: [{ href: '/', name: 'Home' }, { href: '/guides', name: 'Guides' }, { href: page.route, name: g.h1 }] })}
+<main class="pr-main">${section('Overview', `<p>${esc(g.intro)}</p>`)}
+${g.sections.map((s) => section(s.heading, `<p>${esc(s.body)}</p>`)).join('')}
+${section('Key takeaways', list(g.takeaways))}
+${guideCourses.length ? section('Recommended courses', courseCards(guideCourses)) : ''}</main>`;
+    }
     case 'contact':
-      return `${hero({ eyebrow: 'Contact us', h1: page.h1, text: page.description })}
+      return `${hero({ eyebrow: 'Contact us', h1: page.h1, text: page.description, crumbs: [{ href: '/', name: 'Home' }, { href: '/contact', name: 'Contact' }] })}
 <main class="pr-main">${section('Our offices in Tamil Nadu', `<ul class="pr-cards">${officeHtml()}</ul><p>Open ${esc(COMPANY.hours.days)}, ${esc(COMPANY.hours.time)}.</p>`)}</main>`;
     case 'courses-hub':
       return `${hero({ eyebrow: 'Career training', h1: page.h1, text: page.description, crumbs: [{ href: '/', name: 'Home' }, { href: '/courses', name: 'Courses' }] })}
@@ -237,6 +257,9 @@ function schemasFor(page) {
     case 'services-hub':
     case 'about':
     case 'contact':
+    case 'chennai':
+    case 'guides-hub':
+    case 'guide':
       return R.seoPageSchemas(page.route);
     default:
       return [];

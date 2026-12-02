@@ -10,8 +10,6 @@ export const BUSINESS_LINKS = [
   { label: 'Digital Marketing', path: '/services/digital-marketing' },
   { label: 'UI/UX & Branding', path: '/services/ui-ux-branding' },
   { label: 'Business Strategy', path: '/services/business-strategy' },
-  { label: 'Software Development', path: '/business-solutions/software-development' },
-  { label: 'UX Research', path: '/business-solutions/ux-research' },
 ];
 
 export const LEARNING_LINKS = [
@@ -24,5 +22,6 @@ export const LEARNING_LINKS = [
   { label: 'Cyber Security Course', path: '/courses/cyber-security-course-coimbatore' },
   { label: 'Cloud Computing Course', path: '/courses/cloud-computing-course-coimbatore' },
   { label: 'Digital Marketing Course', path: '/courses/digital-marketing-course-coimbatore' },
+  { label: 'Software Testing Course', path: '/courses/software-testing-course-coimbatore' },
   { label: 'All courses in Coimbatore', path: '/courses' },
 ];

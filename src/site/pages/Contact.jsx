@@ -6,6 +6,7 @@ import { contactApi } from '../api/contactApi.js';
 import { contentApi } from '../api/contentApi.js';
 import { mailtoHref } from '../utils/mailto.js';
 import { COMPANY } from '../data/company.js';
+import { seoPageSchemas } from '../seo/registry.js';
 import PageHero from '../components/PageHero';
 
 const DEFAULT_CONTACT = {
@@ -107,6 +108,7 @@ export default function Contact() {
         title="Contact Qaroo India | Coimbatore & Chennai Offices"
         description="Visit Qaroo at Sri Ram Towers, P.N.Palayam, Coimbatore (opp. LuLu Hypermarket) or Pallavaram, Chennai. Call +91 90439 27967 or email us."
         path="/contact"
+        jsonLd={seoPageSchemas('/contact')}
       />
       <PageHero padding="80px 0 100px">
         <span className="eyebrow">Contact Us</span>

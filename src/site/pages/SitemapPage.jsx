@@ -2,14 +2,18 @@ import { Link } from 'react-router';
 import Seo from '../components/Seo.jsx';
 import LegalLayout from '../components/LegalLayout.jsx';
 import { PAGE_META } from '../data/seoData.js';
+import { GUIDES } from '../data/guidesData.js';
 import { COURSE_PAGES } from '../seo/registry.js';
 
 export default function SitemapPage() {
   const links = [
     { to: '/', label: 'Home' },
     { to: '/about', label: 'About Us' },
+    { to: '/chennai', label: 'Chennai Branch (Pallavaram)' },
     { to: '/courses', label: 'IT Courses in Coimbatore' },
     ...COURSE_PAGES.map((c) => ({ to: c.path, label: c.name })),
+    { to: '/guides', label: 'IT Career & Course Guides' },
+    ...GUIDES.map((g) => ({ to: `/guides/${g.slug}`, label: g.h1 })),
     { to: '/services', label: 'Services' },
     { to: '/business-solutions', label: 'Business Solutions' },
     { to: '/learning-programs', label: 'Learning Programs' },

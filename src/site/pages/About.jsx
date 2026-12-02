@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { Link } from 'react-router';
 import { Container, Row, Col } from 'react-bootstrap';
 import GlareHover from '../components/GlareHover';
 import FeatureLine from '../components/FeatureLine';
@@ -6,7 +7,9 @@ import CountUp from '../components/CountUp';
 import Seo from '../components/Seo.jsx';
 import { contentApi } from '../api/contentApi.js';
 import { statsApi } from '../api/statsApi.js';
+import { COMPANY } from '../data/company.js';
 import { PARTNERS } from '../data/partners.js';
+import { seoPageSchemas } from '../seo/registry.js';
 import PageHero from '../components/PageHero';
 import GoogleReviews from '../components/GoogleReviews.jsx';
 
@@ -91,6 +94,7 @@ export default function About() {
         title="About Qaroo India | IT Training & Software Company"
         description="Qaroo India builds software, brands and digital campaigns, and runs career-focused IT training: 6,000+ students trained and 20+ MoUs with organisations."
         path="/about"
+        jsonLd={seoPageSchemas('/about')}
       />
       {/* Header */}
       <PageHero padding="80px 0 100px">
@@ -278,9 +282,60 @@ export default function About() {
             })}
           </div>
         </div>
+        {/* Offices, Official Profiles & Verification */}
+        <div className="mt-5 pt-5 reveal">
+          <p className="eyebrow">Offices &amp; Verification</p>
+          <h2 style={{ fontSize: '28px', marginBottom: '28px' }}>Our training centres, official profiles &amp; credential check</h2>
+          <Row className="g-4">
+            {COMPANY.offices.map((o) => (
+              <Col md={6} lg={4} key={o.id}>
+                <div className="eduact-card" style={{ height: '100%' }}>
+                  <h3 style={{ fontSize: '18px', marginBottom: '10px' }}>{o.title}</h3>
+                  <p style={{ fontSize: '14px', marginBottom: '8px' }}>
+                    {o.lines.join(' ')}{o.landmark ? ` (${o.landmark})` : ''}
+                  </p>
+                  <p style={{ fontSize: '13.5px', marginBottom: '10px', color: 'var(--eduact-base)', fontWeight: 700 }}>
+                    {o.phone || COMPANY.primaryPhone}
+                  </p>
+                  <Link to={o.id === 'chennai-office' ? '/chennai' : '/contact'} className="card-link">
+                    {o.id === 'chennai-office' ? 'Explore Chennai branch ->' : 'Visit Coimbatore office ->'}
+                  </Link>
+                </div>
+              </Col>
+            ))}
+            <Col md={12} lg={4}>
+              <div className="eduact-card" style={{ height: '100%', background: 'var(--eduact-soft2)' }}>
+                <h3 style={{ fontSize: '18px', marginBottom: '10px' }}>Official Channels &amp; Verification</h3>
+                <p style={{ fontSize: '13.5px', marginBottom: '12px' }}>
+                  Connect with {COMPANY.name} on our verified profiles or verify any student training certificate online.
+                </p>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: '12px' }}>
+                  {(COMPANY.sameAs || []).map((url) => (
+                    <a
+                      key={url}
+                      href={url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn-eduact"
+                      style={{ padding: '7px 14px', fontSize: '12.5px' }}
+                    >
+                      {url.includes('facebook') ? 'Facebook' : url.includes('instagram') ? 'Instagram' : 'Official Profile'}
+                    </a>
+                  ))}
+                </div>
+                <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', fontSize: '13.5px' }}>
+                  <Link to="/app/verify" className="card-link">Verify Certificate {'->'}</Link>
+                  <Link to="/guides" className="card-link">Career Guides {'->'}</Link>
+                </div>
+              </div>
+            </Col>
+          </Row>
+        </div>
       </Container>
 
-      <GoogleReviews heading="What Students & Clients Say About Us on Google" />
+      <div id="google-reviews">
+        <GoogleReviews heading="What Students & Clients Say About Us on Google" />
+      </div>
     </>
   );
 }

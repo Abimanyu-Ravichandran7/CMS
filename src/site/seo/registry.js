@@ -58,7 +58,12 @@ export function mergeProgram(fromDatabase, fromCode) {
 /* Addresses ----------------------------------------------------------------- */
 
 const COURSE_FOR_PROGRAM = {};
-const SERVICE_FOR_SOLUTION = {};
+const SERVICE_FOR_SOLUTION = {
+  // Duplicate legacy business-solutions consolidated into canonical /services/* pages.
+  'software-development': '/services/software-web-development',
+  'ui-ux-design': '/services/ui-ux-branding',
+  'ux-research': '/services/ui-ux-branding',
+};
 for (const [path, seo] of Object.entries(SEO_PAGES)) {
   if (!seo.internalSlug) continue;
   if (path.startsWith('/courses/')) COURSE_FOR_PROGRAM[seo.internalSlug] ??= path;

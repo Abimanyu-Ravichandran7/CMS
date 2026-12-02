@@ -13,21 +13,21 @@ const DEFAULT_FOOTER = {
   email: COMPANY.email,
   phones: [...COMPANY.phones],
   socials: [
-    { platform: 'instagram', url: '' },
+    { platform: 'instagram', url: 'https://www.instagram.com/qarootech/' },
     { platform: 'linkedin', url: '' },
-    { platform: 'facebook', url: '' },
+    { platform: 'facebook', url: 'https://www.facebook.com/qarootech/' },
     { platform: 'youtube', url: '' },
-    { platform: 'email', url: '' },
+    { platform: 'email', url: COMPANY.email },
   ],
-    copyright: 'All rights reserved.',
+  copyright: 'All rights reserved.',
   businessLinks: [
-    { label: 'CRM Solutions', path: '/business-solutions' },
-    { label: 'Digital Marketing', path: '/business-solutions' },
-    { label: 'Graphic Design', path: '/business-solutions' },
-    { label: 'Web Development', path: '/business-solutions' },
-    { label: 'Software Development', path: '/business-solutions' },
-    { label: 'UI/UX & UX Research', path: '/business-solutions' },
-    { label: 'Business Strategy', path: '/business-solutions' },
+    { label: 'Software & Web Development', path: '/services/software-web-development' },
+    { label: 'CRM Solutions', path: '/services/crm-solutions' },
+    { label: 'Digital Marketing', path: '/services/digital-marketing' },
+    { label: 'UI/UX & Branding', path: '/services/ui-ux-branding' },
+    { label: 'Business Strategy', path: '/services/business-strategy' },
+    { label: 'Chennai Branch', path: '/chennai' },
+    { label: 'Career Guides', path: '/guides' },
   ],
   learningLinks: [
     { label: 'Data Science & Analytics', path: '/courses/data-science-course-coimbatore' },
@@ -36,7 +36,7 @@ const DEFAULT_FOOTER = {
     { label: 'Cyber Security', path: '/courses/cyber-security-course-coimbatore' },
     { label: 'AI & Machine Learning', path: '/courses/ai-machine-learning-course-coimbatore' },
     { label: 'Graphic Design & Animation', path: '/courses/graphic-design-course-coimbatore' },
-    { label: 'Software Testing', path: '/learning-programs/software-testing' },
+    { label: 'Software Testing', path: '/courses/software-testing-course-coimbatore' },
   ],
   offices: COMPANY.offices.map((o) => ({ ...o })),
 };
@@ -116,7 +116,33 @@ export default function Footer() {
     contentApi.get('footer', { credentials: 'omit' }).then((res) => {
       const d = res?.data?.content?.data;
       if (d && Object.keys(d).length) {
-        setCfg((prev) => ({ ...prev, ...d }));
+        setCfg((prev) => {
+          const mergedSocials = DEFAULT_FOOTER.socials.map((def) => {
+            const over = Array.isArray(d.socials) ? d.socials.find((s) => s?.platform === def.platform && s?.url) : null;
+            return over || def;
+          });
+          const extraSocials = Array.isArray(d.socials)
+            ? d.socials.filter((s) => s?.url && !DEFAULT_FOOTER.socials.some((def) => def.platform === s.platform))
+            : [];
+          const cleanLinks = (list, fallback) =>
+            Array.isArray(list) && list.length
+              ? list.map((item) => ({
+                  ...item,
+                  path: item.path === '/learning-programs/software-testing'
+                    ? '/courses/software-testing-course-coimbatore'
+                    : item.path === '/business-solutions'
+                      ? fallback.find((f) => f.label.toLowerCase().includes((item.label || '').toLowerCase().split(' ')[0]))?.path || item.path
+                      : item.path,
+                }))
+              : fallback;
+          return {
+            ...prev,
+            ...d,
+            socials: [...mergedSocials, ...extraSocials],
+            businessLinks: cleanLinks(d.businessLinks, prev.businessLinks),
+            learningLinks: cleanLinks(d.learningLinks, prev.learningLinks),
+          };
+        });
       }
     }).catch(() => {});
   }, []);
@@ -286,6 +312,9 @@ export default function Footer() {
         }}>
           <span>&copy; 2026 <span style={{ color: '#fff', fontWeight: 600 }}>{cfg.brandName}</span> {cfg.copyright ? `- ${cfg.copyright}` : '. All rights reserved.'}</span>
           <span>
+            <Link to="/app/verify" style={{ color: 'inherit', textDecoration: 'none', marginRight: '10px' }}>Verify Certificate</Link>
+            <Link to="/chennai" style={{ color: 'inherit', textDecoration: 'none', marginRight: '10px' }}>Chennai</Link>
+            <Link to="/guides" style={{ color: 'inherit', textDecoration: 'none', marginRight: '10px' }}>Guides</Link>
             <Link to="/privacy-policy" style={{ color: 'inherit', textDecoration: 'none', marginRight: '10px' }}>Privacy Policy</Link>
             <Link to="/terms" style={{ color: 'inherit', textDecoration: 'none', marginRight: '10px' }}>Terms</Link>
             <Link to="/sitemap" style={{ color: 'inherit', textDecoration: 'none' }}>Sitemap</Link>

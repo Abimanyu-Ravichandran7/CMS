@@ -10,6 +10,7 @@
  */
 
 import { BUSINESS_SOLUTIONS } from '../../src/site/data/businessSolutions.js';
+import { GUIDES } from '../../src/site/data/guidesData.js';
 import { PROGRAMS } from '../../src/site/data/programs.js';
 import { PAGE_META, SEO_PAGES } from '../../src/site/data/seoData.js';
 import { ALL_PROGRAMS, canonicalPath, COURSE_PAGES, findProgram, redirectFor } from '../../src/site/seo/registry.js';
@@ -27,6 +28,13 @@ export function sitePages() {
   add('/', 'home', SEO_PAGES['/']);
   add('/about', 'about', SEO_PAGES['/about']);
   add('/contact', 'contact', SEO_PAGES['/contact']);
+  add('/chennai', 'chennai', SEO_PAGES['/chennai']);
+
+  add('/guides', 'guides-hub', SEO_PAGES['/guides']);
+  for (const guide of GUIDES) {
+    const route = `/guides/${guide.slug}`;
+    add(route, 'guide', SEO_PAGES[route], { guide });
+  }
 
   add('/courses', 'courses-hub', SEO_PAGES['/courses']);
   for (const c of COURSE_PAGES) {

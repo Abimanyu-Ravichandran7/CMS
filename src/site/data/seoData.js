@@ -6,14 +6,15 @@
 import { CAREERS_PAGE } from './careers.js';
 import { COMPANY } from './company.js';
 import { COURSE_SEO } from './coursePrograms.js';
+import { GUIDE_SEO } from './guidesData.js';
 
 const SITE = 'https://www.qaroo.in';
 
 export const SEO_PAGES = {
   '/': {
-    title: 'Qaroo India | IT Courses & Digital Solutions in Coimbatore',
-    description: 'Job-ready IT courses with internships and placement support, plus software, CRM and digital marketing for businesses. Offices in Coimbatore and Chennai.',
-    h1: 'IT Courses with Placement Support & Digital Solutions in Coimbatore',
+    title: 'Qaroo India | IT Courses & Software in Coimbatore & Chennai',
+    description: 'Job-ready IT courses with internships and dedicated placement support, plus software, CRM and digital marketing. Offices in Coimbatore and Chennai.',
+    h1: 'IT Courses & Digital Solutions in Coimbatore & Chennai',
     canonical: 'https://www.qaroo.in/',
     priority: '1.0',
     // The home page shows exactly these questions (pages/Home.jsx), and its
@@ -50,14 +51,36 @@ export const SEO_PAGES = {
     description: 'Qaroo India builds software, brands and digital campaigns, and runs career-focused IT training: 6,000+ students trained and 20+ MoUs with organisations.',
     h1: 'About Qaroo India Private Limited',
     canonical: 'https://www.qaroo.in/about',
-    priority: '0.6'
+    breadcrumb: 'About',
+    priority: '0.7',
+    breadcrumbs: [
+      { name: 'Home', item: 'https://www.qaroo.in/' },
+      { name: 'About', item: 'https://www.qaroo.in/about' }
+    ],
+    schema: {
+      '@type': 'AboutPage',
+      name: 'About Qaroo India Private Limited',
+      description: 'Qaroo India builds software, brands and digital campaigns, and runs career-focused IT training: 6,000+ students trained and 20+ MoUs with organisations.',
+      about: { '@id': 'https://www.qaroo.in/#organization' }
+    }
   },
   '/contact': {
     title: 'Contact Qaroo India | Coimbatore & Chennai Offices',
     description: 'Visit Qaroo at Sri Ram Towers, P.N.Palayam, Coimbatore (opp. LuLu Hypermarket) or Pallavaram, Chennai. Call +91 90439 27967 or email us.',
     h1: 'Contact Qaroo India',
     canonical: 'https://www.qaroo.in/contact',
-    priority: '0.6'
+    breadcrumb: 'Contact',
+    priority: '0.7',
+    breadcrumbs: [
+      { name: 'Home', item: 'https://www.qaroo.in/' },
+      { name: 'Contact', item: 'https://www.qaroo.in/contact' }
+    ],
+    schema: {
+      '@type': 'ContactPage',
+      name: 'Contact Qaroo India Private Limited',
+      description: 'Visit Qaroo at Sri Ram Towers, P.N.Palayam, Coimbatore (opp. LuLu Hypermarket) or Pallavaram, Chennai. Call +91 90439 27967 or email us.',
+      mainEntity: { '@id': 'https://www.qaroo.in/#organization' }
+    }
   },
   '/courses': {
     title: 'IT Courses in Coimbatore with Placement Support | Qaroo',
@@ -69,7 +92,13 @@ export const SEO_PAGES = {
     breadcrumbs: [
       { name: 'Home', item: 'https://www.qaroo.in/' },
       { name: 'Courses', item: 'https://www.qaroo.in/courses' }
-    ]
+    ],
+    schema: {
+      '@type': 'CollectionPage',
+      name: 'IT Courses in Coimbatore',
+      description: 'Data science, full stack, cyber security, AI & machine learning and UI/UX courses in Coimbatore with live projects, internships and placement support.',
+      provider: { '@id': 'https://www.qaroo.in/#organization' }
+    }
   },
   '/courses/data-science-course-coimbatore': {
     internalSlug: 'data-science-business-analytics',
@@ -87,7 +116,7 @@ export const SEO_PAGES = {
     ],
     faqs: [
       { q: 'Who is eligible to join the Data Science course in Coimbatore?', a: 'Graduates, students, and working professionals from any stream (Engineering, B.Sc, BCA, B.Com, MBA) with analytical interest can join. No prior programming background is required.' },
-      { q: 'Does this course include placement assistance?', a: 'Yes, Qaroo India provides 100% placement support, including resume workshops, mock technical interviews, and referrals to hiring companies in Coimbatore, Chennai, and Bangalore.' },
+      { q: 'Does this course include placement assistance?', a: 'Yes, Qaroo India provides dedicated placement support (backed by a 95% placement rate), including resume workshops, mock technical interviews, and referrals to hiring companies in Coimbatore, Chennai, and Bangalore.' },
       { q: 'Will I work on real-world projects and get an internship certificate?', a: 'Yes, learners build practical capstone projects with real datasets and receive an official internship completion certificate.' }
     ],
     schema: {
@@ -356,7 +385,13 @@ export const SEO_PAGES = {
     breadcrumbs: [
       { name: 'Home', item: 'https://www.qaroo.in/' },
       { name: 'Services', item: 'https://www.qaroo.in/services' }
-    ]
+    ],
+    schema: {
+      '@type': 'CollectionPage',
+      name: 'Digital Solutions for Businesses',
+      description: 'Custom software, web development, CRM, UI/UX and branding, digital marketing and strategy for businesses in Coimbatore, Chennai and across India.',
+      provider: { '@id': 'https://www.qaroo.in/#organization' }
+    }
   },
   '/services/software-web-development': {
     internalSlug: 'web-development',
@@ -526,7 +561,65 @@ export const SEO_PAGES = {
         { '@type': 'Country', name: 'India' }
       ]
     }
-  }
+  },
+  '/chennai': {
+    title: 'IT Courses & Software Services in Chennai | Pallavaram | Qaroo',
+    description: 'Qaroo India branch office in Pallavaram, Chennai: practical IT courses with placement support plus software, CRM and marketing. Visit No.13/4, Chavadi Street.',
+    h1: 'IT Courses & Digital Solutions in Pallavaram, Chennai',
+    canonical: 'https://www.qaroo.in/chennai',
+    breadcrumb: 'Chennai',
+    priority: '0.8',
+    breadcrumbs: [
+      { name: 'Home', item: 'https://www.qaroo.in/' },
+      { name: 'Chennai', item: 'https://www.qaroo.in/chennai' }
+    ],
+    faqs: [
+      {
+        q: 'Where is Qaroo India located in Chennai?',
+        a: `Our Chennai branch office is at ${COMPANY.offices[1].lines.join(' ')} in Pallavaram. You can reach us on ${COMPANY.chennaiPhone} or ${COMPANY.email}.`
+      },
+      {
+        q: 'Which IT courses can Chennai students join at Qaroo India?',
+        a: 'Chennai learners can join Full Stack Development (MERN), Data Science, Data Analytics, Python, Java, UI/UX Design, Cyber Security, Cloud Computing (AWS & Azure), Digital Marketing and Software Testing.'
+      },
+      {
+        q: 'Do you also offer software development and digital marketing in Chennai?',
+        a: 'Yes. Qaroo India builds custom web applications, CRM integrations, brand identity systems and local SEO campaigns for businesses across Chennai and Coimbatore.'
+      }
+    ],
+    schema: {
+      '@type': 'EducationalOrganization',
+      name: 'Qaroo India Private Limited — Chennai Branch',
+      description: 'IT training and digital solutions branch office at Pallavaram, Chennai.',
+      parentOrganization: { '@id': 'https://www.qaroo.in/#organization' },
+      location: { '@id': 'https://www.qaroo.in/#chennai-office' },
+      telephone: COMPANY.chennaiPhone,
+      email: COMPANY.email,
+      areaServed: [
+        { '@type': 'City', name: 'Chennai' },
+        { '@type': 'State', name: 'Tamil Nadu' }
+      ]
+    }
+  },
+  '/guides': {
+    title: 'IT Career Guides & Course Roadmaps | Qaroo India',
+    description: 'Practical career guides from Qaroo India: choosing IT courses after graduation, data science vs analytics, full stack tracks and Chennai or Coimbatore options.',
+    h1: 'IT Career & Course Guides',
+    canonical: 'https://www.qaroo.in/guides',
+    breadcrumb: 'Guides',
+    priority: '0.8',
+    breadcrumbs: [
+      { name: 'Home', item: 'https://www.qaroo.in/' },
+      { name: 'Guides', item: 'https://www.qaroo.in/guides' }
+    ],
+    schema: {
+      '@type': 'CollectionPage',
+      name: 'IT Career & Course Guides',
+      description: 'Practical career guides from Qaroo India: choosing IT courses after graduation, data science vs analytics, full stack tracks and Chennai or Coimbatore options.',
+      publisher: { '@id': 'https://www.qaroo.in/#organization' }
+    }
+  },
+  ...GUIDE_SEO,
 };
 
 // The course landing pages added for search: same shape as the hand-written

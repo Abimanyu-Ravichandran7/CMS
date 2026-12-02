@@ -867,6 +867,14 @@ export const COURSE_SEO = {
     h1: 'Cloud Computing Course in Coimbatore',
     breadcrumb: 'Cloud Computing',
   },
+  '/courses/software-testing-course-coimbatore': {
+    internalSlug: 'software-testing',
+    courseName: 'Software Testing Course',
+    title: 'Software Testing Course in Coimbatore | Selenium, JIRA | Qaroo',
+    description: 'Software testing course in Coimbatore: manual testing, test cases, JIRA defect tracking and Selenium automation, with hands-on QA projects and placement support.',
+    h1: 'Software Testing Course in Coimbatore',
+    breadcrumb: 'Software Testing',
+  },
 };
 
 /** Related courses, for the "Related courses" links on every course page. */
@@ -875,8 +883,8 @@ export const RELATED_COURSES = {
   '/courses/data-analyst-course-coimbatore': ['/courses/data-science-course-coimbatore', '/courses/python-course-coimbatore', '/courses/tally-course-coimbatore'],
   '/courses/ai-machine-learning-course-coimbatore': ['/courses/data-science-course-coimbatore', '/courses/python-course-coimbatore', '/courses/data-analyst-course-coimbatore'],
   '/courses/python-course-coimbatore': ['/courses/data-analyst-course-coimbatore', '/courses/data-science-course-coimbatore', '/courses/full-stack-developer-course-coimbatore'],
-  '/courses/full-stack-developer-course-coimbatore': ['/courses/web-designing-course-coimbatore', '/courses/java-course-coimbatore', '/courses/ui-ux-design-course-coimbatore'],
-  '/courses/java-course-coimbatore': ['/courses/full-stack-developer-course-coimbatore', '/courses/python-course-coimbatore', '/courses/web-designing-course-coimbatore'],
+  '/courses/full-stack-developer-course-coimbatore': ['/courses/web-designing-course-coimbatore', '/courses/java-course-coimbatore', '/courses/software-testing-course-coimbatore'],
+  '/courses/java-course-coimbatore': ['/courses/full-stack-developer-course-coimbatore', '/courses/python-course-coimbatore', '/courses/software-testing-course-coimbatore'],
   '/courses/web-designing-course-coimbatore': ['/courses/full-stack-developer-course-coimbatore', '/courses/ui-ux-design-course-coimbatore', '/courses/figma-course-coimbatore'],
   '/courses/ui-ux-design-course-coimbatore': ['/courses/figma-course-coimbatore', '/courses/graphic-design-course-coimbatore', '/courses/web-designing-course-coimbatore'],
   '/courses/figma-course-coimbatore': ['/courses/ui-ux-design-course-coimbatore', '/courses/graphic-design-course-coimbatore', '/courses/web-designing-course-coimbatore'],
@@ -889,4 +897,5 @@ export const RELATED_COURSES = {
   '/courses/azure-course-coimbatore': ['/courses/aws-course-coimbatore', '/courses/cloud-computing-course-coimbatore', '/courses/cyber-security-course-coimbatore'],
   '/courses/digital-marketing-course-coimbatore': ['/courses/graphic-design-course-coimbatore', '/courses/data-analyst-course-coimbatore', '/courses/ui-ux-design-course-coimbatore'],
   '/courses/tally-course-coimbatore': ['/courses/data-analyst-course-coimbatore', '/courses/digital-marketing-course-coimbatore', '/courses/python-course-coimbatore'],
+  '/courses/software-testing-course-coimbatore': ['/courses/full-stack-developer-course-coimbatore', '/courses/java-course-coimbatore', '/courses/python-course-coimbatore'],
 };

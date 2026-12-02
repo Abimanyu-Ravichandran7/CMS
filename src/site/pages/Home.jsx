@@ -17,9 +17,9 @@ import { BUSINESS_LINKS, LEARNING_LINKS } from '../data/catalog.js';
 
 const DEFAULT_HOME = {
   heroEyebrow: 'Coimbatore - Chennai',
-  heroTitle: 'IT Courses with Placement Support & Digital Solutions in Coimbatore',
+  heroTitle: 'IT Courses & Digital Solutions in Coimbatore & Chennai',
   heroDescription:
-    'Job-ready IT courses with internships and placement support, plus software, CRM and digital marketing for businesses. Offices in Coimbatore and Chennai.',
+    'Job-ready IT courses with internships and dedicated placement support, plus software, CRM and digital marketing. Offices in Coimbatore and Chennai.',
   buttons: [
     { text: 'Explore Business Solutions', link: '/services', style: 'yellow' },
     { text: 'Explore Learning Programs', link: '/courses', style: 'white' },
