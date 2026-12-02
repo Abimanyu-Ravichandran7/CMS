@@ -168,15 +168,15 @@ export const GUIDES = [
     category: 'Coimbatore & Chennai',
     published: '2026-12-01',
     readTime: '4 min read',
-    title: 'IT Courses & Placement Support in Pallavaram, Chennai | Qaroo',
-    h1: 'Training, Career Counselling and Business Solutions in Pallavaram, Chennai',
+    title: 'Qaroo Pallavaram, Chennai | Software & Live Online IT Guide',
+    h1: 'Business Solutions & Live Online IT Training Enquiries — Pallavaram, Chennai',
     description:
-      'Explore IT courses and software services at Qaroo India Pallavaram, Chennai: hands-on training, classroom or online batches, MoUs and career support.',
-    intro: `Alongside our Head Office at Lakshmi Mills Junction, Coimbatore, ${COMPANY.name} operates our Branch Office at ${COMPANY.offices[1].lines.join(' ')} — giving learners and companies across South Chennai direct access to both divisions.`,
+      'Explore Qaroo India Pallavaram, Chennai: software, CRM & SEO for Chennai businesses, plus live online IT courses in Tamil & English led from Coimbatore.',
+    intro: `Alongside our Head Office and classroom training centre at Lakshmi Mills Junction, Coimbatore, ${COMPANY.name} operates our Branch Office at ${COMPANY.offices[1].lines.join(' ')} — connecting Chennai businesses and learners with our teams.`,
     sections: [
       {
-        heading: 'Local support in South Chennai plus Hybrid Live Batches',
-        body: `Students in Pallavaram, Chromepet, Guindy, Tambaram and Velachery can connect directly with our Chennai branch office on ${COMPANY.chennaiPhone} or learn in small classroom and interactive online batches running 2 hours daily from Monday to Saturday.`,
+        heading: 'Live Online IT Classes for Chennai & Tamil Nadu Learners',
+        body: `All classroom batches run at our Coimbatore head office (near Gandhipuram and Peelamedu). Students in Pallavaram, Chromepet, Tambaram, Guindy and across Chennai join live online classes in Tamil & English, 2 hours daily Monday to Saturday, and can contact our Chennai office on ${COMPANY.chennaiPhone} for free career counselling and demo scheduling.`,
       },
       {
         heading: 'Industry-Aligned Courses with Portfolio & Interview Preparation',
@@ -184,13 +184,13 @@ export const GUIDES = [
       },
       {
         heading: 'Software, CRM & Digital Marketing for Chennai Businesses',
-        body: 'Local businesses and startups in Chennai also partner with Qaroo India for custom web applications, CRM setup (Salesforce, HubSpot, Zoho or bespoke tools), UI/UX branding and SEO/lead-generation campaigns.',
+        body: 'Businesses and startups in Pallavaram, Chromepet, Tambaram and across Chennai partner with Qaroo India for custom web applications, CRM setup (Salesforce, HubSpot, Zoho or bespoke tools), UI/UX branding and SEO/lead-generation campaigns.',
       },
     ],
     takeaways: [
       `Chennai Branch: ${COMPANY.offices[1].lines.join(' ')} · Phone: ${COMPANY.chennaiPhone}.`,
-      `Head Office: ${COMPANY.offices[0].lines.join(' ')} (${COMPANY.offices[0].landmark}) · Phone: ${COMPANY.primaryPhone}.`,
-      'Open Monday to Saturday, 9:00 AM to 6:00 PM IST for counselling, batch enquiries and business project consultations.',
+      `Head Office & Classroom Centre: ${COMPANY.offices[0].lines.join(' ')} (${COMPANY.offices[0].landmark}, near Gandhipuram & Peelamedu) · Phone: ${COMPANY.primaryPhone}.`,
+      `Open ${COMPANY.hours.days}, ${COMPANY.hours.time} for free career counselling, live online batch enquiries and business consultations.`,
     ],
     relatedCourses: [
       '/courses/full-stack-developer-course-coimbatore',

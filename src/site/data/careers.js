@@ -127,9 +127,9 @@ export const CAREERS_PAGE = {
     'Whether you are a fresher searching for your first software job, an IT graduate looking for a trainee opportunity, a student searching for an internship, or a professional looking for your next opportunity, Qaroo provides opportunities to learn, contribute, and grow.',
   ctaLabel: 'Start Your Career Journey',
 
-  seoTitle: 'Qaroo Careers | Software Jobs, IT Jobs & Fresher Opportunities',
+  seoTitle: 'Qaroo Careers Coimbatore | IT Jobs, Freshers & Internships',
   seoDescription:
-    'Explore Qaroo careers including software developer jobs, IT operations trainee roles, software trainee jobs, internships, Tally trainee positions and entry-level opportunities for freshers.',
+    'Careers at Qaroo India Coimbatore: software developer vacancies, IT trainee roles, internships & entry-level jobs for freshers at Sri Ram Towers, P.N. Palayam.',
   seoKeywords: [
     'Qaroo careers',
     'Qaroo jobs',

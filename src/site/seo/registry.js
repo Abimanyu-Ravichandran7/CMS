@@ -347,7 +347,7 @@ export function courseSchema(pathname, seo, program, facts, reviews = reviewsFor
     '@id': `${url}#course`,
     name: seo?.h1 || program?.pageName,
     description: seo?.description || program?.shortDescription,
-    inLanguage: 'en',
+    inLanguage: ['en', 'ta'],
     ...base,
     url,
     ...(weeks ? { timeRequired: `P${weeks}W` } : {}),

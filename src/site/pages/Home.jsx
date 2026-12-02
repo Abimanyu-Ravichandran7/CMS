@@ -552,7 +552,9 @@ export default function Home() {
               <p className="eyebrow">Visit us</p>
               <h2 style={{ fontSize: '26px' }}>Coimbatore &amp; Chennai Offices</h2>
             </div>
-            <p className="desc">Open {COMPANY.hours.days}, {COMPANY.hours.time}.</p>
+            <p className="desc">
+              Open {COMPANY.hours.days}, {COMPANY.hours.time}. Classes in Tamil &amp; English &middot; Free career counselling &amp; demo class.
+            </p>
           </div>
           <Row className="g-4 reveal">
             {COMPANY.offices.map((office) => (
@@ -560,7 +562,12 @@ export default function Home() {
                 <div className="eduact-card" style={{ height: '100%' }}>
                   <h3 style={{ fontSize: '19px', marginBottom: '10px' }}>{office.title}</h3>
                   <p style={{ fontSize: '14.5px', marginBottom: '10px' }}>
-                    {office.lines.join(' ')}{office.landmark ? ` (${office.landmark})` : ''}
+                    {office.lines.join(' ')}
+                    {office.id === 'coimbatore-office'
+                      ? ` (${office.landmark}, near Gandhipuram & Peelamedu)`
+                      : office.landmark
+                        ? ` (${office.landmark})`
+                        : ''}
                   </p>
                   <p style={{ fontSize: '14px', marginBottom: '8px', fontWeight: 700, color: 'var(--eduact-base)' }}>
                     {office.id === 'coimbatore-office'

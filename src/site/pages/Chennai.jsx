@@ -19,10 +19,10 @@ const CHENNAI_FEATURED_COURSES = [
 ];
 
 const CHENNAI_SERVICES = [
-  { title: 'Software & Web Development', path: '/services/software-web-development', desc: 'Custom web portals, SaaS apps and internal tools engineered for businesses in Chennai.' },
-  { title: 'CRM Solutions', path: '/services/crm-solutions', desc: 'Zoho, Salesforce, HubSpot and bespoke sales CRM implementation and team onboarding.' },
-  { title: 'Digital Marketing & SEO', path: '/services/digital-marketing', desc: 'Local SEO, search ads and lead-generation campaigns measured against real business enquiries.' },
-  { title: 'UI/UX & Brand Identity', path: '/services/ui-ux-branding', desc: 'Product UX, Figma design systems, brand guidelines and visual collateral.' },
+  { title: 'Software & Web Development', path: '/services/software-web-development', desc: 'Custom web portals, mobile apps, ecommerce, SaaS apps and internal tools for businesses in Pallavaram, Chromepet, Tambaram and Chennai.' },
+  { title: 'CRM Solutions', path: '/services/crm-solutions', desc: 'Zoho, Salesforce, HubSpot and bespoke sales CRM implementation and team onboarding across South Chennai.' },
+  { title: 'Digital Marketing & SEO', path: '/services/digital-marketing', desc: 'Local SEO, search ads and lead-generation campaigns for Chennai businesses measured against real enquiries.' },
+  { title: 'UI/UX & Brand Identity', path: '/services/ui-ux-branding', desc: 'Product UX, Figma design systems, logo design, brand guidelines and visual collateral.' },
 ];
 
 export default function Chennai() {
@@ -47,11 +47,11 @@ export default function Chennai() {
         <h1 style={{ fontFamily: 'var(--heading-font)', fontWeight: 800, color: '#fff', fontSize: 'clamp(30px, 4.5vw, 50px)', maxWidth: '760px', marginBottom: '16px' }}>
           {seo.h1}
         </h1>
-        <p style={{ color: 'rgba(255,255,255,0.8)', fontSize: '16px', maxWidth: '640px', marginBottom: '24px' }}>
-          Career-ready IT courses with practical projects and dedicated placement support, plus custom software, CRM and digital marketing from our Pallavaram office.
+        <p style={{ color: 'rgba(255,255,255,0.8)', fontSize: '16px', maxWidth: '660px', marginBottom: '24px' }}>
+          Custom software, CRM and digital marketing from our Pallavaram office (serving Chromepet, Tambaram &amp; Chennai), plus free career counselling and live online IT course enquiries led by our Coimbatore centre in Tamil &amp; English.
         </p>
         <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
-          <Link to="/contact" className="btn-eduact btn-eduact-yellow">Enquire for Chennai Batches</Link>
+          <Link to="/contact" className="btn-eduact btn-eduact-yellow">Enquire About Live Online or Services</Link>
           <a href={`tel:${COMPANY.chennaiPhone.replace(/[^+\d]/g, '')}`} className="btn-eduact" style={{ background: 'rgba(255,255,255,0.14)', color: '#fff', border: '1px solid rgba(255,255,255,0.28)' }}>
             Call Chennai: {COMPANY.chennaiPhone}
           </a>
@@ -66,7 +66,7 @@ export default function Chennai() {
                 <span className="eyebrow" style={{ marginBottom: '8px' }}>South Chennai Branch</span>
                 <h2 style={{ fontSize: '24px', marginBottom: '12px' }}>{office.title}</h2>
                 <p style={{ fontSize: '15px', marginBottom: '12px', color: 'var(--eduact-black)' }}>
-                  {office.lines.join(' ')}
+                  {office.lines.join(' ')} &middot; Serving Pallavaram, Chromepet, Tambaram &amp; South Chennai
                 </p>
                 <p style={{ fontSize: '14px', marginBottom: '8px' }}>
                   <strong>Phone:</strong>{' '}
@@ -88,9 +88,9 @@ export default function Chennai() {
             <Col lg={6}>
               <div className="eduact-card" style={{ height: '100%', background: 'var(--eduact-soft2)' }}>
                 <span className="eyebrow" style={{ marginBottom: '8px' }}>One Team &middot; Two Cities</span>
-                <h2 style={{ fontSize: '24px', marginBottom: '12px' }}>Connected to Our Coimbatore Engineering &amp; Training Hub</h2>
+                <h2 style={{ fontSize: '24px', marginBottom: '12px' }}>Connected to Our Coimbatore Training &amp; Engineering Hub</h2>
                 <p style={{ fontSize: '14.5px', marginBottom: '14px' }}>
-                  {COMPANY.name} operates both our Head Office ({headOffice.lines.join(' ')}) and our Pallavaram, Chennai branch as one team — with 20+ college and institutional MoUs, 12+ CSR initiatives and a 95% placement rate.
+                  Classroom IT training runs at our Coimbatore Head Office ({headOffice.lines.join(' ')}, {headOffice.landmark}, near Gandhipuram &amp; Peelamedu). Chennai learners join via live online classes in Tamil &amp; English, backed by free career counselling, 20+ college MoUs and a 95% placement rate.
                 </p>
                 <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
                   <Link to="/mou-directory" className="btn-eduact">View MoU Directory</Link>
@@ -101,8 +101,11 @@ export default function Chennai() {
           </Row>
 
           <div className="mb-5">
-            <span className="eyebrow">Career Training</span>
-            <h2 style={{ fontSize: '28px', marginBottom: '20px' }}>Popular IT Courses for Chennai Learners</h2>
+            <span className="eyebrow">Live Online Training (Tamil &amp; English)</span>
+            <h2 style={{ fontSize: '28px', marginBottom: '10px' }}>IT Courses Available Live Online for Chennai Learners</h2>
+            <p style={{ fontSize: '14.5px', color: 'var(--eduact-text)', marginBottom: '20px', maxWidth: '720px' }}>
+              While offline classroom batches run in Coimbatore, students across Pallavaram, Chromepet, Tambaram and Chennai attend live online classes with trainer guidance, real-world projects, certificates and placement support.
+            </p>
             <Row className="g-4">
               {CHENNAI_FEATURED_COURSES.map((path) => {
                 const c = COURSE_SEO[path];

@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { safeHref } from '../utils/safeHref.js';
 import { Link } from 'react-router';
-import { Container, Row, Col } from 'react-bootstrap';
+import { Container, Row, Col, Accordion } from 'react-bootstrap';
 import Stepper, { Step } from '../components/Stepper';
 import Seo from '../components/Seo.jsx';
 import { Shimmer, EmptyState, ErrorState } from '../components/ui/States';
@@ -11,6 +11,7 @@ import { placementApi } from '../api/placementApi.js';
 import PlacementShowcase from '../components/PlacementShowcase.jsx';
 import TiltCard from '../components/TiltCard.jsx';
 import PageHero from '../components/PageHero';
+import { COMPANY } from '../data/company.js';
 import { SEO_PAGES } from '../data/seoData.js';
 import { PROGRAMS } from '../data/programs.js';
 import { COURSE_PAGES, programPath, seoPageSchemas } from '../seo/registry.js';
@@ -262,10 +263,61 @@ export default function LearningPrograms({ isCourseHub = true }) {
 
         <PlacementShowcase placements={placements} loading={placementsLoading} />
 
+        {/* Learning modes, nearby towns, languages & Visit us */}
+        <div className="mt-5 pt-4 reveal">
+          <p className="eyebrow">Classroom &amp; Live Online</p>
+          <h2 style={{ fontSize: '26px', marginBottom: '20px' }}>How to Join &amp; Visit Us</h2>
+          <Row className="g-4">
+            <Col md={6}>
+              <div className="eduact-card" style={{ height: '100%' }}>
+                <span className="idx">Learning Modes &amp; Languages</span>
+                <h3 style={{ fontSize: '19px', marginBottom: '10px' }}>Classes in Tamil &amp; English</h3>
+                <p style={{ fontSize: '14.5px', marginBottom: '10px' }}>
+                  Attend classroom training at our Coimbatore centre or join live online classes with trainer support, hands-on projects and placement assistance.
+                </p>
+                <p style={{ fontSize: '14px', margin: 0, color: 'var(--eduact-text)' }}>
+                  Students from Tiruppur, Erode and Pollachi join at our Coimbatore centre or live online.
+                </p>
+              </div>
+            </Col>
+            <Col md={6}>
+              <div className="eduact-card" style={{ height: '100%' }}>
+                <span className="idx">Visit Us &middot; Free Career Counselling</span>
+                <h3 style={{ fontSize: '19px', marginBottom: '10px' }}>Coimbatore Training Centre</h3>
+                <p style={{ fontSize: '14.5px', marginBottom: '10px' }}>
+                  {COMPANY.offices[0].lines.join(' ')} ({COMPANY.offices[0].landmark}, near Gandhipuram and Peelamedu).
+                </p>
+                <p style={{ fontSize: '14px', margin: 0 }}>
+                  Free career counselling &amp; free demo class available &middot; Call{' '}
+                  <a href={`tel:${COMPANY.primaryPhone.replace(/[^+\d]/g, '')}`} style={{ color: 'var(--eduact-base)', fontWeight: 700, textDecoration: 'none' }}>
+                    {COMPANY.primaryPhone}
+                  </a>
+                </p>
+              </div>
+            </Col>
+          </Row>
+        </div>
+
+        {/* Courses FAQ */}
+        {Array.isArray(meta.faqs) && meta.faqs.length > 0 && (
+          <div className="mt-5 pt-4 reveal" style={{ maxWidth: '860px', marginInline: 'auto' }}>
+            <p className="eyebrow">FAQ</p>
+            <h2 style={{ fontSize: '26px', marginBottom: '20px' }}>Frequently asked questions</h2>
+            <Accordion defaultActiveKey="0" style={{ borderRadius: '14px', overflow: 'hidden' }}>
+              {meta.faqs.map((f, i) => (
+                <Accordion.Item eventKey={String(i)} key={f.q}>
+                  <Accordion.Header>{f.q}</Accordion.Header>
+                  <Accordion.Body style={{ fontSize: '14.5px', color: 'var(--eduact-text)' }}>{f.a}</Accordion.Body>
+                </Accordion.Item>
+              ))}
+            </Accordion>
+          </div>
+        )}
+
         <div className="mt-5 pt-4 reveal text-center">
-          <p className="eyebrow">Ready to upskill?</p>
+          <p className="eyebrow">Free Career Counselling &amp; Demo Class</p>
           <h2 style={{ fontSize: '24px', marginBottom: '20px' }}>Request the full curriculum.</h2>
-          <Link to="/contact" className="btn-eduact">Request Course Details</Link>
+          <Link to="/contact" className="btn-eduact">Book Free Demo &amp; Course Details</Link>
         </div>
 
         {links.length > 0 && (

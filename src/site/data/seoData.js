@@ -13,7 +13,7 @@ const SITE = 'https://www.qaroo.in';
 export const SEO_PAGES = {
   '/': {
     title: 'IT Courses & Software Services in Coimbatore & Chennai | Qaroo',
-    description: 'Job-ready IT courses with internships and dedicated placement support, plus software, CRM and digital marketing. Offices in Coimbatore and Chennai.',
+    description: 'Qaroo India (Coimbatore & Chennai): classroom & live online IT courses in Tamil & English with placement support, plus software, CRM & digital marketing.',
     h1: 'IT Courses & Digital Solutions in Coimbatore & Chennai',
     canonical: 'https://www.qaroo.in/',
     priority: '1.0',
@@ -22,15 +22,15 @@ export const SEO_PAGES = {
     faqs: [
       {
         q: 'What services and programs does Qaroo India offer?',
-        a: 'Qaroo India runs two divisions: career-ready IT courses in Coimbatore (data science, data analytics, full stack development, Python, Java, AI and machine learning, UI/UX design, cyber security and ethical hacking, cloud computing, digital marketing, graphic design, 3D animation and Tally) and digital solutions for businesses (software development, CRM systems, digital marketing, UI/UX and branding, and business consulting).'
+        a: 'Qaroo India runs two divisions: career-ready IT courses in Coimbatore and via live online classes in Tamil & English (data science, data analytics, full stack development, Python, Java, AI and machine learning, UI/UX design, cyber security and ethical hacking, cloud computing, digital marketing, graphic design, 3D animation, software testing and Tally) and digital solutions for businesses (software development, CRM systems, digital marketing, UI/UX and branding, and business consulting).'
       },
       {
         q: 'Where are Qaroo India offices located?',
-        a: `Our head office is at ${COMPANY.offices[0].address.street}, ${COMPANY.offices[0].address.locality} ${COMPANY.offices[0].address.postalCode}${COMPANY.offices[0].landmark ? ` (${COMPANY.offices[0].landmark.toLowerCase()})` : ''}. Our branch office is at ${COMPANY.offices[1].address.street}, ${COMPANY.offices[1].address.locality} ${COMPANY.offices[1].address.postalCode}.`
+        a: `Our head office and classroom training centre is at ${COMPANY.offices[0].address.street}, ${COMPANY.offices[0].address.locality} ${COMPANY.offices[0].address.postalCode} (${COMPANY.offices[0].landmark.toLowerCase()}, near Gandhipuram and Peelamedu). Our Chennai branch office is at ${COMPANY.offices[1].address.street}, ${COMPANY.offices[1].address.locality} ${COMPANY.offices[1].address.postalCode} for business solutions and live online batch enquiries.`
       },
       {
         q: 'Do your IT training programs provide placement support?',
-        a: 'Yes. Backed by a 95% placement rate and 20+ institutional MoUs, Qaroo India provides placement support for every student: resume preparation, mock interviews and interview referrals.'
+        a: 'Yes. Backed by a 95% placement rate and 20+ institutional MoUs, Qaroo India provides placement support for every student: resume preparation, mock interviews and interview referrals, plus free career counselling and a free demo class.'
       },
       {
         q: 'Do you work with businesses and train individuals at the same time?',
@@ -84,7 +84,7 @@ export const SEO_PAGES = {
   },
   '/courses': {
     title: 'IT Courses in Coimbatore with Placement Support | Qaroo',
-    description: 'Data science, full stack, cyber security, AI & machine learning and UI/UX courses in Coimbatore with live projects, internships and placement support.',
+    description: 'IT courses in Coimbatore (classroom & live online, Tamil & English): Data Science, Full Stack, Python, Java, UI/UX, AWS, Tally with placement support.',
     h1: 'IT Courses in Coimbatore',
     canonical: 'https://www.qaroo.in/courses',
     breadcrumb: 'Courses',
@@ -93,10 +93,28 @@ export const SEO_PAGES = {
       { name: 'Home', item: 'https://www.qaroo.in/' },
       { name: 'Courses', item: 'https://www.qaroo.in/courses' }
     ],
+    faqs: [
+      {
+        q: 'Are IT courses available both in Coimbatore and live online?',
+        a: `Yes. Classroom batches run at our head office (${COMPANY.offices[0].lines.join(' ')}, ${COMPANY.offices[0].landmark}, near Gandhipuram and Peelamedu). Students from Tiruppur, Erode, Pollachi, Chennai and across India join at our Coimbatore centre or through live online classes.`
+      },
+      {
+        q: 'What languages are the classes taught in?',
+        a: 'Classes are taught in Tamil & English so freshers, beginners, non-IT graduates (B.Com, B.Sc, BBA, BA) and working professionals learn concepts clearly.'
+      },
+      {
+        q: 'Do you offer short term certificate courses and internships?',
+        a: 'Yes. Programmes run from 6 to 20 weeks (2 hours daily, Monday to Saturday) with hands-on projects, completion and internship certificates, resume preparation, mock interviews and placement support.'
+      },
+      {
+        q: 'What is the fee structure and can I attend a free demo class?',
+        a: `Call ${COMPANY.primaryPhone} or WhatsApp ${COMPANY.whatsapp} for current course fees and batch timings. Free career counselling, a free demo class and interest-free EMI options are available.`
+      }
+    ],
     schema: {
       '@type': 'CollectionPage',
       name: 'IT Courses in Coimbatore',
-      description: 'Data science, full stack, cyber security, AI & machine learning and UI/UX courses in Coimbatore with live projects, internships and placement support.',
+      description: 'IT courses in Coimbatore (classroom & live online, Tamil & English): Data Science, Full Stack, Python, Java, UI/UX, AWS, Tally with placement support.',
       provider: { '@id': 'https://www.qaroo.in/#organization' }
     }
   },
@@ -104,7 +122,7 @@ export const SEO_PAGES = {
     internalSlug: 'data-science-business-analytics',
     courseName: 'Data Science Course',
     title: 'Data Science Course in Coimbatore with Placement | Qaroo',
-    description: 'Hands-on data science course in Coimbatore covering Python, machine learning and analytics, with live projects, internship and placement support.',
+    description: 'Data science course in Coimbatore (classroom & live online, Tamil & English): Python, ML and analytics, with live projects, internship & placement support.',
     h1: 'Data Science Course in Coimbatore',
     canonical: 'https://www.qaroo.in/courses/data-science-course-coimbatore',
     breadcrumb: 'Data Science',
@@ -122,9 +140,9 @@ export const SEO_PAGES = {
     schema: {
       '@type': 'Course',
       name: 'Data Science Course in Coimbatore',
-      description: 'Hands-on data science course in Coimbatore covering Python, machine learning and analytics, with live projects, internship and placement support.',
+      description: 'Data science course in Coimbatore (classroom & live online, Tamil & English): Python, ML and analytics, with live projects, internship & placement support.',
       url: 'https://www.qaroo.in/courses/data-science-course-coimbatore',
-      inLanguage: 'en',
+      inLanguage: ['en', 'ta'],
       courseCode: 'QAR-DS-101',
       educationalCredentialAwarded: 'Certification in Data Science & Business Analytics',
       provider: {
@@ -151,7 +169,7 @@ export const SEO_PAGES = {
     internalSlug: 'full-stack-development',
     courseName: 'Full Stack Developer Course',
     title: 'Full Stack Developer Course in Coimbatore | MERN Stack | Qaroo',
-    description: 'Become a full stack developer: front end, back end and databases through real projects, with internship and placement support. Classes in Coimbatore.',
+    description: 'Full stack MERN developer course in Coimbatore (classroom & live online, Tamil & English) with front end, back end, projects, internship & placement support.',
     h1: 'Full Stack Developer Course in Coimbatore',
     canonical: 'https://www.qaroo.in/courses/full-stack-developer-course-coimbatore',
     breadcrumb: 'Full Stack Development',
@@ -170,9 +188,9 @@ export const SEO_PAGES = {
     schema: {
       '@type': 'Course',
       name: 'Full Stack Developer Course in Coimbatore',
-      description: 'Become a full stack developer: front end, back end and databases through real projects, with internship and placement support. Classes in Coimbatore.',
+      description: 'Full stack MERN developer course in Coimbatore (classroom & live online, Tamil & English) with front end, back end, projects, internship & placement support.',
       url: 'https://www.qaroo.in/courses/full-stack-developer-course-coimbatore',
-      inLanguage: 'en',
+      inLanguage: ['en', 'ta'],
       courseCode: 'QAR-FSD-102',
       educationalCredentialAwarded: 'Certification in Full Stack Development',
       provider: {
@@ -199,7 +217,7 @@ export const SEO_PAGES = {
     internalSlug: 'cyber-security-ethical-hacking',
     courseName: 'Cyber Security Course',
     title: 'Cyber Security Course in Coimbatore | Qaroo',
-    description: 'Cyber security course in Coimbatore covering network security, ethical hacking and practical labs, with internship and placement support from Qaroo.',
+    description: 'Cyber security course in Coimbatore (classroom & live online, Tamil & English): network security, ethical hacking labs, internship & placement support.',
     h1: 'Cyber Security Course in Coimbatore',
     canonical: 'https://www.qaroo.in/courses/cyber-security-course-coimbatore',
     breadcrumb: 'Cyber Security',
@@ -217,9 +235,9 @@ export const SEO_PAGES = {
     schema: {
       '@type': 'Course',
       name: 'Cyber Security Course in Coimbatore',
-      description: 'Cyber security course in Coimbatore covering network security, ethical hacking and practical labs, with internship and placement support from Qaroo.',
+      description: 'Cyber security course in Coimbatore (classroom & live online, Tamil & English): network security, ethical hacking labs, internship & placement support.',
       url: 'https://www.qaroo.in/courses/cyber-security-course-coimbatore',
-      inLanguage: 'en',
+      inLanguage: ['en', 'ta'],
       courseCode: 'QAR-SEC-103',
       educationalCredentialAwarded: 'Certification in Cyber Security & Ethical Hacking',
       provider: {
@@ -246,7 +264,7 @@ export const SEO_PAGES = {
     internalSlug: 'ai-machine-learning',
     courseName: 'AI & Machine Learning Course',
     title: 'AI & Machine Learning Course in Coimbatore | Qaroo',
-    description: 'Learn artificial intelligence and machine learning with Python through real projects. Classroom course in Coimbatore with internship and placement support.',
+    description: 'AI & machine learning course in Coimbatore (classroom & live online, Tamil & English) with Python, real projects, internship & placement support.',
     h1: 'AI & Machine Learning Course in Coimbatore',
     canonical: 'https://www.qaroo.in/courses/ai-machine-learning-course-coimbatore',
     breadcrumb: 'AI & Machine Learning',
@@ -264,9 +282,9 @@ export const SEO_PAGES = {
     schema: {
       '@type': 'Course',
       name: 'AI & Machine Learning Course in Coimbatore',
-      description: 'Learn artificial intelligence and machine learning with Python through real projects. Classroom course in Coimbatore with internship and placement support.',
+      description: 'AI & machine learning course in Coimbatore (classroom & live online, Tamil & English) with Python, real projects, internship & placement support.',
       url: 'https://www.qaroo.in/courses/ai-machine-learning-course-coimbatore',
-      inLanguage: 'en',
+      inLanguage: ['en', 'ta'],
       courseCode: 'QAR-AIML-104',
       educationalCredentialAwarded: 'Certification in Artificial Intelligence & Machine Learning',
       provider: {
@@ -293,7 +311,7 @@ export const SEO_PAGES = {
     internalSlug: 'ui-ux-design',
     courseName: 'UI/UX Design Course',
     title: 'UI/UX Design Course in Coimbatore | Qaroo',
-    description: 'UI/UX design course in Coimbatore: user research, wireframes, prototypes and Figma, ending with a portfolio, internship and placement support.',
+    description: 'UI/UX design course in Coimbatore (classroom & live online, Tamil & English): user research, wireframes, Figma prototypes, portfolio & placement support.',
     h1: 'UI/UX Design Course in Coimbatore',
     canonical: 'https://www.qaroo.in/courses/ui-ux-design-course-coimbatore',
     breadcrumb: 'UI/UX Design',
@@ -311,9 +329,9 @@ export const SEO_PAGES = {
     schema: {
       '@type': 'Course',
       name: 'UI/UX Design Course in Coimbatore',
-      description: 'UI/UX design course in Coimbatore: user research, wireframes, prototypes and Figma, ending with a portfolio, internship and placement support.',
+      description: 'UI/UX design course in Coimbatore (classroom & live online, Tamil & English): user research, wireframes, Figma prototypes, portfolio & placement support.',
       url: 'https://www.qaroo.in/courses/ui-ux-design-course-coimbatore',
-      inLanguage: 'en',
+      inLanguage: ['en', 'ta'],
       courseCode: 'QAR-UIUX-105',
       educationalCredentialAwarded: 'Certification in UI/UX Product Design',
       provider: {
@@ -340,7 +358,7 @@ export const SEO_PAGES = {
     internalSlug: 'digital-marketing',
     courseName: 'Digital Marketing Course',
     title: 'Digital Marketing Course in Coimbatore with Placement | Qaroo',
-    description: 'Master SEO, Google Ads, social media marketing, content strategy, and performance analytics with hands-on campaigns and placement support.',
+    description: 'Digital marketing course in Coimbatore (classroom & live online, Tamil & English): SEO, Google Ads, social media, live campaigns & placement support.',
     h1: 'Digital Marketing Course in Coimbatore',
     canonical: 'https://www.qaroo.in/courses/digital-marketing-course-coimbatore',
     breadcrumb: 'Digital Marketing Course',
@@ -357,9 +375,9 @@ export const SEO_PAGES = {
     schema: {
       '@type': 'Course',
       name: 'Digital Marketing Course in Coimbatore',
-      description: 'Master SEO, Google Ads, social media marketing, content strategy, and performance analytics with hands-on campaigns and placement support.',
+      description: 'Digital marketing course in Coimbatore (classroom & live online, Tamil & English): SEO, Google Ads, social media, live campaigns & placement support.',
       url: 'https://www.qaroo.in/courses/digital-marketing-course-coimbatore',
-      inLanguage: 'en',
+      inLanguage: ['en', 'ta'],
       courseCode: 'QAR-DM-106',
       educationalCredentialAwarded: 'Certification in Digital Marketing & Growth Analytics',
       provider: {
@@ -396,8 +414,8 @@ export const SEO_PAGES = {
   '/services/software-web-development': {
     internalSlug: 'web-development',
     serviceType: 'Software and web development',
-    title: 'Software & Web Development Company in Coimbatore | Qaroo',
-    description: 'Custom software, websites and web apps built around your requirements by Qaroo India\'s development team in Coimbatore. Tell us about your project.',
+    title: 'Website & Software Development Company in Coimbatore | Qaroo',
+    description: 'Custom software, mobile apps, ecommerce and website development company in Coimbatore & Chennai, built for your business workflow by Qaroo India.',
     h1: 'Software & Web Development in Coimbatore',
     canonical: 'https://www.qaroo.in/services/software-web-development',
     breadcrumb: 'Software & Web Development',
@@ -408,15 +426,15 @@ export const SEO_PAGES = {
       { name: 'Software & Web Development', item: 'https://www.qaroo.in/services/software-web-development' }
     ],
     faqs: [
-      { q: 'What types of software does Qaroo India develop?', a: 'We build custom web applications, SaaS platforms, enterprise portals, e-commerce stores, and internal business tools tailored to your operational requirements.' },
-      { q: 'Where is your software development team located?', a: 'Our primary engineering hub is located at Sri Ram Towers, P.N. Palayam, Coimbatore, with branch presence in Chennai.' },
+      { q: 'What types of software does Qaroo India develop?', a: 'We build custom web applications, mobile apps, SaaS platforms, enterprise portals, e-commerce websites, and internal business tools tailored to your operational requirements.' },
+      { q: 'Where is your software development team located?', a: 'Our primary engineering hub is located at Sri Ram Towers, P.N. Palayam, Coimbatore (near Gandhipuram and Peelamedu), with our branch office in Pallavaram, Chennai.' },
       { q: 'Do you provide ongoing support and maintenance after launch?', a: 'Yes, we offer comprehensive post-launch SLA support, security updates, server monitoring, and feature iteration.' }
     ],
     schema: {
       '@type': 'Service',
       name: 'Software & Web Development',
       serviceType: 'Software and web development',
-      description: 'Custom software, websites and web apps built around your requirements by Qaroo India\'s development team in Coimbatore. Tell us about your project.',
+      description: 'Custom software, mobile apps, ecommerce and website development company in Coimbatore & Chennai, built for your business workflow by Qaroo India.',
       url: 'https://www.qaroo.in/services/software-web-development',
       provider: {
         '@id': 'https://www.qaroo.in/#organization'
@@ -431,8 +449,8 @@ export const SEO_PAGES = {
   '/services/crm-solutions': {
     internalSlug: 'crm-solutions',
     serviceType: 'CRM solutions',
-    title: 'CRM Solutions for Businesses in Coimbatore | Qaroo',
-    description: 'CRM setup and custom CRM solutions that organise your leads, sales and customer follow-ups. Qaroo India works with businesses in Coimbatore and Chennai.',
+    title: 'CRM Software Company in Coimbatore | Custom CRM | Qaroo',
+    description: 'CRM software implementation and custom CRM solutions for small business and sales teams in Coimbatore and Chennai — Zoho, Salesforce, HubSpot & custom tools.',
     h1: 'CRM Solutions for Growing Businesses',
     canonical: 'https://www.qaroo.in/services/crm-solutions',
     breadcrumb: 'CRM Solutions',
@@ -443,14 +461,14 @@ export const SEO_PAGES = {
       { name: 'CRM Solutions', item: 'https://www.qaroo.in/services/crm-solutions' }
     ],
     faqs: [
-      { q: 'What CRM platforms does Qaroo India work with?', a: 'We implement and customize leading CRM platforms (HubSpot, Zoho, Salesforce) as well as develop bespoke, proprietary CRM systems for specialized business workflows.' },
+      { q: 'What CRM platforms does Qaroo India work with?', a: 'We implement and customize leading CRM platforms (HubSpot, Zoho, Salesforce) as well as develop bespoke, proprietary CRM systems for small businesses and specialized sales workflows.' },
       { q: 'How does a custom CRM benefit our sales team?', a: 'It eliminates manual data entry, automates lead assignment and follow-up reminders, and provides management with real-time pipeline visibility.' }
     ],
     schema: {
       '@type': 'Service',
       name: 'CRM Solutions',
       serviceType: 'CRM solutions',
-      description: 'CRM setup and custom CRM solutions that organise your leads, sales and customer follow-ups. Qaroo India works with businesses in Coimbatore and Chennai.',
+      description: 'CRM software implementation and custom CRM solutions for small business and sales teams in Coimbatore and Chennai — Zoho, Salesforce, HubSpot & custom tools.',
       url: 'https://www.qaroo.in/services/crm-solutions',
       provider: {
         '@id': 'https://www.qaroo.in/#organization'
@@ -465,8 +483,8 @@ export const SEO_PAGES = {
   '/services/digital-marketing': {
     internalSlug: 'digital-marketing',
     serviceType: 'Digital marketing',
-    title: 'Digital Marketing Agency in Coimbatore | Qaroo India',
-    description: 'SEO, social media and paid ads that bring real enquiries. Qaroo India is a digital marketing agency in Coimbatore working with businesses across India.',
+    title: 'Digital Marketing & SEO Company in Coimbatore | Qaroo India',
+    description: 'Digital marketing agency and SEO company in Coimbatore & Chennai: local SEO, Google Ads, social media marketing & lead generation for growing businesses.',
     h1: 'Digital Marketing Agency in Coimbatore',
     canonical: 'https://www.qaroo.in/services/digital-marketing',
     breadcrumb: 'Digital Marketing',
@@ -477,14 +495,14 @@ export const SEO_PAGES = {
       { name: 'Digital Marketing', item: 'https://www.qaroo.in/services/digital-marketing' }
     ],
     faqs: [
-      { q: 'What digital marketing services do you offer in Coimbatore?', a: 'We provide search engine optimization (SEO), Google Ads (PPC), social media marketing, lead generation campaigns, and content strategy.' },
+      { q: 'What digital marketing services do you offer in Coimbatore?', a: 'We provide search engine optimization (local and technical SEO), Google Ads (PPC), social media marketing, B2B/B2C lead generation campaigns, and content strategy.' },
       { q: 'How long does it take to see SEO results for my business?', a: 'Targeted local SEO results typically begin showing noticeable improvements in rankings and enquiries within 6 to 12 weeks.' }
     ],
     schema: {
       '@type': 'Service',
       name: 'Digital Marketing',
       serviceType: 'Digital marketing',
-      description: 'SEO, social media and paid ads that bring real enquiries. Qaroo India is a digital marketing agency in Coimbatore working with businesses across India.',
+      description: 'Digital marketing agency and SEO company in Coimbatore & Chennai: local SEO, Google Ads, social media marketing & lead generation for growing businesses.',
       url: 'https://www.qaroo.in/services/digital-marketing',
       provider: {
         '@id': 'https://www.qaroo.in/#organization'
@@ -499,8 +517,8 @@ export const SEO_PAGES = {
   '/services/ui-ux-branding': {
     internalSlug: 'graphic-design-branding',
     serviceType: 'UI/UX design and branding',
-    title: 'UI/UX Design & Branding Agency in Coimbatore | Qaroo',
-    description: 'UI/UX design, logos and brand identity that make your business memorable. Qaroo India\'s design team works with brands in Coimbatore and Chennai.',
+    title: 'UI/UX Design, Logo & Branding Agency in Coimbatore | Qaroo',
+    description: 'Branding agency and logo design company in Coimbatore & Chennai: UI/UX design, visual identity systems and digital product design by Qaroo India.',
     h1: 'UI/UX Design & Branding in Coimbatore',
     canonical: 'https://www.qaroo.in/services/ui-ux-branding',
     breadcrumb: 'UI/UX & Branding',
@@ -517,7 +535,7 @@ export const SEO_PAGES = {
       '@type': 'Service',
       name: 'UI/UX Design & Branding',
       serviceType: 'UI/UX design and branding',
-      description: 'UI/UX design, logos and brand identity that make your business memorable. Qaroo India\'s design team works with brands in Coimbatore and Chennai.',
+      description: 'Branding agency and logo design company in Coimbatore & Chennai: UI/UX design, visual identity systems and digital product design by Qaroo India.',
       url: 'https://www.qaroo.in/services/ui-ux-branding',
       provider: {
         '@id': 'https://www.qaroo.in/#organization'
@@ -532,8 +550,8 @@ export const SEO_PAGES = {
   '/services/business-strategy': {
     internalSlug: 'business-strategy',
     serviceType: 'Digital and business strategy consulting',
-    title: 'Digital Strategy Consulting in Coimbatore | Qaroo India',
-    description: 'Digital strategy and growth planning that matches your goals to the right software, design and marketing. Qaroo India, Coimbatore and Chennai.',
+    title: 'Business & Digital Strategy Consultant in Coimbatore | Qaroo',
+    description: 'Business consultant and digital strategy advisor in Coimbatore & Chennai helping startups and SMEs plan software, CRM, branding and growth systems.',
     h1: 'Digital & Business Strategy Consulting',
     canonical: 'https://www.qaroo.in/services/business-strategy',
     breadcrumb: 'Business Strategy',
@@ -563,9 +581,9 @@ export const SEO_PAGES = {
     }
   },
   '/chennai': {
-    title: 'IT Courses & Software Services in Chennai | Pallavaram | Qaroo',
-    description: 'Qaroo India branch office in Pallavaram, Chennai: practical IT courses with placement support plus software, CRM and marketing. Visit No.13/4, Chavadi Street.',
-    h1: 'IT Courses & Digital Solutions in Pallavaram, Chennai',
+    title: 'Qaroo India Pallavaram, Chennai | Software, SEO & Live Online',
+    description: 'Qaroo India Pallavaram, Chennai: software, CRM, UI/UX & digital marketing for Pallavaram, Chromepet & Tambaram, plus live online IT course enquiries.',
+    h1: 'Qaroo India — Pallavaram, Chennai Branch',
     canonical: 'https://www.qaroo.in/chennai',
     breadcrumb: 'Chennai',
     priority: '0.8',
@@ -576,21 +594,21 @@ export const SEO_PAGES = {
     faqs: [
       {
         q: 'Where is Qaroo India located in Chennai?',
-        a: `Our Chennai branch office is at ${COMPANY.offices[1].lines.join(' ')} in Pallavaram. You can reach us on ${COMPANY.chennaiPhone} or ${COMPANY.email}.`
+        a: `Our Chennai branch office is at ${COMPANY.offices[1].lines.join(' ')} in Pallavaram (serving Pallavaram, Chromepet, Tambaram and South Chennai enquiries). You can reach us on ${COMPANY.chennaiPhone} or ${COMPANY.email}.`
       },
       {
-        q: 'Which IT courses can Chennai students join at Qaroo India?',
-        a: 'Chennai learners can join Full Stack Development (MERN), Data Science, Data Analytics, Python, Java, UI/UX Design, Cyber Security, Cloud Computing (AWS & Azure), Digital Marketing and Software Testing.'
+        q: 'Where do classroom IT courses run, and how can Chennai students join?',
+        a: 'Classroom IT training runs at our Coimbatore head office (Lakshmi Mills Junction, P.N. Palayam). Learners from Pallavaram, Chromepet, Tambaram and across Chennai join our live online classes in Tamil & English with the same trainers, projects, certificates and placement support.'
       },
       {
         q: 'Do you also offer software development and digital marketing in Chennai?',
-        a: 'Yes. Qaroo India builds custom web applications, CRM integrations, brand identity systems and local SEO campaigns for businesses across Chennai and Coimbatore.'
+        a: 'Yes. Qaroo India supports businesses across Pallavaram, Chromepet, Tambaram and Chennai with custom web applications, CRM solutions, brand identity design and local SEO campaigns.'
       }
     ],
     schema: {
-      '@type': 'EducationalOrganization',
+      '@type': 'LocalBusiness',
       name: 'Qaroo India Private Limited — Chennai Branch',
-      description: 'IT training and digital solutions branch office at Pallavaram, Chennai.',
+      description: 'Branch office at Pallavaram, Chennai for software, CRM and digital marketing solutions, plus live online IT training enquiries.',
       parentOrganization: { '@id': 'https://www.qaroo.in/#organization' },
       location: { '@id': 'https://www.qaroo.in/#chennai-office' },
       telephone: COMPANY.chennaiPhone,

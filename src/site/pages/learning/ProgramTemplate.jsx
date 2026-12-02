@@ -275,6 +275,11 @@ export default function ProgramTemplate({ program, otherPrograms, seoData }) {
       {/* Certification + Placement + Learning Modes */}
       <section className="page-section">
         <Container>
+          <SectionTitle
+            eyebrow="Classroom & Live Online"
+            title={`Online ${seoData?.courseName || program.courseName || program.pageName} with certificate`}
+            desc="Classroom training at our Coimbatore centre or live online classes across India — taught in Tamil & English with free career counselling and demo class."
+          />
           <Row className="g-4">
             {program.certification && (
               <Col md={6} lg={4}>
@@ -294,15 +299,21 @@ export default function ProgramTemplate({ program, otherPrograms, seoData }) {
                 </div>
               </Col>
             )}
-            {program.modes.length > 0 && (
-              <Col md={12} lg={4}>
-                <div className="eduact-card reveal" style={{ height: '100%' }}>
-                  <span className="idx">Flexibility</span>
-                  <h3>Learning modes</h3>
-                  <ChipList items={program.modes} />
-                </div>
-              </Col>
-            )}
+            <Col md={12} lg={4}>
+              <div className="eduact-card reveal" style={{ height: '100%' }}>
+                <span className="idx">Flexibility &amp; Language</span>
+                <h3>Learning modes</h3>
+                {program.modes.length > 0 && <div className="mb-2"><ChipList items={program.modes} /></div>}
+                <ul style={{ paddingLeft: '18px', margin: '0 0 10px', fontSize: '14px', color: 'var(--eduact-text)' }}>
+                  <li>Classroom training in Coimbatore (Lakshmi Mills Junction, opp. LuLu Hypermarket — near Gandhipuram &amp; Peelamedu)</li>
+                  <li>Live online classes &middot; Classes in Tamil &amp; English</li>
+                  <li>Free career counselling &amp; free demo class</li>
+                </ul>
+                <p style={{ fontSize: '13.5px', color: 'var(--eduact-text)', margin: 0 }}>
+                  Students from Tiruppur, Erode and Pollachi join at our Coimbatore centre or live online.
+                </p>
+              </div>
+            </Col>
           </Row>
         </Container>
       </section>
@@ -466,7 +477,7 @@ export default function ProgramTemplate({ program, otherPrograms, seoData }) {
               <p className="eyebrow" style={{ marginBottom: '4px' }}>Verified Reviews &amp; Credentials</p>
               <h3 style={{ fontSize: '18px', marginBottom: '4px' }}>See real Google Maps student reviews &amp; certificate verification</h3>
               <p style={{ margin: 0, fontSize: '13.5px' }}>
-                In-person &amp; live online training backed by our Coimbatore head office and <Link to="/chennai">Pallavaram, Chennai</Link> branch.
+                Classroom training at our Coimbatore centre (near Gandhipuram &amp; Peelamedu) and live online classes in Tamil &amp; English, backed by our Coimbatore head office and <Link to="/chennai">Pallavaram, Chennai</Link> branch.
               </p>
             </div>
             <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
