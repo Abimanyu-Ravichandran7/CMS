@@ -46,9 +46,17 @@ export function LeadFormDrawer({ lead, candidate, open, onOpenChange, onChangeCa
     return [
       candidate.jobTitle ? `Applied: ${candidate.jobTitle}` : null,
       candidate.qualification ? `Qualification: ${candidate.qualification}` : null,
-      `Assessment: ${candidate.assessmentTitle}${
-        candidate.score !== null && candidate.totalMarks !== null ? ` (${candidate.score}/${candidate.totalMarks})` : ''
-      }`,
+      candidate.experience ? `Experience: ${candidate.experience}` : null,
+      candidate.fatherName ? `Father: ${candidate.fatherName}` : null,
+      candidate.parentMobile ? `Parent mobile: ${candidate.parentMobile}` : null,
+      candidate.address ? `Address: ${candidate.address}` : null,
+      candidate.coverNote ? `Cover note: ${candidate.coverNote}` : null,
+      candidate.notes ? `Application note: ${candidate.notes}` : null,
+      candidate.assessmentTitle
+        ? `Assessment: ${candidate.assessmentTitle}${
+            candidate.score !== null && candidate.totalMarks !== null ? ` (${candidate.score}/${candidate.totalMarks})` : ''
+          }`
+        : null,
     ]
       .filter(Boolean)
       .join(' · ');
@@ -142,7 +150,7 @@ export function LeadFormDrawer({ lead, candidate, open, onOpenChange, onChangeCa
           {!lead && candidate && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-primary/30 bg-primary-soft px-3 py-2 text-xs">
               <span className="text-fg-muted">
-                Pre-filled from <strong className="text-fg">{candidate.candidateName}</strong> ({candidate.assessmentTitle})
+                Pre-filled from <strong className="text-fg">{candidate.candidateName}</strong> ({candidate.jobTitle || candidate.assessmentTitle || 'Career application'})
               </span>
               {onChangeCandidate && (
                 <button type="button" className="font-medium text-primary hover:underline" onClick={onChangeCandidate}>

@@ -25,7 +25,6 @@ const SECTIONS = [
     items: [
       { to: '/admin/careers', label: 'Careers', icon: '◆', permission: 'careers.read' },
       { to: '/admin/applications', label: 'Applications', icon: '⤓', permission: 'applications.read', badge: 'applications' },
-      { to: '/admin/assessments', label: 'Assessments', icon: '✎', permission: 'applications.read' },
     ],
   },
   {

@@ -79,22 +79,31 @@ describe('interview rounds', () => {
     expect(view.interviews[0].interviewerName).toBe(interviewer.user.name);
   });
 
-  it('lists only submitted-assessment candidates for counsellors raising a new enquiry', async () => {
+  it('lists career applications straight in the new enquiry picker (with or without assessments)', async () => {
     const paperId = await publishedPaper();
     const submittedApp = await application();
-    const invitedOnlyApp = await application();
+    const directApp = await application();
 
     const submittedInvite = (await hr.post(`/api/v1/recruitment/applications/${submittedApp}/assessments`, { assessmentId: paperId, email: false }).expect(201)).body.data;
-    await hr.post(`/api/v1/recruitment/applications/${invitedOnlyApp}/assessments`, { assessmentId: paperId, email: false }).expect(201);
+    await hr.post(`/api/v1/recruitment/applications/${directApp}/assessments`, { assessmentId: paperId, email: false }).expect(201);
 
     const token = new URL(submittedInvite.link).searchParams.get('t')!;
     await candidate('start', { token }).expect(200);
     await candidate('submit', { token }).expect(200);
 
     const counsellor = await clientWith(app, { permissions: ['leads:read', 'leads:write'] });
-    const rows = (await counsellor.get('/api/v1/recruitment/completed-candidates').expect(200)).body.data as { applicationId: string }[];
-    expect(rows.some((r) => r.applicationId === submittedApp)).toBe(true);
-    expect(rows.some((r) => r.applicationId === invitedOnlyApp)).toBe(false);
+    const rows = (await counsellor.get('/api/v1/recruitment/completed-candidates').expect(200)).body.data as {
+      applicationId: string;
+      assessmentTitle: string | null;
+      appliedAt?: string;
+    }[];
+    const withTest = rows.find((r) => r.applicationId === submittedApp);
+    const direct = rows.find((r) => r.applicationId === directApp);
+    expect(withTest).toBeTruthy();
+    expect(withTest?.assessmentTitle).toBe('Python basics');
+    expect(direct).toBeTruthy();
+    expect(direct?.assessmentTitle).toBeNull();
+    expect(direct?.appliedAt).toBeTruthy();
   });
 
   it('is HR work: reading applications is not enough to schedule', async () => {

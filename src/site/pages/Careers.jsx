@@ -18,9 +18,6 @@ import { SITE_URL } from '../data/site.js';
 
 const SITE = SITE_URL;
 
-/** The Interview Portal sign-in page (candidates choose their assessment module there). */
-const ASSESSMENT_START = '/app/interview/login';
-
 export default function Careers() {
   const [content, setContent] = useState(CAREERS_PAGE);
   const [jobs, setJobs] = useState([]);
@@ -134,14 +131,7 @@ export default function Careers() {
           <a href="#positions" className="btn-eduact-outline" style={{ borderColor: 'rgba(255,255,255,0.35)', color: '#fff' }}>
             View Open Positions
           </a>
-          {/* Applicants sign in with the email and mobile number from their application. */}
-          <a href={ASSESSMENT_START} className="btn-eduact-outline" style={{ borderColor: 'rgba(255,255,255,0.35)', color: '#fff' }}>
-            Interview Portal Login
-          </a>
         </div>
-        <p style={{ color: 'rgba(255,255,255,0.6)', fontSize: '13px', marginTop: '10px' }}>
-          Already applied? Sign in with the email and mobile number from your application to take your assessment.
-        </p>
       </PageHero>
 
       <LinedSection>
@@ -237,7 +227,7 @@ export default function Careers() {
               <h2>Candidate Application Form</h2>
             </div>
             <p className="desc">
-              Submit your application directly, then sign in to the Interview Portal using your email and mobile number to take your assessment.
+              Submit your application directly and our team will review your profile and reach out.
             </p>
           </div>
           <ApplyForm jobs={jobs} />
@@ -353,9 +343,6 @@ export default function Careers() {
           <div className="d-flex flex-wrap" style={{ gap: '12px' }}>
             <a href="#positions" className="btn-eduact-secondary">
               View Open Positions
-            </a>
-            <a href={ASSESSMENT_START} className="btn-eduact-outline" style={{ borderColor: 'rgba(255,255,255,0.24)', color: '#fff' }}>
-              Start assessment
             </a>
             <Link
               to="/contact"

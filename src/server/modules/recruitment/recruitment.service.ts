@@ -508,19 +508,21 @@ export async function recruitmentFor(applicationId: string) {
   };
 }
 
-/** Applications whose candidate has submitted an assessment, newest first. */
+/** Career applications (with optional submitted assessment details), newest first. */
 export async function listCompletedAssessmentCandidates(search?: string): Promise<CompletedAssessmentCandidateDto[]> {
   const rows = await db
     .select({
-      attempt: candidateAssessments,
       application: jobApplications,
+      attempt: candidateAssessments,
       paper: assessments,
     })
-    .from(candidateAssessments)
-    .innerJoin(jobApplications, eq(jobApplications.id, candidateAssessments.applicationId))
-    .innerJoin(assessments, eq(assessments.id, candidateAssessments.assessmentId))
-    .where(eq(candidateAssessments.status, 'submitted'))
-    .orderBy(desc(candidateAssessments.submittedAt), desc(candidateAssessments.createdAt))
+    .from(jobApplications)
+    .leftJoin(
+      candidateAssessments,
+      and(eq(candidateAssessments.applicationId, jobApplications.id), eq(candidateAssessments.status, 'submitted')),
+    )
+    .leftJoin(assessments, eq(assessments.id, candidateAssessments.assessmentId))
+    .orderBy(desc(jobApplications.createdAt), desc(candidateAssessments.submittedAt))
     .limit(500);
 
   const seen = new Set<string>();
@@ -535,8 +537,12 @@ export async function listCompletedAssessmentCandidates(search?: string): Promis
         r.application.name,
         r.application.email,
         r.application.phone,
+        r.application.fatherName ?? '',
         r.application.jobTitle ?? '',
-        r.paper.title,
+        r.application.qualification ?? '',
+        r.application.experience ?? '',
+        r.application.address ?? '',
+        r.paper?.title ?? '',
       ].some((v) => v.toLowerCase().includes(term))
     ) {
       continue;
@@ -544,18 +550,27 @@ export async function listCompletedAssessmentCandidates(search?: string): Promis
     items.push({
       applicationId: r.application.id,
       candidateName: r.application.name,
+      fatherName: r.application.fatherName,
       email: r.application.email,
       phone: r.application.phone,
+      parentMobile: r.application.parentMobile,
+      address: r.application.address,
       qualification: r.application.qualification,
       experience: r.application.experience,
       jobTitle: r.application.jobTitle,
-      assessmentId: r.paper.id,
-      assessmentTitle: r.paper.title,
-      score: r.attempt.score,
-      totalMarks: r.attempt.totalMarks,
-      percent: r.attempt.percentBps === null ? null : r.attempt.percentBps / 100,
-      passed: r.attempt.passed,
-      submittedAt: (r.attempt.submittedAt ?? r.attempt.createdAt).toISOString(),
+      coverNote: r.application.coverNote,
+      notes: r.application.notes,
+      applicationStatus: r.application.status,
+      appliedAt: r.application.createdAt.toISOString(),
+      hasResume: Boolean(r.application.resumeKey),
+      resumeName: r.application.resumeName,
+      assessmentId: r.paper?.id ?? null,
+      assessmentTitle: r.paper?.title ?? null,
+      score: r.attempt?.score ?? null,
+      totalMarks: r.attempt?.totalMarks ?? null,
+      percent: r.attempt?.percentBps == null ? null : r.attempt.percentBps / 100,
+      passed: r.attempt?.passed ?? null,
+      submittedAt: (r.attempt?.submittedAt ?? r.application.createdAt).toISOString(),
     });
   }
   return items;

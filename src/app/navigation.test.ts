@@ -139,11 +139,12 @@ describe('navigation follows who signed in', () => {
     expect(visibleItems({ accountType: 'team', can: () => true, isOwner: true }).map((i) => i.label)).not.toContain('Help & requests');
   });
 
-  it('gives an interviewer their interviews, as their home page', () => {
+  it('hides interview portal navigation from team and HR menus', () => {
     const interviewer = viewer('team', JOB_ROLE_PERMISSIONS.interviewer, 'interviewer');
-    expect(labels(interviewer)).toContain('My interviews');
-    expect(firstAllowedPath(interviewer)).toBe('/interviews');
+    expect(labels(interviewer)).not.toContain('My interviews');
+    expect(firstAllowedPath(interviewer)).toBe('/notifications');
     expect(labels(viewer('team', ['applications:read']))).not.toContain('My interviews');
+    expect(labels(viewer('team', ['applications:read']))).not.toContain('Assessments');
   });
 
   it('lands each kind of account on its home', () => {

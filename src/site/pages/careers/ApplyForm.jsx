@@ -41,7 +41,6 @@ export default function ApplyForm({ jobSlug, jobTitle, jobs = [] }) {
   const [error, setError] = useState('');
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
-  const [submittedEmail, setSubmittedEmail] = useState('');
 
   const activeSlug = jobSlug || selectedSlug || undefined;
   const activeTitle = jobTitle || jobs.find((j) => j.slug === selectedSlug)?.title || '';
@@ -87,9 +86,7 @@ export default function ApplyForm({ jobSlug, jobTitle, jobs = [] }) {
 
     setSending(true);
     try {
-      const emailUsed = form.email.trim();
       await applicationApi.submit({ ...form, ...(activeSlug ? { jobSlug: activeSlug } : {}), declaration: true }, file);
-      setSubmittedEmail(emailUsed);
       setSent(true);
       setForm(EMPTY);
       setDeclared(false);
@@ -102,9 +99,6 @@ export default function ApplyForm({ jobSlug, jobTitle, jobs = [] }) {
   };
 
   if (sent) {
-    const loginHref = submittedEmail
-      ? `/app/interview/login?email=${encodeURIComponent(submittedEmail)}`
-      : '/app/interview/login';
     return (
       <div className="apply-done" role="status">
         <Icon name="check-circle" size={34} strokeWidth={1.6} />
@@ -113,13 +107,6 @@ export default function ApplyForm({ jobSlug, jobTitle, jobs = [] }) {
           Thank you for applying{activeTitle ? ` for ${activeTitle}` : ''}. Our team will review your
           application and get back to you.
         </p>
-        <p>
-          Login to the <strong>Interview Portal</strong> using your <strong>email address</strong> and your{' '}
-          <strong>mobile number</strong> as the password, then select your assessment module (up to 2 sign-ins per credential).
-        </p>
-        <a href={loginHref} className="btn-eduact" style={{ marginRight: '10px' }}>
-          Login to Interview Portal
-        </a>
         <button type="button" className="btn-eduact-outline" onClick={() => setSent(false)}>
           Submit another application
         </button>

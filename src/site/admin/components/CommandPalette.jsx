@@ -19,7 +19,6 @@ const ACTIONS = [
   { id: 'business', label: 'Business Solutions', hint: 'Service pages', to: '/admin/business-solutions', perm: 'business.read', group: 'Go to' },
   { id: 'careers', label: 'Careers', hint: 'Job postings', to: '/admin/careers', perm: 'careers.read', group: 'Go to' },
   { id: 'apps', label: 'Applications', hint: 'Candidate submissions', to: '/admin/applications', perm: 'applications.read', group: 'Go to', badge: 'applications' },
-  { id: 'assessments', label: 'Assessments', hint: 'Online tests for candidates', to: '/admin/assessments', perm: 'applications.read', group: 'Go to' },
   { id: 'content', label: 'Website Content', hint: 'Home and page copy', to: '/admin/content', perm: 'content.update', group: 'Go to' },
   { id: 'messages', label: 'Messages', hint: 'Contact enquiries', to: '/admin/messages', perm: 'contact.read', group: 'Go to', badge: 'messages' },
 

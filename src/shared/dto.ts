@@ -729,13 +729,22 @@ export interface CompanyDto {
 export interface CompletedAssessmentCandidateDto {
   applicationId: string;
   candidateName: string;
+  fatherName?: string | null;
   email: string;
   phone: string;
+  parentMobile?: string | null;
+  address?: string | null;
   qualification: string | null;
   experience: string | null;
   jobTitle: string | null;
-  assessmentId: string;
-  assessmentTitle: string;
+  coverNote?: string | null;
+  notes?: string | null;
+  applicationStatus?: string;
+  appliedAt?: string;
+  hasResume?: boolean;
+  resumeName?: string | null;
+  assessmentId: string | null;
+  assessmentTitle: string | null;
   score: number | null;
   totalMarks: number | null;
   percent: number | null;
