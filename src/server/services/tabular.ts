@@ -83,12 +83,12 @@ function isLegacyXls(buffer: Buffer, fileName: string): boolean {
   );
 }
 
-/** Skip top banner/title lines (single filled cell) when a clean multi-column header appears within rows 2..5. */
+/** Skip top banner/title/note lines (single filled cell) when a clean multi-column header appears near the top. */
 function detectHeaderIndex(rawRows: { rowNumber: number; cells: string[] }[]): number {
   if (rawRows.length <= 1) return 0;
   const nonEmptyCount = (cells: string[]) => cells.filter((c) => c.trim() !== '').length;
   if (nonEmptyCount(rawRows[0]!.cells) >= 2) return 0;
-  const candidate = rawRows.slice(1, 5).findIndex((r) => nonEmptyCount(r.cells) >= 2);
+  const candidate = rawRows.slice(1, 12).findIndex((r) => nonEmptyCount(r.cells) >= 2);
   return candidate >= 0 ? candidate + 1 : 0;
 }
 
@@ -97,16 +97,7 @@ export async function readXlsx(buffer: Buffer, sheetName?: string): Promise<stri
   return table.headers.length ? [table.headers, ...table.rows] : [];
 }
 
-async function readXlsxTable(buffer: Buffer, requestedSheet?: string): Promise<Table> {
-  const wb = new ExcelJS.Workbook();
-  await wb.xlsx.load(buffer as unknown as ArrayBuffer);
-  const sheetNames = wb.worksheets.map((s) => s.name);
-  const ws =
-    (requestedSheet ? wb.getWorksheet(requestedSheet) : undefined) ??
-    wb.worksheets.find((s) => s.rowCount > 0) ??
-    wb.worksheets[0];
-  if (!ws) return { headers: [], rows: [], sheetName: null, sheetNames, headerRow: 1 };
-
+function extractWorksheetTable(ws: ExcelJS.Worksheet, sheetNames: string[]): Table {
   const width = Math.max(ws.columnCount, ws.actualColumnCount);
   const rawRows: { rowNumber: number; cells: string[] }[] = [];
   ws.eachRow({ includeEmpty: false }, (row, rowNumber) => {
@@ -128,6 +119,39 @@ async function readXlsxTable(buffer: Buffer, requestedSheet?: string): Promise<T
   const headers = headerEntry.cells.slice(0, usedWidth).map((h, i) => h.trim() || `Column ${i + 1}`);
   const rows = rawRows.slice(headerIdx + 1).map((r) => r.cells.slice(0, usedWidth));
   return { headers, rows, sheetName: ws.name, sheetNames, headerRow: headerEntry.rowNumber };
+}
+
+async function readXlsxTable(buffer: Buffer, requestedSheet?: string): Promise<Table> {
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(buffer as unknown as ArrayBuffer);
+  const sheetNames = wb.worksheets.map((s) => s.name);
+  const ws =
+    (requestedSheet ? wb.getWorksheet(requestedSheet) : undefined) ??
+    wb.worksheets.find((s) => s.rowCount > 0) ??
+    wb.worksheets[0];
+  if (!ws) return { headers: [], rows: [], sheetName: null, sheetNames, headerRow: 1 };
+  return extractWorksheetTable(ws, sheetNames);
+}
+
+export async function readAllSheets(buffer: Buffer, fileName: string): Promise<Table[]> {
+  if (isLegacyXls(buffer, fileName)) {
+    throw ApiError.validation([
+      {
+        path: 'file',
+        message: 'Legacy .xls files (Excel 97-2003) are not supported directly. Open it in Excel and click Save As -> Excel Workbook (.xlsx) or CSV (.csv), then upload again.',
+      },
+    ]);
+  }
+  if (fileName.toLowerCase().endsWith('.xlsx')) {
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(buffer as unknown as ArrayBuffer);
+    const sheetNames = wb.worksheets.map((s) => s.name);
+    return wb.worksheets
+      .map((ws) => extractWorksheetTable(ws, sheetNames))
+      .filter((t) => t.headers.length > 0 && t.rows.length > 0);
+  }
+  const csvTable = await readTable(buffer, fileName);
+  return csvTable.headers.length > 0 && csvTable.rows.length > 0 ? [csvTable] : [];
 }
 
 export async function readTable(buffer: Buffer, fileName: string, options: ReadTableOptions = {}): Promise<Table> {
@@ -231,6 +255,65 @@ export interface TemplateFieldGuide {
   notes: string;
 }
 
+export interface TemplateSheetSpec {
+  sheetName: string;
+  headers: string[];
+  example: string[];
+}
+
+function addStyledTemplateSheet(wb: ExcelJS.Workbook, spec: TemplateSheetSpec) {
+  const ws = wb.addWorksheet(spec.sheetName);
+  const headerRow = ws.addRow(spec.headers);
+  headerRow.font = { bold: true, color: { argb: 'FF0F172A' } };
+  headerRow.eachCell((cell) => {
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE8EEF6' } };
+    cell.border = { bottom: { style: 'thin', color: { argb: 'FF94A3B8' } } };
+  });
+  ws.addRow(spec.example.map((v) => sanitizeCell(v)));
+  ws.views = [{ state: 'frozen', ySplit: 1 }];
+  ws.columns.forEach((col, i) => {
+    const len = Math.max(spec.headers[i]?.length ?? 10, spec.example[i]?.length ?? 10);
+    col.width = Math.min(36, Math.max(14, len + 4));
+  });
+}
+
+function addFieldGuideSheet(wb: ExcelJS.Workbook, guide: (TemplateFieldGuide & { sheet?: string })[]) {
+  const includeSheetCol = guide.some((g) => Boolean(g.sheet));
+  const guideSheet = wb.addWorksheet('Field Guide');
+  const headers = includeSheetCol
+    ? ['Sheet', 'Column name', 'Required?', 'Example value', 'Instructions & accepted values']
+    : ['Column name', 'Required?', 'Example value', 'Instructions & accepted values'];
+  const gHeader = guideSheet.addRow(headers);
+  gHeader.font = { bold: true, color: { argb: 'FF0F172A' } };
+  gHeader.eachCell((cell) => {
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE8EEF6' } };
+    cell.border = { bottom: { style: 'thin', color: { argb: 'FF94A3B8' } } };
+  });
+  for (const item of guide) {
+    const row = [
+      ...(includeSheetCol ? [item.sheet ?? ''] : []),
+      item.column,
+      item.required ? 'Required' : 'Optional',
+      sanitizeCell(item.example),
+      item.notes,
+    ];
+    guideSheet.addRow(row);
+  }
+  guideSheet.views = [{ state: 'frozen', ySplit: 1 }];
+  if (includeSheetCol) {
+    guideSheet.getColumn(1).width = 16;
+    guideSheet.getColumn(2).width = 24;
+    guideSheet.getColumn(3).width = 12;
+    guideSheet.getColumn(4).width = 24;
+    guideSheet.getColumn(5).width = 64;
+  } else {
+    guideSheet.getColumn(1).width = 24;
+    guideSheet.getColumn(2).width = 12;
+    guideSheet.getColumn(3).width = 24;
+    guideSheet.getColumn(4).width = 64;
+  }
+}
+
 export async function buildTemplateWorkbook(options: {
   sheetName: string;
   headers: string[];
@@ -239,41 +322,20 @@ export async function buildTemplateWorkbook(options: {
 }): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
   wb.creator = 'QAROO CRM';
+  addStyledTemplateSheet(wb, options);
+  addFieldGuideSheet(wb, options.guide);
+  return Buffer.from((await wb.xlsx.writeBuffer()) as ArrayBuffer);
+}
 
-  const ws = wb.addWorksheet(options.sheetName);
-  const headerRow = ws.addRow(options.headers);
-  headerRow.font = { bold: true, color: { argb: 'FF0F172A' } };
-  headerRow.eachCell((cell) => {
-    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE8EEF6' } };
-    cell.border = { bottom: { style: 'thin', color: { argb: 'FF94A3B8' } } };
-  });
-  ws.addRow(options.example.map((v) => sanitizeCell(v)));
-  ws.views = [{ state: 'frozen', ySplit: 1 }];
-  ws.columns.forEach((col, i) => {
-    const len = Math.max(options.headers[i]?.length ?? 10, options.example[i]?.length ?? 10);
-    col.width = Math.min(36, Math.max(14, len + 4));
-  });
-
-  const guideSheet = wb.addWorksheet('Field Guide');
-  const gHeader = guideSheet.addRow(['Column name', 'Required?', 'Example value', 'Instructions & accepted values']);
-  gHeader.font = { bold: true, color: { argb: 'FF0F172A' } };
-  gHeader.eachCell((cell) => {
-    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE8EEF6' } };
-    cell.border = { bottom: { style: 'thin', color: { argb: 'FF94A3B8' } } };
-  });
-  for (const item of options.guide) {
-    guideSheet.addRow([
-      item.column,
-      item.required ? 'Required' : 'Optional',
-      sanitizeCell(item.example),
-      item.notes,
-    ]);
+export async function buildMultiSheetTemplateWorkbook(options: {
+  sheets: TemplateSheetSpec[];
+  guide: (TemplateFieldGuide & { sheet: string })[];
+}): Promise<Buffer> {
+  const wb = new ExcelJS.Workbook();
+  wb.creator = 'QAROO CRM';
+  for (const sheet of options.sheets) {
+    addStyledTemplateSheet(wb, sheet);
   }
-  guideSheet.views = [{ state: 'frozen', ySplit: 1 }];
-  guideSheet.getColumn(1).width = 24;
-  guideSheet.getColumn(2).width = 12;
-  guideSheet.getColumn(3).width = 24;
-  guideSheet.getColumn(4).width = 64;
-
+  addFieldGuideSheet(wb, options.guide);
   return Buffer.from((await wb.xlsx.writeBuffer()) as ArrayBuffer);
 }

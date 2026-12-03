@@ -1123,3 +1123,45 @@ export interface ImportResult {
   /** Rows not imported and why (invalid, duplicate, or rejected on save). */
   failures: { row: number; message: string }[];
 }
+
+export type MonthlyReportSectionId = 'admissions' | 'payments' | 'leads' | 'expenses';
+
+export interface MonthlyReportSectionPreview {
+  section: MonthlyReportSectionId;
+  sheetName: string | null;
+  columns: ImportColumnInfo[];
+  availableFields: ImportFieldSpec[];
+  missingRequired: string[];
+  rows: ImportRowResult[];
+  summary: { total: number; valid: number; invalid: number; duplicates: number };
+  skippedSummaryRows: number;
+}
+
+export interface MonthlyReportImportPreview {
+  token: string;
+  fileName: string;
+  sheetNames: string[];
+  ignoredSheets: string[];
+  expiresAt: string;
+  sections: MonthlyReportSectionPreview[];
+  summary: {
+    total: number;
+    valid: number;
+    invalid: number;
+    duplicates: number;
+  };
+}
+
+export interface MonthlyReportSectionCommitResult {
+  section: MonthlyReportSectionId;
+  created: number;
+  skipped: number;
+  codes: string[];
+  failures: { row: number; message: string }[];
+}
+
+export interface MonthlyReportImportResult {
+  created: number;
+  skipped: number;
+  sections: MonthlyReportSectionCommitResult[];
+}

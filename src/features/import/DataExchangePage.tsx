@@ -23,6 +23,7 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { fetchFile, saveBlob } from '@/lib/api';
 import { toastError } from '@/lib/forms';
 import { ImportDialog } from './ImportDialog';
+import { MonthlyReportImportDialog } from './MonthlyReportImportDialog';
 
 interface ImportCardSpec {
   entity: ImportEntity;
@@ -164,11 +165,21 @@ const EXPORT_CARDS: ExportCardSpec[] = [
 export function DataExchangePage() {
   const auth = useAuth();
   const [importing, setImporting] = useState<ImportEntity | null>(null);
+  const [monthlyImportOpen, setMonthlyImportOpen] = useState(false);
 
   const downloadTemplate = useMutation({
     mutationFn: ({ entity, format }: { entity: ImportEntity; format: 'xlsx' | 'csv' }) =>
       fetchFile(`/import/${entity}/template?format=${format}`, {
         fallbackName: `${entity}-import-template.${format}`,
+      }),
+    onSuccess: saveBlob,
+    onError: (e) => toastError(e),
+  });
+
+  const downloadMonthlyTemplate = useMutation({
+    mutationFn: (format: 'xlsx' | 'csv') =>
+      fetchFile(`/import/monthly-report/template?format=${format}`, {
+        fallbackName: format === 'xlsx' ? 'monthly-report-import-template.xlsx' : 'monthly-report-payments-template.csv',
       }),
     onSuccess: saveBlob,
     onError: (e) => toastError(e),
@@ -220,13 +231,53 @@ export function DataExchangePage() {
         </CardContent>
       </Card>
 
-      {visibleImports.length > 0 && (
+      {(auth.can('data:import') || visibleImports.length > 0) && (
         <section className="space-y-3">
           <div>
             <h2 className="text-base font-semibold text-fg">Bulk import from Excel or CSV</h2>
             <p className="text-xs text-fg-muted">Every row is validated before saving, duplicates are flagged, and existing records are never overwritten.</p>
           </div>
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {auth.can('data:import') && (
+              <Card className="flex flex-col justify-between border-primary/30 bg-primary-soft/15">
+                <CardHeader>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <CalendarClock aria-hidden className="size-4 text-primary" />
+                      <CardTitle className="text-sm">Monthly report workbook</CardTitle>
+                    </div>
+                    <Badge tone="neutral">Multi-sheet</Badge>
+                  </div>
+                  <CardDescription>
+                    Import a full monthly Excel workbook (or an exported Reports → Excel file) covering Enquiries, Admissions, Payments, and Expenses in one pass.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  <p className="text-xs text-fg-subtle">Auto-detects sheets, skips Total rows, and links same-workbook Payments to Admissions.</p>
+                  <div className="flex flex-wrap gap-2">
+                    <Button size="sm" onClick={() => setMonthlyImportOpen(true)}>
+                      <FileUp aria-hidden className="size-4" /> Import monthly report
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      loading={downloadMonthlyTemplate.isPending && downloadMonthlyTemplate.variables === 'xlsx'}
+                      onClick={() => downloadMonthlyTemplate.mutate('xlsx')}
+                    >
+                      <FileSpreadsheet aria-hidden className="size-4" /> Excel template
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      loading={downloadMonthlyTemplate.isPending && downloadMonthlyTemplate.variables === 'csv'}
+                      onClick={() => downloadMonthlyTemplate.mutate('csv')}
+                    >
+                      CSV template
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+            )}
             {visibleImports.map((card) => {
               const Icon = card.icon;
               return (
@@ -325,6 +376,8 @@ export function DataExchangePage() {
           }}
         />
       )}
+
+      <MonthlyReportImportDialog open={monthlyImportOpen} onOpenChange={setMonthlyImportOpen} />
     </div>
   );
 }

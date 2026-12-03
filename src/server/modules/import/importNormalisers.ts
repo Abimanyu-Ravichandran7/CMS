@@ -139,12 +139,31 @@ export function normalisePaymentMethod(value: string): string | undefined {
     gpay: 'upi',
     phonepe: 'upi',
     paytm: 'upi',
-    debit_card: 'card',
-    credit_card: 'card',
+    card: 'debit_card',
     check: 'cheque',
+    finance: 'finance_disbursement',
+    loan: 'finance_disbursement',
   };
   const resolved = aliases[v] ?? v;
   return (PAYMENT_METHODS as readonly string[]).includes(resolved) ? resolved : resolved;
+}
+
+export function normalisePaymentType(value: string): string | undefined {
+  const v = value.trim().toLowerCase().replace(/[\s-]+/g, '_');
+  if (!v) return undefined;
+  const aliases: Record<string, string> = {
+    admission: 'admission_fee',
+    booking: 'admission_fee',
+    registration: 'admission_fee',
+    emi: 'instalment',
+    installment: 'instalment',
+    full: 'full_payment',
+    part: 'part_payment',
+    partial: 'part_payment',
+    disbursement: 'loan_disbursement',
+    loan: 'loan_disbursement',
+  };
+  return aliases[v] ?? v;
 }
 
 export function normalisePlanType(value: string): string | undefined {

@@ -9,13 +9,19 @@
 import { hasPermission, IMPORT_ENTITIES, type ImportEntity, type Permission } from '@ims/shared';
 import { Router, type Request } from 'express';
 import { requirePermission } from '../../middleware/auth';
-import { buildTemplateWorkbook, toCsv, type TemplateFieldGuide } from '../../services/tabular';
+import { buildMultiSheetTemplateWorkbook, buildTemplateWorkbook, toCsv, type TemplateFieldGuide } from '../../services/tabular';
 import { ApiError } from '../../utils/ApiError';
 import { contextFrom } from '../../utils/context';
 import { created, ok } from '../../utils/respond';
 import { sendDownload } from '../../utils/sendFile';
 import { uploadSingle } from '../documents/documents.routes';
 import { commitImport, previewImport, type ImportOptions } from './import.service';
+import { buildMonthlyReportTemplateSpec } from './monthlyReportHelpers';
+import {
+  commitMonthlyReport,
+  previewMonthlyReport,
+  type MonthlyReportOptions,
+} from './monthlyReportImport';
 
 export const importRouter = Router();
 
@@ -248,6 +254,39 @@ function parseJsonField<T>(raw: unknown): T | undefined {
     throw ApiError.validation([{ path: 'file', message: 'Invalid import options payload' }]);
   }
 }
+
+/* Monthly report multi-sheet routes must come before /:entity/*. */
+importRouter.get('/monthly-report/template', requirePermission('data:import'), async (req, res) => {
+  const spec = buildMonthlyReportTemplateSpec();
+  const format = req.query.format === 'csv' ? 'csv' : 'xlsx';
+  if (format === 'csv') {
+    const paymentsSheet = spec.sheets.find((s) => s.sheetName === 'Payments') ?? spec.sheets[0]!;
+    sendDownload(res, {
+      buffer: Buffer.from(toCsv(paymentsSheet.headers, [paymentsSheet.example]), 'utf8'),
+      fileName: 'monthly-report-payments-template.csv',
+      mimeType: 'text/csv; charset=utf-8',
+    });
+    return;
+  }
+  const buffer = await buildMultiSheetTemplateWorkbook(spec);
+  sendDownload(res, {
+    buffer,
+    fileName: 'monthly-report-import-template.xlsx',
+    mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  });
+});
+
+importRouter.post('/monthly-report/preview', requirePermission('data:import'), uploadSingle, async (req, res) => {
+  const options: MonthlyReportOptions = {
+    mappings: parseJsonField<MonthlyReportOptions['mappings']>(req.body?.mappings),
+    defaults: parseJsonField<MonthlyReportOptions['defaults']>(req.body?.defaults),
+  };
+  ok(res, await previewMonthlyReport(contextFrom(req), req.file, options));
+});
+
+importRouter.post('/monthly-report/commit', requirePermission('data:import'), async (req, res) => {
+  created(res, await commitMonthlyReport(contextFrom(req), req.body));
+});
 
 importRouter.get('/:entity/template', requirePermission('data:import'), async (req, res) => {
   const entity = req.params.entity as ImportEntity;

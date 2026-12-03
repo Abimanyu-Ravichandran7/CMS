@@ -1,6 +1,6 @@
 import type { ReportDataset } from '@ims/shared';
 import { useMutation } from '@tanstack/react-query';
-import { FileSpreadsheet, FileText, Mail } from 'lucide-react';
+import { FileSpreadsheet, FileText, FileUp, Mail } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
 import { toast } from 'sonner';
@@ -16,6 +16,7 @@ import { fetchFile, saveBlob, toQuery } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { toastError } from '@/lib/forms';
 import { date, humanize, money, number } from '@/utils/format';
+import { MonthlyReportImportDialog } from '../import/MonthlyReportImportDialog';
 import { useReport, useReportParams } from './api';
 import { EmailDialog } from './EmailDialog';
 import { ReportHistory } from './ReportHistory';
@@ -157,6 +158,7 @@ export function ReportsPage() {
   const report = useReport(query, ready && tab === 'report');
   const data = report.data;
   const [emailOpen, setEmailOpen] = useState(false);
+  const [monthlyImportOpen, setMonthlyImportOpen] = useState(false);
 
   const exportFile = useMutation({
     mutationFn: (format: 'pdf' | 'excel') => fetchFile(`/reports/export${toQuery({ ...query, format })}`, { fallbackName: `report.${format === 'pdf' ? 'pdf' : 'xlsx'}` }),
@@ -183,6 +185,11 @@ export function ReportsPage() {
         actions={
           tab === 'report' && (
             <div className="flex flex-wrap gap-2">
+              {can('data:import') && (
+                <Button variant="secondary" onClick={() => setMonthlyImportOpen(true)}>
+                  <FileUp aria-hidden className="size-4" /> Import monthly report
+                </Button>
+              )}
               {can('reports:export') && (
                 <>
                   <Button variant="secondary" disabled={!ready} loading={exportFile.isPending && exportFile.variables === 'pdf'} onClick={() => exportFile.mutate('pdf')}><FileText aria-hidden className="size-4" /> PDF</Button>
@@ -217,6 +224,7 @@ export function ReportsPage() {
       )}
       {tab === 'history' && <ReportHistory />}
       {tab === 'schedules' && <Schedules />}
+      <MonthlyReportImportDialog open={monthlyImportOpen} onOpenChange={setMonthlyImportOpen} />
     </>
   );
 }

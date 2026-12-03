@@ -44,7 +44,7 @@ export { normaliseBatchTiming, normaliseDate, normaliseMoneyCell };
 import { and, eq, gt, lt, ne } from 'drizzle-orm';
 import { db } from '../../db';
 import { first } from '../../db/query';
-import { admissions, courses, expenseCategories, importPreviews, leadSources, students, users } from '../../db/schema';
+import { admissions, courses, expenseCategories, importPreviews, leadSources, payments, students, users } from '../../db/schema';
 import { recordAudit } from '../../services/audit';
 import { instituteToday } from '../../services/clock';
 import { findDuplicates } from '../../services/duplicates';
@@ -58,9 +58,11 @@ import type { UploadedFile } from '../documents/documents.service';
 import { createExpense } from '../expenses/expenses.routes';
 import { createLead } from '../leads/leads.service';
 import { createStudent } from '../students/students.service';
+import type { FieldDef } from './importFields';
+export type { FieldDef };
 
 export const MAX_IMPORT_ROWS = 2000;
-const TTL_MS = 30 * 60_000;
+export const IMPORT_PREVIEW_TTL_MS = 30 * 60_000;
 
 export interface ImportOptions {
   sheetName?: string;
@@ -79,15 +81,7 @@ export interface ImportOptions {
   };
 }
 
-interface FieldDef {
-  key: string;
-  label: string;
-  required?: boolean;
-  hint?: string;
-  aliases: string[];
-}
-
-const ENTITY_FIELDS: Record<ImportEntity, FieldDef[]> = {
+export const ENTITY_FIELDS: Record<ImportEntity, FieldDef[]> = {
   leads: [
     { key: 'name', label: 'Name', required: true, aliases: ['name', 'fullname', 'leadname', 'studentname', 'candidatename', 'applicantname', 'enquiryname'] },
     { key: 'phone', label: 'Phone', required: true, aliases: ['phone', 'mobile', 'phonenumber', 'mobilenumber', 'mobileno', 'mobno', 'mob', 'phoneno', 'phno', 'ph', 'tel', 'telephone', 'cell', 'contact', 'contactnumber', 'contactno', 'whatsapp', 'whatsappnumber'] },
@@ -141,13 +135,14 @@ const ENTITY_FIELDS: Record<ImportEntity, FieldDef[]> = {
     { key: 'isActive', label: 'Active', aliases: ['active', 'isactive', 'status'] },
   ],
   admissions: [
-    { key: 'studentName', label: 'Student name', required: true, hint: 'Matched to an existing student by code or phone, or creates a new profile', aliases: ['studentname', 'fullname', 'name', 'learnername'] },
+    { key: 'studentName', label: 'Student name', required: true, hint: 'Matched to an existing student by code or phone, or creates a new profile', aliases: ['studentname', 'student', 'fullname', 'name', 'learnername'] },
     { key: 'phone', label: 'Phone', required: true, aliases: ['phone', 'mobile', 'phonenumber', 'mobilenumber', 'mobileno', 'mobno', 'mob', 'phoneno', 'phno', 'ph', 'tel', 'telephone', 'contact', 'contactnumber', 'contactno'] },
     { key: 'course', label: 'Course', required: true, hint: 'Course name or code; can also set a default course below', aliases: ['course', 'coursename', 'coursecode', 'program', 'programme'] },
+    { key: 'admissionNumber', label: 'Admission no.', aliases: ['admissionno', 'admissionnumber', 'admno'] },
     { key: 'studentCode', label: 'Existing student code', aliases: ['studentcode', 'rollno', 'regno'] },
     { key: 'email', label: 'Email', aliases: ['email', 'emailaddress', 'emailid'] },
     { key: 'admissionDate', label: 'Admission date', aliases: ['admissiondate', 'date', 'enrolledon', 'joiningdate'] },
-    { key: 'listFee', label: 'List / course fee (Rs)', aliases: ['listfee', 'coursefee', 'totalfee', 'fee', 'standardfee'] },
+    { key: 'listFee', label: 'List / course fee (Rs)', aliases: ['listfee', 'agreedfee', 'coursefee', 'totalfee', 'fee', 'standardfee'] },
     { key: 'discount', label: 'Discount (Rs)', aliases: ['discount', 'concession', 'scholarship'] },
     { key: 'admissionFeeRequired', label: 'Admission fee required (Rs)', aliases: ['admissionfee', 'admissionfeerequired', 'registrationfee', 'upfrontfee'] },
     { key: 'planType', label: 'Fee plan type', aliases: ['plantype', 'feeplan', 'paymentplan'] },
@@ -172,13 +167,13 @@ const ENTITY_FIELDS: Record<ImportEntity, FieldDef[]> = {
   ],
 };
 
-async function prune(now = new Date()) {
+export async function prunePreviews(now = new Date()) {
   await db.delete(importPreviews).where(lt(importPreviews.expiresAt, now));
 }
 
 const norm = (header: string) => header.toLowerCase().replace(/[^a-z0-9]/g, '');
 
-function resolveColumnMap(
+export function resolveColumnMap(
   headers: string[],
   fields: FieldDef[],
   override?: Record<string, string | null>,
@@ -209,14 +204,27 @@ function resolveColumnMap(
   return map;
 }
 
-async function loadLookups() {
-  const [sources, courseRows, people, categoryRows, studentRows, existingAdmissions] = await Promise.all([
+export interface AdmissionLookupRecord {
+  id: string;
+  admissionNumber: string;
+  studentId: string;
+  courseId: string;
+  studentName: string;
+  phoneNormalized: string;
+  courseName: string;
+}
+
+export type ImportLookups = Awaited<ReturnType<typeof loadLookups>>;
+
+export async function loadLookups() {
+  const [sources, courseRows, people, categoryRows, studentRows, existingAdmissions, existingPayments] = await Promise.all([
     db.select({ id: leadSources.id, name: leadSources.name, isActive: leadSources.isActive }).from(leadSources),
     db.select({ id: courses.id, name: courses.name, code: courses.code, isActive: courses.isActive, standardFeeMinor: courses.standardFeeMinor, defaultAdmissionFeeMinor: courses.defaultAdmissionFeeMinor, defaultInstalmentCount: courses.defaultInstalmentCount }).from(courses),
     db.select({ id: users.id, name: users.name, email: users.email, isActive: users.isActive }).from(users),
     db.select({ id: expenseCategories.id, name: expenseCategories.name, isActive: expenseCategories.isActive }).from(expenseCategories),
     db.select({ id: students.id, studentCode: students.studentCode, fullName: students.fullName, phoneNormalized: students.phoneNormalized }).from(students),
-    db.select({ studentId: admissions.studentId, courseId: admissions.courseId, status: admissions.status }).from(admissions).where(ne(admissions.status, 'cancelled')),
+    db.select({ id: admissions.id, admissionNumber: admissions.admissionNumber, studentId: admissions.studentId, courseId: admissions.courseId, status: admissions.status }).from(admissions).where(ne(admissions.status, 'cancelled')),
+    db.select({ receiptNumber: payments.receiptNumber }).from(payments),
   ]);
 
   const byName = <T extends { name: string }>(list: T[], value: string, extra?: (item: T) => string[]) =>
@@ -226,12 +234,29 @@ async function loadLookups() {
   const activePeople = people.filter((p) => p.isActive);
   const activeCategories = categoryRows.filter((c) => c.isActive);
 
+  const studentsById = new Map(studentRows.map((s) => [s.id, s]));
+  const coursesById = new Map(courseRows.map((c) => [c.id, c]));
   const studentsByCode = new Map(studentRows.map((s) => [s.studentCode.toLowerCase(), s]));
   const studentsByPhone = new Map<string, (typeof studentRows)[number]>();
   for (const s of studentRows) {
     if (!studentsByPhone.has(s.phoneNormalized)) studentsByPhone.set(s.phoneNormalized, s);
   }
   const activeAdmissionKeys = new Set(existingAdmissions.map((a) => `${a.studentId}:${a.courseId}`));
+  const admissionRecords: AdmissionLookupRecord[] = existingAdmissions.map((a) => {
+    const st = studentsById.get(a.studentId);
+    const cr = coursesById.get(a.courseId);
+    return {
+      id: a.id,
+      admissionNumber: a.admissionNumber,
+      studentId: a.studentId,
+      courseId: a.courseId,
+      studentName: st?.fullName ?? '',
+      phoneNormalized: st?.phoneNormalized ?? '',
+      courseName: cr?.name ?? '',
+    };
+  });
+  const admissionsByNumber = new Map(admissionRecords.map((a) => [a.admissionNumber.trim().toUpperCase(), a]));
+  const receiptNumbers = new Set(existingPayments.map((p) => p.receiptNumber.trim().toUpperCase()));
 
   return {
     source: (v: string) => byName(activeSources, v),
@@ -246,10 +271,22 @@ async function loadLookups() {
     studentByCode: (code: string) => studentsByCode.get(code.trim().toLowerCase()),
     studentByPhone: (phone: string) => studentsByPhone.get(normalisePhone(phone)),
     hasAdmission: (studentId: string, courseId: string) => activeAdmissionKeys.has(`${studentId}:${courseId}`),
+    admissionByNumber: (admNo: string) => admissionsByNumber.get(admNo.trim().toUpperCase()),
+    admissionsForPhoneAndCourse: (phone: string, courseId?: string) => {
+      const p = normalisePhone(phone);
+      if (!p) return [];
+      return admissionRecords.filter((a) => a.phoneNormalized === p && (!courseId || a.courseId === courseId));
+    },
+    admissionsForNameAndCourse: (studentName: string, courseId?: string) => {
+      const target = studentName.trim().toLowerCase();
+      if (!target) return [];
+      return admissionRecords.filter((a) => a.studentName.trim().toLowerCase() === target && (!courseId || a.courseId === courseId));
+    },
+    hasReceiptNumber: (receiptNo: string) => receiptNumbers.has(receiptNo.trim().toUpperCase()),
   };
 }
 
-function pushSchemaIssues(
+export function pushSchemaIssues(
   issues: { path: (string | number)[]; message: string }[],
   errors: ImportRowResult['errors'],
   fieldRename: Record<string, string> = {},
@@ -260,6 +297,18 @@ function pushSchemaIssues(
     if (errors.some((e) => e.field === field && e.message === issue.message)) continue;
     errors.push({ field, message: issue.message });
   }
+}
+
+export function buildColumnInfo(headers: string[], rows: string[][], columns: Map<number, string>): ImportColumnInfo[] {
+  return headers.map((header, index) => {
+    const samples: string[] = [];
+    for (const row of rows) {
+      const val = (row[index] ?? '').trim();
+      if (val && !samples.includes(val)) samples.push(val);
+      if (samples.length >= 2) break;
+    }
+    return { index, header, mappedField: columns.get(index) ?? null, samples };
+  });
 }
 
 export async function previewImport(
@@ -304,15 +353,7 @@ export async function previewImport(
     .map((f) => f.key);
   const missingRequired = requiredKeys.filter((k) => !mappedFields.has(k));
 
-  const detectedColumns: ImportColumnInfo[] = table.headers.map((header, index) => {
-    const samples: string[] = [];
-    for (const row of table.rows) {
-      const val = (row[index] ?? '').trim();
-      if (val && !samples.includes(val)) samples.push(val);
-      if (samples.length >= 2) break;
-    }
-    return { index, header, mappedField: columns.get(index) ?? null, samples };
-  });
+  const detectedColumns = buildColumnInfo(table.headers, table.rows, columns);
 
   const availableFields: ImportFieldSpec[] = fields.map((f) => ({
     key: f.key,
@@ -322,6 +363,51 @@ export async function previewImport(
   }));
 
   const find = await loadLookups();
+  const rows = await evaluateEntityRows(entity, table.rows, columns, options, find);
+
+  await prunePreviews();
+  const token = randomBytes(18).toString('base64url');
+  const expiresAt = Date.now() + IMPORT_PREVIEW_TTL_MS;
+  await db.insert(importPreviews).values({
+    token,
+    entity,
+    userId: ctx.actorId,
+    fileName: file.originalname,
+    rows,
+    expiresAt: new Date(expiresAt),
+  });
+
+  const invalid = rows.filter((r) => r.errors.length > 0).length;
+  return {
+    token,
+    entity,
+    fileName: file.originalname,
+    sheetName: table.sheetName,
+    sheetNames: table.sheetNames,
+    headerRow: table.headerRow,
+    expiresAt: new Date(expiresAt).toISOString(),
+    columns: [...columns.values()],
+    detectedColumns,
+    availableFields,
+    missingRequired,
+    rows,
+    summary: {
+      total: rows.length,
+      valid: rows.length - invalid,
+      invalid,
+      duplicates: rows.filter((r) => r.duplicates.length > 0).length,
+    },
+  };
+}
+
+export async function evaluateEntityRows(
+  entity: ImportEntity,
+  tableRows: string[][],
+  columns: Map<number, string>,
+  options: ImportOptions,
+  find: ImportLookups,
+): Promise<ImportRowResult[]> {
+  const defaults = options.defaults ?? {};
   const today = instituteToday();
   const seenPhones = new Map<string, number>();
   const seenEmails = new Map<string, number>();
@@ -333,7 +419,7 @@ export async function previewImport(
   const defaultCounsellor = defaults.counsellorId ? find.counsellorById(defaults.counsellorId) : undefined;
   const defaultCategory = defaults.categoryId ? find.categoryById(defaults.categoryId) : undefined;
 
-  const rows: ImportRowResult[] = await mapSeries(table.rows, async (cells, index) => {
+  return await mapSeries(tableRows, async (cells, index) => {
     const rowNumber = index + 1;
     const raw: Record<string, string> = {};
     columns.forEach((field, col) => {
@@ -606,6 +692,7 @@ export async function previewImport(
       }
       data = {
         ...(parsed.success ? parsed.data : payload),
+        admissionNumber: raw.admissionNumber || undefined,
         studentName: matchedStudent ? `${matchedStudent.fullName} (${matchedStudent.studentCode})` : (raw.studentName || ''),
         phone: raw.phone || '',
         courseName: course?.name ?? (raw.course || ''),
@@ -613,6 +700,10 @@ export async function previewImport(
         planLabel: planType.replace(/_/g, ' '),
       };
 
+      const existingByNumber = raw.admissionNumber ? find.admissionByNumber(raw.admissionNumber) : undefined;
+      if (existingByNumber) {
+        duplicates.push({ kind: 'existing', label: `Existing admission ${existingByNumber.admissionNumber} (${existingByNumber.studentName})` });
+      }
       if (matchedStudent && course && find.hasAdmission(matchedStudent.id, course.id)) {
         duplicates.push({ kind: 'existing', label: `${matchedStudent.fullName} already has an admission in ${course.code}` });
       }
@@ -656,45 +747,11 @@ export async function previewImport(
 
     return { row: rowNumber, data, errors, duplicates };
   });
-
-  await prune();
-  const token = randomBytes(18).toString('base64url');
-  const expiresAt = Date.now() + TTL_MS;
-  await db.insert(importPreviews).values({
-    token,
-    entity,
-    userId: ctx.actorId,
-    fileName: file.originalname,
-    rows,
-    expiresAt: new Date(expiresAt),
-  });
-
-  const invalid = rows.filter((r) => r.errors.length > 0).length;
-  return {
-    token,
-    entity,
-    fileName: file.originalname,
-    sheetName: table.sheetName,
-    sheetNames: table.sheetNames,
-    headerRow: table.headerRow,
-    expiresAt: new Date(expiresAt).toISOString(),
-    columns: [...columns.values()],
-    detectedColumns,
-    availableFields,
-    missingRequired,
-    rows,
-    summary: {
-      total: rows.length,
-      valid: rows.length - invalid,
-      invalid,
-      duplicates: rows.filter((r) => r.duplicates.length > 0).length,
-    },
-  };
 }
 
 export async function commitImport(ctx: RequestContext, entity: ImportEntity, raw: unknown): Promise<ImportResult> {
   const input = importCommitSchema.parse(raw);
-  await prune();
+  await prunePreviews();
   // Claim and delete in one statement: one commit per preview, so a double
   // click (or two instances) cannot import twice.
   const preview = first(
@@ -703,7 +760,7 @@ export async function commitImport(ctx: RequestContext, entity: ImportEntity, ra
       .where(and(eq(importPreviews.token, input.token), eq(importPreviews.userId, ctx.actorId), eq(importPreviews.entity, entity), gt(importPreviews.expiresAt, new Date())))
       .returning(),
   );
-  if (!preview) {
+  if (!preview || (preview.rows[0]?.data as Record<string, unknown> | undefined)?.__monthlyReport) {
     throw ApiError.conflict('This preview has expired or belongs to someone else. Upload the file again.', 'PREVIEW_EXPIRED');
   }
 
@@ -732,7 +789,7 @@ export async function commitImport(ctx: RequestContext, entity: ImportEntity, ra
         const { standardFeeDisplay: _f, ...data } = row.data;
         result.codes.push((await createCourse(ctx, data)).code);
       } else if (entity === 'admissions') {
-        const { studentName: _sn, phone: _ph, courseName: _cn, agreedFeeDisplay: _ag, planLabel: _pl, ...data } = row.data;
+        const { admissionNumber: _an, studentName: _sn, phone: _ph, courseName: _cn, agreedFeeDisplay: _ag, planLabel: _pl, ...data } = row.data;
         const createdAdm = await createAdmission(ctx, { ...data, allowDuplicate: input.allowDuplicates });
         result.codes.push(createdAdm.admission.admissionNumber);
       } else if (entity === 'expenses') {

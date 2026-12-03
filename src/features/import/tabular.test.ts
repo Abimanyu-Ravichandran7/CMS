@@ -1,8 +1,9 @@
 import ExcelJS from 'exceljs';
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '../../server/utils/ApiError';
-import { buildExportFile, buildTemplateWorkbook, parseCsv, readTable, toCsv } from '../../server/services/tabular';
-import { normaliseBatchTiming, normaliseDate, normaliseMoneyCell } from '../../server/modules/import/importNormalisers';
+import { buildExportFile, buildMultiSheetTemplateWorkbook, buildTemplateWorkbook, parseCsv, readAllSheets, readTable, toCsv } from '../../server/services/tabular';
+import { normaliseBatchTiming, normaliseDate, normaliseMoneyCell, normalisePaymentMethod, normalisePaymentType } from '../../server/modules/import/importNormalisers';
+import { buildMonthlyReportTemplateSpec, detectMonthlySection, stripReportSummaryRows } from '../../server/modules/import/monthlyReportHelpers';
 
 describe('tabular Excel & CSV helpers', () => {
   it('parses RFC 4180 CSV with UTF-8 BOM and quoted commas', () => {
@@ -94,5 +95,65 @@ describe('import field normalisers', () => {
     expect(normaliseMoneyCell('₹ 1,25,000.50', 'Fee')).toEqual({ minor: 12500050 });
     expect(normaliseMoneyCell('Rs. 45000', 'Fee')).toEqual({ minor: 4500000 });
     expect(normaliseMoneyCell('abc', 'Fee').error).toBeTruthy();
+  });
+
+  it('normalises payment methods and payment types cleanly', () => {
+    expect(normalisePaymentMethod('gpay')).toBe('upi');
+    expect(normalisePaymentMethod('Debit Card')).toBe('debit_card');
+    expect(normalisePaymentMethod('Card')).toBe('debit_card');
+    expect(normalisePaymentType('Admission fee')).toBe('admission_fee');
+    expect(normalisePaymentType('emi')).toBe('instalment');
+  });
+});
+
+describe('monthly report workbook parser & classifier', () => {
+  it('reads QAROO report sheets with 5-row preambles and strips trailing Total rows', async () => {
+    const wb = new ExcelJS.Workbook();
+    const summary = wb.addWorksheet('Summary');
+    summary.addRow(['Qaroo India Pvt Ltd']);
+    summary.addRow(['Summary']);
+    summary.addRow(['Metric', 'This period']);
+    summary.addRow(['Total collections', '100000']);
+
+    const payments = wb.addWorksheet('Payments');
+    payments.addRow(['Qaroo India Pvt Ltd']);
+    payments.addRow(['Receipts and refunds in the period']);
+    payments.addRow(['This month: 01 Nov 2026 - 30 Nov 2026']);
+    payments.addRow(['Generated 2026-11-30']);
+    payments.addRow(['Showing the first 100 rows.']);
+    payments.addRow(['Receipt no.', 'Date', 'Student', 'Admission no.', 'Course', 'Type', 'For', 'Method', 'Amount']);
+    payments.addRow(['RCT-2026-00010', new Date(Date.UTC(2026, 10, 5)), 'Asha Verma', 'ADM-2026-00010', 'Data Analytics', 'Receipt', 'Admission fee', 'UPI', 15000]);
+    payments.addRow(['Total', null, null, null, null, null, null, null, { formula: 'SUM(I7:I7)', result: 15000 }]);
+
+    const buf = Buffer.from((await wb.xlsx.writeBuffer()) as ArrayBuffer);
+    const tables = await readAllSheets(buf, 'monthly-report.xlsx');
+    expect(tables.map((t) => t.sheetName)).toEqual(['Summary', 'Payments']);
+
+    expect(detectMonthlySection('Summary', tables[0]!.headers)).toBeNull();
+    const paymentsTable = tables[1]!;
+    expect(detectMonthlySection(paymentsTable.sheetName, paymentsTable.headers)).toBe('payments');
+    expect(paymentsTable.headers).toEqual(['Receipt no.', 'Date', 'Student', 'Admission no.', 'Course', 'Type', 'For', 'Method', 'Amount']);
+
+    const stripped = stripReportSummaryRows(paymentsTable.rows);
+    expect(stripped.skipped).toBe(1);
+    expect(stripped.rows).toHaveLength(1);
+    expect(stripped.rows[0]![0]).toBe('RCT-2026-00010');
+    expect(stripped.rows[0]![1]).toBe('2026-11-05');
+    expect(stripped.rows[0]![8]).toBe('15000');
+  });
+
+  it('builds a multi-sheet Monthly Report template workbook that round-trips cleanly', async () => {
+    const spec = buildMonthlyReportTemplateSpec();
+    const buffer = await buildMultiSheetTemplateWorkbook(spec);
+    const tables = await readAllSheets(buffer, 'monthly-report-import-template.xlsx');
+    expect(tables.map((t) => t.sheetName)).toEqual(['Enquiries', 'Admissions', 'Payments', 'Expenses', 'Field Guide']);
+    expect(tables.map((t) => detectMonthlySection(t.sheetName, t.headers))).toEqual(['leads', 'admissions', 'payments', 'expenses', null]);
+  });
+
+  it('infers Monthly Report sections by column headers when sheet name is generic or CSV', () => {
+    expect(detectMonthlySection(null, ['Expense date', 'Category', 'Description', 'Amount'])).toBe('expenses');
+    expect(detectMonthlySection('Sheet1', ['Receipt no.', 'Admission no.', 'Amount', 'Method'])).toBe('payments');
+    expect(detectMonthlySection('Sheet1', ['Student name', 'Phone', 'Course', 'Admission date'])).toBe('admissions');
+    expect(detectMonthlySection('Sheet1', ['Name', 'Phone', 'Source'])).toBe('leads');
   });
 });

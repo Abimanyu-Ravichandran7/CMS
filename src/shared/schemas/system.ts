@@ -45,6 +45,22 @@ export const importCommitSchema = z.object({
   allowDuplicates: z.boolean().default(false),
 });
 
+export const MONTHLY_REPORT_SECTIONS = ['admissions', 'payments', 'leads', 'expenses'] as const;
+export type MonthlyReportSectionKey = (typeof MONTHLY_REPORT_SECTIONS)[number];
+
+export const monthlyReportCommitSchema = z.object({
+  token: z.string().min(10).max(100),
+  selections: z
+    .array(
+      z.object({
+        section: z.enum(MONTHLY_REPORT_SECTIONS),
+        rows: z.array(z.number().int().min(1)).max(5000),
+      }),
+    )
+    .refine((items) => items.some((item) => item.rows.length > 0), 'choose at least one row'),
+  allowDuplicates: z.boolean().default(false),
+});
+
 /** Suggested document types; free text is allowed too. */
 export const DOCUMENT_KINDS = [
   'Identity proof',
