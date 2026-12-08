@@ -1182,6 +1182,8 @@ export interface LeadIntegrationsConfigDto {
   indeedWebhookUrl: string;
   genericWebhookUrl: string;
   appsScriptCode: string;
+  indeedAppsScriptCode: string;
+  justdialAppsScriptCode: string;
   recentActivity: LeadWebhookActivityDto[];
 }
 

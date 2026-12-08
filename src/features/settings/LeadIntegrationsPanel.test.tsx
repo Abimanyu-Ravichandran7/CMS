@@ -5,6 +5,8 @@ import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import {
   buildGoogleAppsScriptCode,
+  buildIndeedAppsScriptCode,
+  buildJustdialAppsScriptCode,
   parseGenericLeadPayload,
   parseIndeedPayload,
   parseJustdialPayload,
@@ -102,17 +104,36 @@ describe('Justdial & Indeed lead parsers', () => {
     expect(script).toContain('sec-123');
     expect(script).toContain('https://www.qaroo.in/api/v1/webhooks/indeed');
     expect(script).toContain('syncQarooLeadsAndApplications');
+
+    const indeedOnly = buildIndeedAppsScriptCode({
+      secret: 'sec-123',
+      indeedWebhookUrl: 'https://www.qaroo.in/api/v1/webhooks/indeed',
+    });
+    expect(indeedOnly).toContain('qaroolearnings@gmail.com');
+    expect(indeedOnly).toContain('syncIndeedApplicationsToQaroo');
+    expect(indeedOnly).not.toContain('justdial');
+
+    const justdialOnly = buildJustdialAppsScriptCode({
+      secret: 'sec-123',
+      justdialWebhookUrl: 'https://www.qaroo.in/api/v1/webhooks/justdial',
+    });
+    expect(justdialOnly).toContain('qarootech@gmail.com');
+    expect(justdialOnly).toContain('syncJustdialLeadsToQaroo');
+    expect(justdialOnly).toContain('jdmagicbox.com');
+    expect(justdialOnly).not.toContain('indeed');
   });
 });
 
 describe('LeadIntegrationsPanel UI', () => {
-  it('loads webhook config, toggles script preview, and triggers Test Indeed Capture', async () => {
+  it('loads separate Indeed (qaroolearnings) and Justdial (qarootech) configs and triggers test capture', async () => {
     const config: LeadIntegrationsConfigDto = {
       secret: 'secret-token-xyz',
       justdialWebhookUrl: 'https://www.qaroo.in/api/v1/webhooks/justdial?secret=secret-token-xyz',
       indeedWebhookUrl: 'https://www.qaroo.in/api/v1/webhooks/indeed',
       genericWebhookUrl: 'https://www.qaroo.in/api/v1/webhooks/leads',
       appsScriptCode: 'function syncQarooLeadsAndApplications() {}',
+      indeedAppsScriptCode: 'function syncIndeedApplicationsToQaroo() {}',
+      justdialAppsScriptCode: 'function syncJustdialLeadsToQaroo() {}',
       recentActivity: [
         {
           id: 'aud-1',

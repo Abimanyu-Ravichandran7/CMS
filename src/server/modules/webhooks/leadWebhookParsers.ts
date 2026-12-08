@@ -292,6 +292,106 @@ export function parseGenericLeadPayload(raw: Record<string, unknown>): ParsedInb
   };
 }
 
+function buildSingleInboxAppsScript(options: {
+  title: string;
+  accountHint: string;
+  fnName: string;
+  query: string;
+  labelName: string;
+  secret: string;
+  webhookUrl: string;
+}): string {
+  return `/**
+ * QAROO CRM — ${options.title}
+ * Gmail Inbox: ${options.accountHint}
+ *
+ * Setup (2 minutes, free):
+ *   1. Open https://script.google.com while signed into ${options.accountHint}.
+ *   2. Click "New project", paste this entire script, and Save.
+ *   3. Run "${options.fnName}" once to approve Gmail access.
+ *   4. Click Triggers (clock icon) -> Add Trigger:
+ *        Function: ${options.fnName}
+ *        Event source: Time-driven -> Minutes timer -> Every 5 minutes
+ */
+
+const QAROO_SECRET = ${JSON.stringify(options.secret)};
+const QAROO_WEBHOOK_URL = ${JSON.stringify(options.webhookUrl)};
+const SYNCED_LABEL = ${JSON.stringify(options.labelName)};
+
+function getOrCreateLabel_(name) {
+  return GmailApp.getUserLabelByName(name) || GmailApp.createLabel(name);
+}
+
+function postToQaroo_(payload) {
+  const res = UrlFetchApp.fetch(QAROO_WEBHOOK_URL, {
+    method: 'post',
+    contentType: 'application/json',
+    headers: { 'X-Webhook-Secret': QAROO_SECRET },
+    payload: JSON.stringify(payload),
+    muteHttpExceptions: true,
+  });
+  const code = res.getResponseCode();
+  if (code < 200 || code >= 300) {
+    throw new Error('QAROO webhook returned HTTP ' + code + ': ' + res.getContentText());
+  }
+  return JSON.parse(res.getContentText());
+}
+
+function ${options.fnName}() {
+  const label = getOrCreateLabel_(SYNCED_LABEL);
+  const query = ${JSON.stringify(options.query)} + ' -label:' + SYNCED_LABEL + ' newer_than:14d';
+  const threads = GmailApp.search(query, 0, 25);
+
+  for (const thread of threads) {
+    const messages = thread.getMessages();
+    const last = messages[messages.length - 1];
+    try {
+      postToQaroo_({
+        subject: last.getSubject() || '',
+        body: last.getPlainBody() || '',
+        from: (last.getFrom() || '').toLowerCase(),
+        messageId: last.getId(),
+        receivedAt: last.getDate().toISOString(),
+      });
+      thread.addLabel(label);
+    } catch (err) {
+      Logger.log('Skipped message ' + last.getId() + ': ' + err);
+    }
+  }
+}
+`;
+}
+
+export function buildIndeedAppsScriptCode(options: {
+  secret: string;
+  indeedWebhookUrl: string;
+}): string {
+  return buildSingleInboxAppsScript({
+    title: 'Indeed Applications Sync (Indeed Only)',
+    accountHint: 'qaroolearnings@gmail.com',
+    fnName: 'syncIndeedApplicationsToQaroo',
+    query: '(from:indeed.com OR from:indeedemail.com)',
+    labelName: 'QAROO-Indeed-Synced',
+    secret: options.secret,
+    webhookUrl: options.indeedWebhookUrl,
+  });
+}
+
+export function buildJustdialAppsScriptCode(options: {
+  secret: string;
+  justdialWebhookUrl: string;
+}): string {
+  return buildSingleInboxAppsScript({
+    title: 'Justdial Enquiries Sync (Justdial Only)',
+    accountHint: 'qarootech@gmail.com',
+    fnName: 'syncJustdialLeadsToQaroo',
+    query: '(from:justdial OR from:jdmagicbox.com OR subject:justdial)',
+    labelName: 'QAROO-Justdial-Synced',
+    secret: options.secret,
+    webhookUrl: options.justdialWebhookUrl,
+  });
+}
+
 export function buildGoogleAppsScriptCode(options: {
   secret: string;
   justdialWebhookUrl: string;
@@ -338,7 +438,7 @@ function postToQaroo_(url, payload) {
 
 function syncQarooLeadsAndApplications() {
   const label = getOrCreateLabel_(SYNCED_LABEL);
-  const query = '(from:justdial OR subject:justdial OR from:indeed.com OR from:indeedemail.com) -label:' + SYNCED_LABEL + ' newer_than:14d';
+  const query = '(from:justdial OR from:jdmagicbox.com OR subject:justdial OR from:indeed.com OR from:indeedemail.com) -label:' + SYNCED_LABEL + ' newer_than:14d';
   const threads = GmailApp.search(query, 0, 25);
 
   for (const thread of threads) {

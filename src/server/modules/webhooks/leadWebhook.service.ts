@@ -28,6 +28,8 @@ import { recordWebsiteLead } from '../leads/leads.service';
 import { notifyPermission, safely } from '../notifications/notifications.service';
 import {
   buildGoogleAppsScriptCode,
+  buildIndeedAppsScriptCode,
+  buildJustdialAppsScriptCode,
   parseGenericLeadPayload,
   parseIndeedPayload,
   parseJustdialPayload,
@@ -132,6 +134,14 @@ export async function getLeadIntegrationsConfig(baseOrigin: string): Promise<Lea
       secret,
       justdialWebhookUrl: `${origin}/api/v1/webhooks/justdial`,
       indeedWebhookUrl,
+    }),
+    indeedAppsScriptCode: buildIndeedAppsScriptCode({
+      secret,
+      indeedWebhookUrl,
+    }),
+    justdialAppsScriptCode: buildJustdialAppsScriptCode({
+      secret,
+      justdialWebhookUrl: `${origin}/api/v1/webhooks/justdial`,
     }),
     recentActivity,
   };

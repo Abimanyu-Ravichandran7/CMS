@@ -1,6 +1,6 @@
 import type { LeadIntegrationsConfigDto, LeadWebhookIngestResultDto } from '@ims/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Copy, Eye, EyeOff, FlaskConical, MailCheck, RefreshCw, Webhook } from 'lucide-react';
+import { Check, Copy, Eye, EyeOff, FlaskConical, MailCheck, PhoneCall, RefreshCw, Webhook } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { toast } from 'sonner';
@@ -30,10 +30,93 @@ function CopyButton({ value, label }: { value: string; label: string }) {
   );
 }
 
+function GmailSyncCard({
+  title,
+  gmailId,
+  badgeTone,
+  description,
+  fnName,
+  scriptCode,
+  copyLabel,
+  testLabel,
+  testing,
+  onTest,
+}: {
+  title: string;
+  gmailId: string;
+  badgeTone: 'primary' | 'warning';
+  description: string;
+  fnName: string;
+  scriptCode: string;
+  copyLabel: string;
+  testLabel: string;
+  testing: boolean;
+  onTest: () => void;
+}) {
+  const [showScript, setShowScript] = useState(false);
+  const Icon = badgeTone === 'warning' ? PhoneCall : MailCheck;
+
+  return (
+    <div className="rounded-xl border border-primary/25 bg-primary-soft/15 p-4 space-y-3">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="flex items-start gap-2.5">
+          <Icon aria-hidden className="mt-0.5 size-5 shrink-0 text-primary" />
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="text-sm font-semibold text-fg">{title}</h3>
+              <Badge tone={badgeTone}>{gmailId}</Badge>
+            </div>
+            <p className="text-xs text-fg-muted">{description}</p>
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <CopyButton value={scriptCode} label={copyLabel} />
+          <Button type="button" size="sm" variant="secondary" loading={testing} onClick={onTest}>
+            <FlaskConical aria-hidden className="size-3.5" /> {testLabel}
+          </Button>
+        </div>
+      </div>
+
+      <ol className="list-decimal space-y-1 pl-5 text-xs text-fg-muted">
+        <li>
+          Sign into{' '}
+          <a href="https://script.google.com" target="_blank" rel="noreferrer" className="font-medium text-primary underline">
+            script.google.com
+          </a>{' '}
+          using <strong>{gmailId}</strong>.
+        </li>
+        <li>Click <strong>New project</strong>, paste the copied script, and Save (<code className="rounded bg-bg-subtle px-1 py-0.5 font-mono text-[11px]">Ctrl + S</code>).</li>
+        <li>
+          Run <code className="rounded bg-bg-subtle px-1 py-0.5 font-mono text-[11px]">{fnName}</code> once and grant Gmail access.
+        </li>
+        <li>
+          Open <strong>Triggers</strong> (clock icon) → <strong>+ Add Trigger</strong> → Function:{' '}
+          <code className="rounded bg-bg-subtle px-1 py-0.5 font-mono text-[11px]">{fnName}</code> · Event:{' '}
+          <strong>Time-driven → Minutes timer → Every 5 minutes</strong>.
+        </li>
+      </ol>
+
+      <div>
+        <button
+          type="button"
+          className="text-xs font-medium text-primary hover:underline"
+          onClick={() => setShowScript((s) => !s)}
+        >
+          {showScript ? 'Hide Apps Script code' : 'Preview Apps Script code'}
+        </button>
+        {showScript && (
+          <pre className="mt-2 max-h-64 overflow-auto rounded-lg border bg-surface p-3 font-mono text-[11px] text-fg">
+            {scriptCode}
+          </pre>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export function LeadIntegrationsPanel({ canRotate }: { canRotate: boolean }) {
   const queryClient = useQueryClient();
   const [showSecret, setShowSecret] = useState(false);
-  const [showScript, setShowScript] = useState(false);
 
   const configQuery = useQuery({
     queryKey: ['settings', 'lead-integrations'],
@@ -44,7 +127,7 @@ export function LeadIntegrationsPanel({ canRotate }: { canRotate: boolean }) {
     mutationFn: () => api.post<LeadIntegrationsConfigDto>('/settings/lead-integrations/rotate', {}),
     onSuccess: (next) => {
       queryClient.setQueryData(['settings', 'lead-integrations'], next);
-      toast.success('Webhook secret rotated. Update Justdial / Google Apps Script with the new key.');
+      toast.success('Webhook secret rotated. Update Google Apps Script / Justdial with the new key.');
     },
     onError: (e) => toastError(e),
   });
@@ -75,89 +158,42 @@ export function LeadIntegrationsPanel({ canRotate }: { canRotate: boolean }) {
 
   return (
     <div className="space-y-6">
-      <div className="rounded-xl border border-primary/25 bg-primary-soft/15 p-4 space-y-3">
-        <div className="flex flex-wrap items-start justify-between gap-2">
-          <div className="flex items-start gap-2.5">
-            <MailCheck aria-hidden className="mt-0.5 size-5 shrink-0 text-primary" />
-            <div>
-              <h3 className="text-sm font-semibold text-fg">
-                Automatic Gmail Sync (Indeed Applications + Justdial Alert Emails)
-              </h3>
-              <p className="text-xs text-fg-muted">
-                Automatically reads new Indeed applicant emails and Justdial lead emails every 5 minutes and adds them straight into <strong>Enquiries &amp; leads</strong> (free, no Zapier/paid tool needed).
-              </p>
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <CopyButton value={cfg.appsScriptCode} label="Copy Apps Script" />
-            <Button
-              type="button"
-              size="sm"
-              variant="secondary"
-              loading={testCapture.isPending && testCapture.variables === 'indeed'}
-              onClick={() => testCapture.mutate('indeed')}
-            >
-              <FlaskConical aria-hidden className="size-3.5" /> Test Indeed Capture
-            </Button>
-          </div>
-        </div>
+      <GmailSyncCard
+        title="Indeed Applications Sync (Indeed Only)"
+        gmailId="qaroolearnings@gmail.com"
+        badgeTone="primary"
+        description="Syncs only Indeed applicant emails from qaroolearnings@gmail.com straight into Enquiries & leads every 5 minutes."
+        fnName="syncIndeedApplicationsToQaroo"
+        scriptCode={cfg.indeedAppsScriptCode}
+        copyLabel="Copy Indeed Script"
+        testLabel="Test Indeed Capture"
+        testing={testCapture.isPending && testCapture.variables === 'indeed'}
+        onTest={() => testCapture.mutate('indeed')}
+      />
 
-        <ol className="list-decimal space-y-1 pl-5 text-xs text-fg-muted">
-          <li>
-            Open{' '}
-            <a href="https://script.google.com" target="_blank" rel="noreferrer" className="font-medium text-primary underline">
-              script.google.com
-            </a>{' '}
-            while signed into the Gmail inbox where you receive Indeed &amp; Justdial emails.
-          </li>
-          <li>Click <strong>New project</strong>, paste the copied Google Apps Script code, and Save.</li>
-          <li>
-            Run <code className="rounded bg-bg-subtle px-1 py-0.5 font-mono text-[11px]">syncQarooLeadsAndApplications</code> once to grant Gmail permission.
-          </li>
-          <li>
-            Open <strong>Triggers</strong> (clock icon) → <strong>Add Trigger</strong> → Function:{' '}
-            <code className="rounded bg-bg-subtle px-1 py-0.5 font-mono text-[11px]">syncQarooLeadsAndApplications</code> · Event:{' '}
-            <strong>Time-driven → Every 5 minutes</strong>.
-          </li>
-        </ol>
-
-        <div>
-          <button
-            type="button"
-            className="text-xs font-medium text-primary hover:underline"
-            onClick={() => setShowScript((s) => !s)}
-          >
-            {showScript ? 'Hide Google Apps Script code' : 'Preview Google Apps Script code'}
-          </button>
-          {showScript && (
-            <pre className="mt-2 max-h-64 overflow-auto rounded-lg border bg-surface p-3 font-mono text-[11px] text-fg">
-              {cfg.appsScriptCode}
-            </pre>
-          )}
-        </div>
-      </div>
+      <GmailSyncCard
+        title="Justdial Enquiries Sync (Justdial Only)"
+        gmailId="qarootech@gmail.com"
+        badgeTone="warning"
+        description="Syncs only Justdial enquiry emails from qarootech@gmail.com straight into Enquiries & leads every 5 minutes."
+        fnName="syncJustdialLeadsToQaroo"
+        scriptCode={cfg.justdialAppsScriptCode}
+        copyLabel="Copy Justdial Script"
+        testLabel="Test Justdial Lead"
+        testing={testCapture.isPending && testCapture.variables === 'justdial'}
+        onTest={() => testCapture.mutate('justdial')}
+      />
 
       <div className="rounded-xl border border-border bg-surface p-4 space-y-3">
-        <div className="flex flex-wrap items-start justify-between gap-2">
-          <div className="flex items-start gap-2.5">
-            <Webhook aria-hidden className="mt-0.5 size-5 shrink-0 text-primary" />
-            <div>
-              <h3 className="text-sm font-semibold text-fg">Direct Webhook URLs (Justdial Lead API, Zapier, Make, Pabbly)</h3>
-              <p className="text-xs text-fg-muted">
-                Paste the Justdial URL directly into your Justdial Seller/Client Panel to receive enquiries instantly (supports GET &amp; POST). For Zapier/Pabbly/Indeed webhooks, send header{' '}
-                <code className="rounded bg-bg-subtle px-1 py-0.5 font-mono text-[11px]">X-Webhook-Secret</code>.
-              </p>
-            </div>
+        <div className="flex items-start gap-2.5">
+          <Webhook aria-hidden className="mt-0.5 size-5 shrink-0 text-primary" />
+          <div>
+            <h3 className="text-sm font-semibold text-fg">Direct Webhook URLs &amp; Secret Key (Justdial Panel / Zapier / Pabbly)</h3>
+            <p className="text-xs text-fg-muted">
+              Optional: paste the Justdial URL directly into your Justdial Client Panel to receive enquiries instantly (supports GET &amp; POST), or use the secret header{' '}
+              <code className="rounded bg-bg-subtle px-1 py-0.5 font-mono text-[11px]">X-Webhook-Secret</code>.
+            </p>
           </div>
-          <Button
-            type="button"
-            size="sm"
-            variant="secondary"
-            loading={testCapture.isPending && testCapture.variables === 'justdial'}
-            onClick={() => testCapture.mutate('justdial')}
-          >
-            <FlaskConical aria-hidden className="size-3.5" /> Test Justdial Lead
-          </Button>
         </div>
 
         <div className="grid gap-3">
