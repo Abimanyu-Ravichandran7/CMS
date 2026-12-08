@@ -78,6 +78,8 @@ export const instituteSettings = table(
     reportRecipients: json<string[]>('report_recipients')
       .notNull()
       .default(sql`'[]'::jsonb`),
+    /** Shared secret authenticating inbound Justdial / Indeed / Zapier lead webhooks. */
+    leadWebhookSecret: str('lead_webhook_secret'),
 
     updatedById: ref('updated_by_id').references(() => users.id, { onDelete: 'set null' }),
     ...timestamps(),

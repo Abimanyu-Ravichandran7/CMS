@@ -2,7 +2,7 @@ import { updateSettingsSchema, type InstituteInfo, type SessionResponse, type Up
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Controller } from 'react-hook-form';
-import { useNavigate } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import { sessionQueryKey, useAuth } from '@/auth/AuthProvider';
 import { Button } from '@/components/ui/Button';
@@ -14,6 +14,7 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { Switch } from '@/components/ui/Toggle';
 import { api } from '@/lib/api';
 import { handleFormError, useZodForm } from '@/lib/forms';
+import { LeadIntegrationsPanel } from './LeadIntegrationsPanel';
 import { LookupManager } from './LookupManager';
 
 /**
@@ -267,7 +268,9 @@ function SettingsForm({ institute, canWrite }: { institute: InstituteInfo; canWr
 export function SettingsPage() {
   const auth = useAuth();
   const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
   const canWrite = auth.can('settings:write');
+  const activeTab = params.get('tab') || 'profile';
   if (!auth.institute) return null;
 
   return (
@@ -286,12 +289,23 @@ export function SettingsPage() {
       />
       <Card>
         <CardContent>
-          <Tabs defaultValue="profile">
-            <TabsList className="mb-6">
+          <Tabs
+            value={activeTab}
+            onValueChange={(next) =>
+              setParams((curr) => {
+                const p = new URLSearchParams(curr);
+                if (next === 'profile') p.delete('tab');
+                else p.set('tab', next);
+                return p;
+              })
+            }
+          >
+            <TabsList className="mb-6 flex-wrap">
               <TabsTrigger value="profile">Profile</TabsTrigger>
               <TabsTrigger value="operations">Operations</TabsTrigger>
               <TabsTrigger value="codes">Codes</TabsTrigger>
               <TabsTrigger value="lead-sources">Lead sources</TabsTrigger>
+              <TabsTrigger value="integrations">Justdial &amp; Indeed</TabsTrigger>
               <TabsTrigger value="expense-categories">Expense categories</TabsTrigger>
               <TabsTrigger value="job-categories">Job categories</TabsTrigger>
             </TabsList>
@@ -300,6 +314,9 @@ export function SettingsPage() {
 
             <TabsContent value="lead-sources" className="max-w-xl">
               <LookupManager path="lead-sources" noun="Lead source" canWrite={canWrite} />
+            </TabsContent>
+            <TabsContent value="integrations">
+              <LeadIntegrationsPanel canRotate={canWrite} />
             </TabsContent>
             <TabsContent value="expense-categories" className="max-w-xl">
               <LookupManager path="expense-categories" noun="Expense category" canWrite={canWrite} />

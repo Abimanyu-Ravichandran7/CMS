@@ -433,30 +433,60 @@ export interface WebsiteLeadInput {
   /** The lead source to record it under (created if the institute has none by that name). */
   sourceName: string;
   name: string;
-  /** Already validated with the shared phone rule. */
+  /** Validated phone string or descriptive fallback for email-only webhooks. */
   phone: string;
   email: string | null;
-  /** The course or service the visitor picked, matched to a course by name. */
+  /** The course or service the visitor/applicant picked, matched to a course by name. */
   interest: string | null;
+  /** Optional campaign / role tag stored on new leads. */
+  campaignName?: string | null;
+  /** Optional external reference (e.g. Justdial leadid or Indeed message id). */
+  adReference?: string | null;
   /** What the visitor wrote, kept on the lead. */
   note: string;
+  /** Optional custom audit summary override. */
+  auditSummary?: string;
+}
+
+async function resolveCourseIdByInterest(tx: DbLike, rawInterest: string | null): Promise<string | null> {
+  const interest = rawInterest?.trim().toLowerCase();
+  if (!interest) return null;
+  const activeCourses = await tx.select({ id: courses.id, name: courses.name, code: courses.code }).from(courses).where(eq(courses.isActive, true));
+  const exact = activeCourses.find((c) => c.name.toLowerCase() === interest || c.code.toLowerCase() === interest);
+  if (exact) return exact.id;
+  const contained = activeCourses.find((c) => {
+    const cname = c.name.toLowerCase();
+    return cname.length >= 4 && (interest.includes(cname) || cname.includes(interest));
+  });
+  return contained?.id ?? null;
 }
 
 /**
- * A website enquiry with a phone number becomes a lead. If that number already
- * has an open lead, the enquiry is added to its timeline instead, so a person
- * who writes twice is still one lead with one owner. Runs in the caller's
- * transaction. Nothing the visitor sends can change an existing lead's fields.
+ * A website or webhook enquiry becomes a lead. If an open lead already exists
+ * for the same phone (7+ digits) or email, the enquiry is appended to its
+ * timeline instead so a duplicate never splits ownership. Runs in the caller's
+ * transaction.
  */
 export async function recordWebsiteLead(tx: DbLike, ctx: RequestContext, input: WebsiteLeadInput): Promise<{ leadId: string; created: boolean }> {
-  const phoneNormalized = normalisePhone(input.phone);
-  const open = first(await tx
-    .select({ id: leads.id })
-    .from(leads)
-    .where(and(eq(leads.phoneNormalized, phoneNormalized), notInArray(leads.status, [...CLOSED_STATUSES])))
-    .orderBy(desc(leads.createdAt))
-    .limit(1)
-    );
+  const rawNorm = normalisePhone(input.phone);
+  const phoneNormalized = rawNorm.length >= 7 ? rawNorm : '';
+  const normalizedEmail = input.email?.trim().toLowerCase() || null;
+
+  const matchClauses: SQL[] = [];
+  if (phoneNormalized) matchClauses.push(eq(leads.phoneNormalized, phoneNormalized));
+  if (normalizedEmail) matchClauses.push(sql`lower(${leads.email}) = ${normalizedEmail}`);
+
+  const open = matchClauses.length
+    ? first(
+        await tx
+          .select({ id: leads.id })
+          .from(leads)
+          .where(and(matchClauses.length === 1 ? matchClauses[0] : or(...matchClauses), notInArray(leads.status, [...CLOSED_STATUSES])))
+          .orderBy(desc(leads.createdAt))
+          .limit(1),
+      )
+    : undefined;
+
   if (open) {
     await logActivity(tx, ctx, open.id, { type: 'note', note: input.note });
     await tx.update(leads).set({ updatedAt: new Date() }).where(eq(leads.id, open.id));
@@ -464,29 +494,35 @@ export async function recordWebsiteLead(tx: DbLike, ctx: RequestContext, input: 
   }
 
   const sourceId = await leadSourceNamed(tx, input.sourceName);
-  const interest = input.interest?.trim().toLowerCase();
-  const course = interest
-    ? first(await tx.select({ id: courses.id }).from(courses).where(sql`lower(${courses.name}) = ${interest}`))
-    : undefined;
+  const interestedCourseId = await resolveCourseIdByInterest(tx, input.interest);
   const enquiryDate = instituteToday();
-  const lead = one(await tx
-    .insert(leads)
-    .values({
-      leadCode: await nextCode(tx, getSettings().leadCodePrefix, enquiryDate),
-      name: input.name,
-      phone: input.phone,
-      phoneNormalized,
-      email: input.email,
-      enquiryDate,
-      leadSourceId: sourceId,
-      interestedCourseId: course?.id ?? null,
-      priority: 'medium',
-      notes: input.note,
-      createdById: ctx.actorId || null,
-    })
-    .returning()
-    );
-  await recordAudit(tx, ctx, { action: 'create', entityType: 'lead', entityId: lead.id, summary: `Recorded website enquiry ${lead.leadCode} from ${lead.name}`, after: lead });
+  const lead = one(
+    await tx
+      .insert(leads)
+      .values({
+        leadCode: await nextCode(tx, getSettings().leadCodePrefix, enquiryDate),
+        name: input.name,
+        phone: input.phone,
+        phoneNormalized,
+        email: normalizedEmail,
+        enquiryDate,
+        leadSourceId: sourceId,
+        interestedCourseId,
+        campaignName: input.campaignName ?? null,
+        adReference: input.adReference ?? null,
+        priority: 'medium',
+        notes: input.note,
+        createdById: ctx.actorId || null,
+      })
+      .returning(),
+  );
+  await recordAudit(tx, ctx, {
+    action: 'create',
+    entityType: 'lead',
+    entityId: lead.id,
+    summary: input.auditSummary ?? `Recorded website enquiry ${lead.leadCode} from ${lead.name}`,
+    after: lead,
+  });
   return { leadId: lead.id, created: true };
 }
 

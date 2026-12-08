@@ -64,6 +64,7 @@ export const MANUAL_LEAD_ACTIVITY_TYPES = ['note', 'call', 'email', 'meeting'] a
 /** Seed values for the configurable `lead_sources` table. */
 export const DEFAULT_LEAD_SOURCES = [
   'Justdial',
+  'Indeed',
   'Google Ads',
   'LinkedIn',
   'Instagram Ads',

@@ -1,8 +1,8 @@
 import { BATCH_TIMINGS, getPassingYearOptions, LEAD_PRIORITIES, LEAD_STATUSES, type CompletedAssessmentCandidateDto, type LeadDetail, type LeadDto } from '@ims/shared';
 import { useMutation } from '@tanstack/react-query';
-import { CalendarDays, Columns3 as BoardIcon, Download, FileUp, List, Megaphone, Plus, UserPlus } from 'lucide-react';
+import { CalendarDays, Columns3 as BoardIcon, Download, FileUp, List, Megaphone, Plus, UserPlus, Webhook } from 'lucide-react';
 import { useCallback, useState } from 'react';
-import { useSearchParams } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 import { useAuth } from '@/auth/AuthProvider';
 import { ColumnToggle, DataTable, useColumnVisibility, type Column } from '@/components/data/DataTable';
 import { Pagination } from '@/components/data/Pagination';
@@ -43,6 +43,7 @@ const VIEWS: { key: View; label: string; icon: typeof List }[] = [
 
 export function LeadsPage() {
   const auth = useAuth();
+  const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const list = useListParams(FILTERS, { sort: { key: 'enquiryDate', order: 'desc' } });
   const view = (params.get('view') as View | null) ?? 'list';
@@ -158,6 +159,11 @@ export function LeadsPage() {
               </Menu>
             )}
             {auth.can('data:import') && canWrite && <Button variant="secondary" onClick={() => setImportOpen(true)}><FileUp aria-hidden className="size-4" /> Import</Button>}
+            {(auth.can('settings:read') || canWrite) && (
+              <Button variant="secondary" onClick={() => navigate('/settings?tab=integrations')}>
+                <Webhook aria-hidden className="size-4" /> Justdial / Indeed sync
+              </Button>
+            )}
             {canWrite && <Button onClick={openNew}><Plus aria-hidden className="size-4" /> New enquiry</Button>}
           </div>
         }

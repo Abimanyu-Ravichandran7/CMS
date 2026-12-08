@@ -57,6 +57,7 @@ import { requestsRouter } from '../modules/requests/requests.routes';
 import { billsRouter } from '../modules/bills/bills.routes';
 import { cmsRouter } from '../modules/website/cms.routes';
 import { publicRouter } from '../modules/website/public.routes';
+import { webhooksRouter } from '../modules/webhooks/webhooks.routes';
 import { drivesRouter, inventoryRouter, leaveRouter, tasksRouter } from '../modules/workplace/workplace.routes';
 
 export const v1Router = Router();
@@ -69,6 +70,8 @@ v1Router.use('/verify', receiptVerifyRouter);
 // Public: the website's content and forms.
 v1Router.use('/public/assessment', candidateAssessmentRouter);
 v1Router.use('/public', publicRouter);
+// Inbound lead & application webhooks (Justdial, Indeed, Zapier, Apps Script); secret-authenticated.
+v1Router.use('/webhooks', webhooksRouter);
 
 v1Router.use(csrfProtection);
 v1Router.use('/auth', authRouter);

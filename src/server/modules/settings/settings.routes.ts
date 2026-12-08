@@ -23,8 +23,10 @@ import {
 import { and, asc, eq, sql } from 'drizzle-orm';
 import { Router } from 'express';
 import { z } from 'zod';
+import { env } from '../../config/env';
 import { db } from '../../db';
 import { expenseCategories, INSTITUTE_SETTINGS_ID, instituteSettings, jobCategories, leadSources } from '../../db/schema';
+import { getLeadIntegrationsConfig, ingestWebhookLead, rotateLeadWebhookSecret } from '../webhooks/leadWebhook.service';
 import { requireAnyPermission, requirePermission } from '../../middleware/auth';
 import { diff, recordAudit } from '../../services/audit';
 import { RECEIPT_IMAGE_KINDS, clearReceiptImage, readReceiptImage, saveReceiptImage, type ReceiptImageKind } from '../../services/receiptImages';
@@ -211,3 +213,51 @@ for (const lookup of LOOKUPS) {
     ok(res, { reordered: ids.length });
   });
 }
+
+/* ------------------------------------------------------------------ *
+ * Automated Lead Capture Webhooks (Justdial, Indeed & Apps Script)
+ * ------------------------------------------------------------------ */
+
+function resolveOrigin(req: import('express').Request): string {
+  const host = req.get('x-forwarded-host') || req.get('host');
+  if (!host) return env.APP_URL;
+  const proto = req.get('x-forwarded-proto')?.split(',')[0]?.trim() || req.protocol || 'https';
+  return `${proto}://${host}`;
+}
+
+settingsRouter.get('/lead-integrations', requireAnyPermission('settings:read', 'settings:write', 'leads:write'), async (req, res) => {
+  ok(res, await getLeadIntegrationsConfig(resolveOrigin(req)));
+});
+
+settingsRouter.post('/lead-integrations/rotate', requirePermission('settings:write'), async (req, res) => {
+  await rotateLeadWebhookSecret(contextFrom(req));
+  ok(res, await getLeadIntegrationsConfig(resolveOrigin(req)));
+});
+
+settingsRouter.post('/lead-integrations/test', requireAnyPermission('settings:write', 'leads:write'), async (req, res) => {
+  const { provider } = parseBody(z.object({ provider: z.enum(['justdial', 'indeed']) }), req);
+  const stamp = Date.now().toString().slice(-6);
+  const sample =
+    provider === 'justdial'
+      ? {
+          leadid: `JD-TEST-${stamp}`,
+          name: `Test Justdial Lead ${stamp}`,
+          mobile: `9876${stamp}`,
+          email: `jd.test.${stamp}@example.com`,
+          category: 'Data Analytics',
+          area: 'RS Puram',
+          city: 'Coimbatore',
+        }
+      : {
+          externalId: `INDEED-TEST-${stamp}`,
+          name: `Test Indeed Applicant ${stamp}`,
+          email: `indeed.test.${stamp}@indeedemail.com`,
+          phone: `9789${stamp}`,
+          jobTitle: 'Data Analytics Trainee / Trainer',
+          location: 'Coimbatore',
+          qualification: 'B.E. / B.Tech',
+          experience: '1 year',
+        };
+  const result = await ingestWebhookLead(provider, sample, { ip: req.ip, userAgent: req.get('user-agent') });
+  created(res, result);
+});

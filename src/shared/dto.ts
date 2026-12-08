@@ -1165,3 +1165,31 @@ export interface MonthlyReportImportResult {
   skipped: number;
   sections: MonthlyReportSectionCommitResult[];
 }
+
+export type LeadWebhookProvider = 'justdial' | 'indeed' | 'generic';
+
+export interface LeadWebhookActivityDto {
+  id: string;
+  provider: LeadWebhookProvider;
+  summary: string;
+  leadId: string | null;
+  occurredAt: string;
+}
+
+export interface LeadIntegrationsConfigDto {
+  secret: string;
+  justdialWebhookUrl: string;
+  indeedWebhookUrl: string;
+  genericWebhookUrl: string;
+  appsScriptCode: string;
+  recentActivity: LeadWebhookActivityDto[];
+}
+
+export interface LeadWebhookIngestResultDto {
+  ok: true;
+  provider: LeadWebhookProvider;
+  leadId: string;
+  created: boolean;
+  sourceName: string;
+  name: string;
+}
