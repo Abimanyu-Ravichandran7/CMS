@@ -69,6 +69,7 @@ export const activityCertificateSchema = z
     if (v.issuedOn && v.issuedOn < v.startDate) ctx.addIssue({ code: 'custom', path: ['issuedOn'], message: 'Cannot be before the activity started' });
   });
 export type ActivityCertificateInput = z.input<typeof activityCertificateSchema>;
+export const activityCertificateUpdateSchema = activityCertificateSchema;
 
 /** The form fields sent with an Excel sheet. Row values win over these defaults. */
 export const activitySheetOptionsSchema = z.object({

@@ -48,6 +48,7 @@ import { paramId, parseQuery } from '../utils/validate';
 import {
   activityCertificateFile,
   batchCertificatesFile,
+  deleteActivityCertificate,
   emailActivityCertificates,
   issueActivityCertificate,
   issueActivitySheet,
@@ -55,8 +56,9 @@ import {
   listCertificateBatches,
   previewActivitySheet,
   revokeActivityCertificate,
+  updateActivityCertificate,
 } from './certificates/activityCertificates.service';
-import { certificateFile, decideCertificate, listCertificates, requestCertificate, verifyCertificate } from './certificates/certificates.service';
+import { certificateFile, decideCertificate, deleteCertificate, listCertificates, requestCertificate, updateCertificate, verifyCertificate } from './certificates/certificates.service';
 import { addQuestion, addQuestionsFromSheet, createExam, examResults, getExam, listExams, removeQuestion, setExamStatus, updateExam, updateQuestion } from './exams/exams.service';
 import { createMaterial, deleteMaterial, listMaterials, materialOpens, openMaterial, updateMaterial } from './materials/materials.service';
 import { questionTemplateWorkbook } from './recruitment/questionSheet';
@@ -184,6 +186,12 @@ activitiesRouter.post('/email', requirePermission('certificates:issue'), async (
 activitiesRouter.get('/:id/file', requirePermission('certificates:read'), async (req, res) => {
   sendDownload(res, await activityCertificateFile(paramId(req), null), 'inline');
 });
+activitiesRouter.patch('/:id', requirePermission('certificates:issue'), async (req, res) => {
+  ok(res, await updateActivityCertificate(contextFrom(req), paramId(req), req.body));
+});
+activitiesRouter.delete('/:id', requirePermission('certificates:issue'), async (req, res) => {
+  ok(res, await deleteActivityCertificate(contextFrom(req), paramId(req)));
+});
 activitiesRouter.post('/:id/revoke', requirePermission('certificates:issue'), async (req, res) => {
   ok(res, await revokeActivityCertificate(contextFrom(req), paramId(req), req.body));
 });
@@ -195,6 +203,12 @@ certificatesRouter.get('/', requirePermission('certificates:read'), async (req, 
 });
 certificatesRouter.post('/', requirePermission('certificates:issue'), async (req, res) => {
   created(res, await requestCertificate(contextFrom(req), req.body, null));
+});
+certificatesRouter.patch('/:id', requirePermission('certificates:issue'), async (req, res) => {
+  ok(res, await updateCertificate(contextFrom(req), paramId(req), req.body));
+});
+certificatesRouter.delete('/:id', requirePermission('certificates:issue'), async (req, res) => {
+  ok(res, await deleteCertificate(contextFrom(req), paramId(req)));
 });
 certificatesRouter.post('/:id/decision', requirePermission('certificates:issue'), async (req, res) => {
   ok(res, await decideCertificate(contextFrom(req), paramId(req), req.body));

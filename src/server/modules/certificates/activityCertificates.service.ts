@@ -19,6 +19,7 @@ import {
   CERTIFICATE_EMAILS_PER_RUN,
   CERTIFICATE_PRINT_PART_SIZE,
   activityCertificateSchema,
+  activityCertificateUpdateSchema,
   activitySheetOptionsSchema,
   certificateEmailRunSchema,
   certificateRevokeSchema,
@@ -545,6 +546,70 @@ export async function revokeActivityCertificate(ctx: RequestContext, id: string,
     await recordAudit(tx, ctx, { action: 'void', entityType: 'activity_certificate', entityId: id, summary: `Revoked certificate ${cert.referenceNumber} of ${cert.recipientName}: ${reason}` });
   });
   return await getActivityCertificate(id);
+}
+
+/** Updates an activity certificate (Internship / Workshop / Webinar / Seminar). PDF updates automatically on next download. */
+export async function updateActivityCertificate(ctx: RequestContext, id: string, raw: unknown): Promise<ActivityCertificateDto> {
+  const cert = first(await db.select().from(activityCertificates).where(eq(activityCertificates.id, id)));
+  if (!cert) throw ApiError.notFound('Certificate');
+  const input = activityCertificateUpdateSchema.parse(raw);
+  const today = instituteToday();
+  const issuedOn = input.issuedOn ?? cert.issuedOn;
+  const fields = [];
+  if (input.startDate > today) fields.push({ path: 'startDate', message: 'Cannot be in the future' });
+  if (input.endDate && input.endDate > today) fields.push({ path: 'endDate', message: 'Cannot be in the future' });
+  if (issuedOn > today) fields.push({ path: 'issuedOn', message: 'Cannot be in the future' });
+  if (input.endDate && issuedOn < input.endDate) fields.push({ path: 'issuedOn', message: 'Cannot be before the end date' });
+  if (fields.length) throw ApiError.validation(fields);
+
+  const row = {
+    recipientName: input.recipientName.replace(/\s+/g, ' '),
+    institution: input.institution ?? null,
+    department: input.department ?? null,
+    kind: input.kind,
+    field: input.field ?? null,
+    startDate: input.startDate,
+    endDate: input.endDate && input.endDate !== input.startDate ? input.endDate : null,
+  };
+  const student = input.email ? studentFor({ email: input.email, phone: null }, await matchStudents([{ email: input.email, phone: null }])) : null;
+
+  await db.transaction(async (tx) => {
+    await tx
+      .update(activityCertificates)
+      .set({
+        ...row,
+        issuedOn,
+        grade: input.grade ?? null,
+        email: input.email ?? null,
+        externalId: input.externalId ?? null,
+        studentId: student?.id ?? null,
+        emailStatus: input.email ? (cert.email === input.email ? cert.emailStatus ?? 'not_sent' : 'not_sent') : null,
+      })
+      .where(eq(activityCertificates.id, id));
+    await recordAudit(tx, ctx, {
+      action: 'update',
+      entityType: 'activity_certificate',
+      entityId: id,
+      summary: `Updated certificate ${cert.referenceNumber} (${ACTIVITY_CERTIFICATE_LABELS[row.kind]}) for ${row.recipientName}`,
+    });
+  });
+  return await getActivityCertificate(id);
+}
+
+/** Permanently removes an activity certificate record. */
+export async function deleteActivityCertificate(ctx: RequestContext, id: string): Promise<{ deleted: true; id: string }> {
+  const cert = first(await db.select().from(activityCertificates).where(eq(activityCertificates.id, id)));
+  if (!cert) throw ApiError.notFound('Certificate');
+  await db.transaction(async (tx) => {
+    await tx.delete(activityCertificates).where(eq(activityCertificates.id, id));
+    await recordAudit(tx, ctx, {
+      action: 'delete',
+      entityType: 'activity_certificate',
+      entityId: id,
+      summary: `Deleted certificate ${cert.referenceNumber} (${cert.recipientName})`,
+    });
+  });
+  return { deleted: true, id };
 }
 
 /* ------------------------------------------------------------------ *

@@ -18,8 +18,8 @@ import {
   type Paginated,
 } from '@ims/shared';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Award, Download, FileSpreadsheet, Mail, MoreHorizontal, Plus, Printer, Upload, X } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { Award, Download, FileSpreadsheet, Mail, MoreHorizontal, Pencil, Plus, Printer, Trash2, Upload, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useAuth } from '@/auth/AuthProvider';
 import { DataTable, type Column } from '@/components/data/DataTable';
@@ -308,32 +308,75 @@ function SheetPreview({ preview }: { preview: ActivitySheetPreview }) {
 
 const EMPTY = { recipientName: '', institution: '', department: '', kind: 'internship' as ActivityCertificateKind, field: '', grade: 'A+', startDate: '', endDate: '', issuedOn: '', email: '', externalId: '' };
 
-function OneDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
+function OneDialog({
+  open,
+  editing,
+  onOpenChange,
+}: {
+  open: boolean;
+  editing: ActivityCertificateDto | null;
+  onOpenChange: (o: boolean) => void;
+}) {
   const [values, setValues] = useState({ ...EMPTY, issuedOn: today() });
   const fieldErrors = useFieldErrors();
-  const set = (key: keyof typeof EMPTY) => (e: { target: { value: string } }) => setValues((v) => ({ ...v, [key]: e.target.value }));
-  const create = useAction((body: typeof values) => api.post<ActivityCertificateDto>('/certificates/activities', body), {
-    invalidate: [['certificates', 'activities']],
-    success: (c) => `Issued ${c.referenceNumber} to ${c.recipientName}`,
-    silentErrors: true,
-    onDone: () => {
+
+  useEffect(() => {
+    if (!open) return;
+    fieldErrors.clear();
+    if (editing) {
+      setValues({
+        recipientName: editing.recipientName,
+        institution: editing.institution ?? '',
+        department: editing.department ?? '',
+        kind: editing.kind,
+        field: editing.field ?? '',
+        grade: editing.grade ?? '',
+        startDate: editing.startDate,
+        endDate: editing.endDate ?? '',
+        issuedOn: editing.issuedOn,
+        email: editing.email ?? '',
+        externalId: editing.externalId ?? '',
+      });
+    } else {
       setValues({ ...EMPTY, issuedOn: today() });
-      fieldErrors.clear();
-      onOpenChange(false);
+    }
+  }, [open, editing]);
+
+  const set = (key: keyof typeof EMPTY) => (e: { target: { value: string } }) => setValues((v) => ({ ...v, [key]: e.target.value }));
+  const save = useAction(
+    (body: typeof values) =>
+      editing
+        ? api.patch<ActivityCertificateDto>(`/certificates/activities/${editing.id}`, body)
+        : api.post<ActivityCertificateDto>('/certificates/activities', body),
+    {
+      invalidate: [['certificates', 'activities']],
+      success: (c) => (editing ? `Updated ${c.referenceNumber}` : `Issued ${c.referenceNumber} to ${c.recipientName}`),
+      silentErrors: true,
+      onDone: () => {
+        setValues({ ...EMPTY, issuedOn: today() });
+        fieldErrors.clear();
+        onOpenChange(false);
+      },
     },
-  });
-  const submit = () => create.mutate(values, { onError: (error) => fieldErrors.capture(error) });
+  );
+  const submit = () => save.mutate(values, { onError: (error) => fieldErrors.capture(error) });
   const err = fieldErrors.errors;
   return (
     <DialogRoot open={open} onOpenChange={onOpenChange}>
       <DialogContent
         size="lg"
-        title="Issue one certificate"
-        description="For one person: it gets the next reference and is ready to download or email."
+        title={editing ? `Edit ${editing.referenceNumber}` : 'Issue one certificate'}
+        description={
+          editing
+            ? 'Changes apply immediately to the generated PDF and public verification page.'
+            : 'For one person: it gets the next reference and is ready to download or email.'
+        }
         footer={
           <>
             <Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
-            <Button loading={create.isPending} disabled={!values.recipientName.trim() || !values.startDate} onClick={submit}>Issue certificate</Button>
+            <Button loading={save.isPending} disabled={!values.recipientName.trim() || !values.startDate} onClick={submit}>
+              {editing ? 'Save changes' : 'Issue certificate'}
+            </Button>
           </>
         }
       >
@@ -418,6 +461,8 @@ export function ActivityCertificatesPanel() {
   const [limit, setLimit] = useState(25);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [oneOpen, setOneOpen] = useState(false);
+  const [editing, setEditing] = useState<ActivityCertificateDto | null>(null);
+  const [deleting, setDeleting] = useState<ActivityCertificateDto | null>(null);
   const [revoking, setRevoking] = useState<ActivityCertificateDto | null>(null);
   const email = useEmailRun();
 
@@ -433,6 +478,12 @@ export function ActivityCertificatesPanel() {
     invalidate: [['certificates', 'activities']],
     success: (c) => `Revoked ${c.referenceNumber}`,
     onDone: () => setRevoking(null),
+  });
+
+  const remove = useAction((id: string) => api.delete(`/certificates/activities/${id}`), {
+    invalidate: [['certificates', 'activities']],
+    success: 'Certificate deleted',
+    onDone: () => setDeleting(null),
   });
 
   const filtered = Boolean(q || kind || status || batchId);
@@ -472,29 +523,32 @@ export function ActivityCertificatesPanel() {
       header: <span className="sr-only">Actions</span>,
       hideable: false,
       align: 'right',
-      cell: (c) =>
-        c.status === 'issued' ? (
-          <div className="flex justify-end gap-1">
+      cell: (c) => (
+        <div className="flex justify-end gap-1">
+          {c.status === 'issued' && (
             <Button variant="ghost" size="icon" aria-label={`Download ${c.referenceNumber}`} onClick={() => void download(`/certificates/activities/${c.id}/file`, `${c.referenceNumber}.pdf`)}>
               <Download aria-hidden className="size-4" />
             </Button>
-            {canIssue && (
-              <Menu>
-                <MenuTrigger asChild>
-                  <Button variant="ghost" size="icon" aria-label={`Actions for ${c.recipientName}`}><MoreHorizontal aria-hidden className="size-4" /></Button>
-                </MenuTrigger>
-                <MenuContent>
-                  {c.email && (
-                    <MenuItem icon={<Mail />} disabled={email.running} onSelect={() => void email.run({ ids: [c.id], resend: c.emailStatus !== 'not_sent' })}>
-                      {c.emailStatus === 'not_sent' ? 'Email it' : 'Email it again'}
-                    </MenuItem>
-                  )}
-                  <MenuItem icon={<X />} tone="danger" onSelect={() => setRevoking(c)}>Revoke…</MenuItem>
-                </MenuContent>
-              </Menu>
-            )}
-          </div>
-        ) : null,
+          )}
+          {canIssue && (
+            <Menu>
+              <MenuTrigger asChild>
+                <Button variant="ghost" size="icon" aria-label={`Actions for ${c.recipientName}`}><MoreHorizontal aria-hidden className="size-4" /></Button>
+              </MenuTrigger>
+              <MenuContent>
+                {c.status === 'issued' && c.email && (
+                  <MenuItem icon={<Mail />} disabled={email.running} onSelect={() => void email.run({ ids: [c.id], resend: c.emailStatus !== 'not_sent' })}>
+                    {c.emailStatus === 'not_sent' ? 'Email it' : 'Email it again'}
+                  </MenuItem>
+                )}
+                {c.status === 'issued' && <MenuItem icon={<Pencil />} onSelect={() => setEditing(c)}>Edit</MenuItem>}
+                {c.status === 'issued' && <MenuItem icon={<X />} tone="danger" onSelect={() => setRevoking(c)}>Revoke…</MenuItem>}
+                <MenuItem icon={<Trash2 />} tone="danger" onSelect={() => setDeleting(c)}>Delete</MenuItem>
+              </MenuContent>
+            </Menu>
+          )}
+        </div>
+      ),
     },
   ];
 
@@ -555,7 +609,17 @@ export function ActivityCertificatesPanel() {
           setPage(1);
         }}
       />
-      <OneDialog open={oneOpen} onOpenChange={setOneOpen} />
+      <OneDialog open={oneOpen || Boolean(editing)} editing={editing} onOpenChange={(o) => { if (!o) { setOneOpen(false); setEditing(null); } }} />
+      <ConfirmDialog
+        open={Boolean(deleting)}
+        onOpenChange={(o) => !o && setDeleting(null)}
+        title={`Delete ${deleting?.referenceNumber ?? 'this certificate'}?`}
+        description={`${deleting?.recipientName ?? ''}’s certificate will be permanently removed.`}
+        confirmLabel="Delete certificate"
+        tone="danger"
+        loading={remove.isPending}
+        onConfirm={() => deleting && remove.mutate(deleting.id)}
+      />
       <ConfirmDialog
         open={Boolean(revoking)}
         onOpenChange={(o) => !o && setRevoking(null)}

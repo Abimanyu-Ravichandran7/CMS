@@ -1,5 +1,5 @@
 import { CERTIFICATE_STATUSES, type AdmissionDto, type CertificateDto } from '@ims/shared';
-import { Award, CircleCheck, Download, Eye, MoreHorizontal, Plus, Send, X } from 'lucide-react';
+import { Award, CircleCheck, Download, Eye, MoreHorizontal, Pencil, Plus, Send, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useAuth } from '@/auth/AuthProvider';
@@ -74,10 +74,16 @@ export function CertificatesPage() {
   const list = useListParams(['status'] as const, { sort: { key: 'createdAt', order: 'desc' } });
   const certificates = useCertificates({ ...list.query, sort: undefined });
   const [creating, setCreating] = useState(false);
+  const [editing, setEditing] = useState<CertificateDto | null>(null);
+  const [deleting, setDeleting] = useState<CertificateDto | null>(null);
   const [rejecting, setRejecting] = useState<CertificateDto | null>(null);
   const [issuing, setIssuing] = useState<CertificateDto | null>(null);
   const [gradeInput, setGradeInput] = useState('A+');
   const [centerInput, setCenterInput] = useState('QAROO India Pvt. Ltd., Coimbatore');
+  const [editGrade, setEditGrade] = useState('');
+  const [editCenter, setEditCenter] = useState('');
+  const [editIssuedOn, setEditIssuedOn] = useState('');
+  const [editNote, setEditNote] = useState('');
   const canIssue = can('certificates:issue');
   const [params, setParams] = useSearchParams();
   const tab = params.get('tab') === 'activities' ? 'activities' : 'courses';
@@ -95,6 +101,30 @@ export function CertificatesPage() {
     },
   );
 
+  const updateCert = useAction(
+    ({ id, grade, centerName, issuedOn, reviewNote }: { id: string; grade: string | null; centerName: string | null; issuedOn?: string; reviewNote: string | null }) =>
+      api.patch<CertificateDto>(`/certificates/${id}`, { grade, centerName, issuedOn: issuedOn || undefined, reviewNote }),
+    {
+      invalidate: [['certificates']],
+      success: (r) => `Updated ${r.referenceNumber ?? 'certificate'}`,
+      onDone: () => setEditing(null),
+    },
+  );
+
+  const removeCert = useAction((id: string) => api.delete(`/certificates/${id}`), {
+    invalidate: [['certificates']],
+    success: 'Certificate deleted',
+    onDone: () => setDeleting(null),
+  });
+
+  const openEdit = (c: CertificateDto) => {
+    setEditGrade(c.grade ?? '');
+    setEditCenter(c.centerName ?? 'QAROO India Pvt. Ltd., Coimbatore');
+    setEditIssuedOn(c.issuedOn ?? '');
+    setEditNote(c.reviewNote ?? '');
+    setEditing(c);
+  };
+
   const columns: Column<CertificateDto>[] = [
     { id: 'student', header: 'Student', hideable: false, cell: (c) => <div><p className="font-medium text-fg">{c.studentName}</p><p className="text-xs text-fg-subtle">{c.studentCode} · {c.admissionNumber}</p></div> },
     { id: 'course', header: 'Course', cell: (c) => <span className="text-fg-muted">{c.courseName}{c.grade ? ` · Grade ${c.grade}` : ''}</span> },
@@ -111,7 +141,7 @@ export function CertificatesPage() {
       cell: (c) => (
         <div className="flex justify-end gap-1">
           {c.status === 'issued' && <Button variant="ghost" size="icon" aria-label={`Download ${c.referenceNumber}`} onClick={() => void downloadCertificate(c, '/certificates')}><Download aria-hidden className="size-4" /></Button>}
-          {canIssue && c.status !== 'issued' && c.status !== 'rejected' && (
+          {canIssue && (
             <Menu>
               <MenuTrigger asChild>
                 <Button variant="ghost" size="icon" aria-label={`Actions for ${c.studentName}`}><MoreHorizontal aria-hidden className="size-4" /></Button>
@@ -119,8 +149,10 @@ export function CertificatesPage() {
               <MenuContent>
                 {c.status === 'requested' && <MenuItem icon={<Eye />} onSelect={() => decide.mutate({ id: c.id, status: 'under_review' })}>Start review</MenuItem>}
                 {(c.status === 'requested' || c.status === 'under_review') && <MenuItem icon={<CircleCheck />} onSelect={() => decide.mutate({ id: c.id, status: 'approved' })}>Approve</MenuItem>}
-                <MenuItem icon={<Send />} onSelect={() => setIssuing(c)}>Issue now</MenuItem>
-                <MenuItem icon={<X />} tone="danger" onSelect={() => setRejecting(c)}>Reject</MenuItem>
+                {c.status !== 'issued' && c.status !== 'rejected' && <MenuItem icon={<Send />} onSelect={() => setIssuing(c)}>Issue now</MenuItem>}
+                <MenuItem icon={<Pencil />} onSelect={() => openEdit(c)}>Edit</MenuItem>
+                {c.status !== 'issued' && c.status !== 'rejected' && <MenuItem icon={<X />} tone="danger" onSelect={() => setRejecting(c)}>Reject</MenuItem>}
+                <MenuItem icon={<Trash2 />} tone="danger" onSelect={() => setDeleting(c)}>Delete</MenuItem>
               </MenuContent>
             </Menu>
           )}
@@ -189,6 +221,59 @@ export function CertificatesPage() {
           </div>
         </DialogContent>
       </DialogRoot>
+      <DialogRoot open={Boolean(editing)} onOpenChange={(o) => !o && setEditing(null)}>
+        <DialogContent
+          title={`Edit ${editing?.referenceNumber ?? 'certificate'}`}
+          description={editing ? `${editing.studentName} · ${editing.courseName}${editing.status === 'issued' ? '. Saving regenerates the certificate PDF.' : ''}` : ''}
+          footer={
+            <>
+              <Button variant="ghost" onClick={() => setEditing(null)}>Cancel</Button>
+              <Button
+                loading={updateCert.isPending}
+                onClick={() =>
+                  editing &&
+                  updateCert.mutate({
+                    id: editing.id,
+                    grade: editGrade.trim() || null,
+                    centerName: editCenter.trim() || null,
+                    issuedOn: editing.status === 'issued' ? editIssuedOn || undefined : undefined,
+                    reviewNote: editNote.trim() || null,
+                  })
+                }
+              >
+                Save changes
+              </Button>
+            </>
+          }
+        >
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Grade" hint="Printed on GRADE">
+              <Input value={editGrade} onChange={(e) => setEditGrade(e.target.value)} maxLength={40} placeholder="e.g. A+" />
+            </Field>
+            <Field label="Center / Location (AT)" hint="Printed on AT line">
+              <Input value={editCenter} onChange={(e) => setEditCenter(e.target.value)} maxLength={160} placeholder="QAROO India Pvt. Ltd., Coimbatore" />
+            </Field>
+            {editing?.status === 'issued' && (
+              <Field label="Date of issue">
+                <Input type="date" value={editIssuedOn} onChange={(e) => setEditIssuedOn(e.target.value)} />
+              </Field>
+            )}
+            <Field label="Review note" className={editing?.status === 'issued' ? undefined : 'sm:col-span-2'}>
+              <Input value={editNote} onChange={(e) => setEditNote(e.target.value)} maxLength={1000} />
+            </Field>
+          </div>
+        </DialogContent>
+      </DialogRoot>
+      <ConfirmDialog
+        open={Boolean(deleting)}
+        onOpenChange={(o) => !o && setDeleting(null)}
+        title={`Delete ${deleting?.referenceNumber ?? 'this certificate'}?`}
+        description={`${deleting?.studentName ?? ''} (${deleting?.courseName ?? ''}) will be permanently removed from the certificates list.`}
+        confirmLabel="Delete certificate"
+        tone="danger"
+        loading={removeCert.isPending}
+        onConfirm={() => deleting && removeCert.mutate(deleting.id)}
+      />
       <ConfirmDialog open={Boolean(rejecting)} onOpenChange={(o) => !o && setRejecting(null)} title={`Reject the request from ${rejecting?.studentName}?`} description="The student sees your reason and can request again later." confirmLabel="Reject" tone="danger" requireReason reasonLabel="Reason" loading={decide.isPending} onConfirm={(reason) => rejecting && decide.mutate({ id: rejecting.id, status: 'rejected', reviewNote: reason })} />
     </>
   );

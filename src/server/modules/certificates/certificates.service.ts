@@ -10,7 +10,7 @@
  * the public verification endpoint, which reveals only name, course and date.
  */
 
-import { certificateDecisionSchema, certificateRequestSchema, type CertificateDto, type CertificateVerification, type certificateListQuerySchema } from '@ims/shared';
+import { certificateDecisionSchema, certificateRequestSchema, certificateUpdateSchema, type CertificateDto, type CertificateVerification, type certificateListQuerySchema } from '@ims/shared';
 import { and, count, desc, eq, inArray, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from '../../db/dialect';
 import type { z } from 'zod';
@@ -183,6 +183,77 @@ export async function decideCertificate(ctx: RequestContext, id: string, raw: un
     });
   });
   return dto;
+}
+
+/** Updates editable details (grade, center, notes, issue date) and regenerates the PDF if already issued. */
+export async function updateCertificate(ctx: RequestContext, id: string, raw: unknown): Promise<CertificateDto> {
+  const cert = first(await db.select().from(certificates).where(eq(certificates.id, id)));
+  if (!cert) throw ApiError.notFound('Certificate');
+  const input = certificateUpdateSchema.parse(raw ?? {});
+
+  const issuedOn = input.issuedOn !== undefined ? input.issuedOn : cert.issuedOn;
+  const grade = input.grade !== undefined ? input.grade : cert.grade;
+  const centerName = input.centerName !== undefined ? input.centerName : cert.centerName;
+  const requestNote = input.requestNote !== undefined ? input.requestNote : cert.requestNote;
+  const reviewNote = input.reviewNote !== undefined ? input.reviewNote : cert.reviewNote;
+
+  let fileKey = cert.fileKey;
+  if (cert.status === 'issued') {
+    const admission = (first(await db.select().from(admissions).where(eq(admissions.id, cert.admissionId))))!;
+    const resolvedIssuedOn = issuedOn ?? instituteToday();
+    if (resolvedIssuedOn < (admission.completedOn ?? admission.admissionDate)) {
+      throw ApiError.validation([{ path: 'issuedOn', message: 'Cannot be before the course was completed' }]);
+    }
+    const student = (first(await db.select().from(students).where(eq(students.id, cert.studentId))))!;
+    const course = (first(await db.select().from(courses).where(eq(courses.id, cert.courseId))))!;
+    const pdf = await renderCertificatePdf(
+      {
+        referenceNumber: cert.referenceNumber!,
+        studentName: student.fullName,
+        studentCode: student.studentCode,
+        courseName: course.name,
+        admissionDate: admission.admissionDate,
+        completedOn: admission.completedOn,
+        issuedOn: resolvedIssuedOn,
+        grade,
+        centerName,
+        verifyUrl: `${env.APP_URL.replace(/\/+$/, '')}/app/verify/${cert.referenceNumber}`,
+      },
+      toInstituteInfo(getSettings()),
+    );
+    fileKey = newKey('certificates', 'pdf');
+    await saveFile(fileKey, pdf);
+  }
+
+  await db.transaction(async (tx) => {
+    await tx
+      .update(certificates)
+      .set({ issuedOn, grade, centerName, requestNote, reviewNote, fileKey })
+      .where(eq(certificates.id, id));
+    await recordAudit(tx, ctx, {
+      action: 'update',
+      entityType: 'certificate',
+      entityId: id,
+      summary: `Updated certificate ${cert.referenceNumber ?? id}`,
+    });
+  });
+  return await getCertificate(id);
+}
+
+/** Permanently removes a certificate record (demo cleanup or mistaken entry). */
+export async function deleteCertificate(ctx: RequestContext, id: string): Promise<{ deleted: true; id: string }> {
+  const cert = first(await db.select().from(certificates).where(eq(certificates.id, id)));
+  if (!cert) throw ApiError.notFound('Certificate');
+  await db.transaction(async (tx) => {
+    await tx.delete(certificates).where(eq(certificates.id, id));
+    await recordAudit(tx, ctx, {
+      action: 'delete',
+      entityType: 'certificate',
+      entityId: id,
+      summary: `Deleted certificate ${cert.referenceNumber ?? id}`,
+    });
+  });
+  return { deleted: true, id };
 }
 
 /** The PDF. `studentId` set: only their own, only once issued. */

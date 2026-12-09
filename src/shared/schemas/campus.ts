@@ -210,6 +210,14 @@ export const certificateDecisionSchema = z
     if (v.status === 'rejected' && !v.reviewNote) ctx.addIssue({ code: 'custom', path: ['reviewNote'], message: 'Tell the student why' });
   });
 
+export const certificateUpdateSchema = z.object({
+  issuedOn: optionalDate,
+  grade: optionalString(40).nullable().optional(),
+  centerName: optionalString(160).nullable().optional(),
+  requestNote: optionalString(1000).nullable().optional(),
+  reviewNote: optionalString(1000).nullable().optional(),
+});
+
 export const certificateListQuerySchema = paginationSchema.extend({
   q: z.string().trim().max(100).optional(),
   status: csvEnum(CERTIFICATE_STATUSES),
