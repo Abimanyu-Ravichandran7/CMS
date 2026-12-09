@@ -129,6 +129,23 @@ export function parseJustdialPayload(raw: Record<string, unknown>): ParsedInboun
   if (!name && emailCombined) {
     name = extractLabelledValue(emailCombined, ['Name', 'Caller Name', 'Enquirer', 'Customer Name', 'Contact Person', 'Lead Name']);
   }
+
+  let category = pickFirst(raw, ['category', 'course', 'interest', 'requirement', 'service', 'product'], 160);
+  if (!category && emailCombined) {
+    category = extractLabelledValue(emailCombined, ['Category', 'Requirement', 'Course', 'Interested In', 'Looking For', 'Service']);
+  }
+
+  // Matches real Justdial alert lines like:
+  //   "Priya enquired for Tally Training Institutes."
+  //   "Justdial User enquired for Qaroo Technologies India Pvt Ltd."
+  if (emailCombined) {
+    const enquiredMatch = emailCombined.match(/(?:^|\n)\s*([^\n:]{2,80}?)\s+enquired\s+for\s+([^\n.]{2,140})/i);
+    if (enquiredMatch) {
+      if (!name) name = enquiredMatch[1]!.trim();
+      if (!category) category = enquiredMatch[2]!.trim();
+    }
+  }
+
   if (!name && subject) {
     const subjMatch = subject.match(/enquiry from\s+([^(\n\-|]+?)(?:\s+for|\s*[-|]|$)/i);
     if (subjMatch?.[1]) name = subjMatch[1].trim();
@@ -143,18 +160,16 @@ export function parseJustdialPayload(raw: Record<string, unknown>): ParsedInboun
   let email = pickFirst(raw, ['email', 'emailId', 'emailAddress'], 200).toLowerCase();
   if (!email && emailCombined) email = extractEmail(emailCombined);
 
-  let category = pickFirst(raw, ['category', 'course', 'interest', 'requirement', 'service', 'product'], 160);
-  if (!category && emailCombined) {
-    category = extractLabelledValue(emailCombined, ['Category', 'Requirement', 'Course', 'Interested In', 'Looking For', 'Service']);
-  }
   if (!category && subject) {
     const subjCat = subject.match(/(?:lead|enquiry|query)\s+(?:for|on|about)\s+(.+)$/i);
     if (subjCat?.[1]) category = subjCat[1].trim();
   }
 
-  const city = pickFirst(raw, ['city'], 80) || extractLabelledValue(emailCombined, ['City', 'Location']);
-  const area = pickFirst(raw, ['area', 'brancharea'], 120) || extractLabelledValue(emailCombined, ['Area', 'Branch Area', 'Locality']);
+  const city = pickFirst(raw, ['city'], 80) || extractLabelledValue(emailCombined, ['User City', 'City', 'Location']);
+  const area = pickFirst(raw, ['area', 'brancharea'], 120) || extractLabelledValue(emailCombined, ['User Area', 'Area', 'Branch Area', 'Locality']);
+  const state = pickFirst(raw, ['state'], 80) || extractLabelledValue(emailCombined, ['User State', 'State']);
   const company = pickFirst(raw, ['company'], 120);
+  const detailsUrl = extractUrl(emailCombined, /justdial\.com/i);
   const extraNotes = pickFirst(raw, ['notes', 'remarks', 'message'], 2_000);
 
   const phonePair = normalisePhonePair(rawPhone, email ? `Email only (${email})` : 'Pending phone (Justdial)');
@@ -163,8 +178,9 @@ export function parseJustdialPayload(raw: Record<string, unknown>): ParsedInboun
   const noteLines = ['Captured automatically from Justdial'];
   if (externalId) noteLines.push(`Justdial Lead ID: ${externalId}`);
   if (category) noteLines.push(`Category / Course: ${category}`);
-  if (area || city) noteLines.push(`Location: ${[area, city].filter(Boolean).join(', ')}`);
+  if (area || city || state) noteLines.push(`Location: ${[area, city, state].filter(Boolean).join(', ')}`);
   if (company) noteLines.push(`Company: ${company}`);
+  if (detailsUrl) noteLines.push(`Justdial Contact Link: ${detailsUrl}`);
   if (extraNotes) noteLines.push(extraNotes);
   else if (body) noteLines.push(`Email summary:\n${body.slice(0, 1_500)}`);
 

@@ -48,7 +48,7 @@ describe('Justdial & Indeed lead parsers', () => {
     expect(lead.note).toContain('Gandhipuram, Coimbatore');
   });
 
-  it('extracts caller details from Justdial alert emails', () => {
+  it('extracts caller details from Justdial alert emails (including User Area/City & enquired-for lines)', () => {
     const lead = parseJustdialPayload({
       subject: 'New Justdial Enquiry for Python Training',
       body: 'Name: Divya S\nMobile No: 98422-11223\nCity: Coimbatore\nRequirement: Python Training',
@@ -58,6 +58,18 @@ describe('Justdial & Indeed lead parsers', () => {
     expect(lead.name).toBe('Divya S');
     expect(lead.phoneNormalized).toBe('9842211223');
     expect(lead.interest).toBe('Python Training');
+
+    const instantAlert = parseJustdialPayload({
+      subject: 'Enquiry for Qaroo Technologies India Pvt Ltd (Papanaickenpalayam, Coimbatore)',
+      body: 'Dear Mr Gobinath S(Proprietor)\nPriya enquired for Tally Training Institutes.\nUser Area : Gandhipuram\nUser City : Coimbatore\nUser State : Tamil Nadu\nView Contact Details: https://www.justdial.com/view-lead/abc',
+      messageId: 'msg-jd-2',
+    });
+
+    expect(instantAlert.name).toBe('Priya');
+    expect(instantAlert.interest).toBe('Tally Training Institutes');
+    expect(instantAlert.phone).toBe('Pending phone (Justdial)');
+    expect(instantAlert.note).toContain('Gandhipuram, Coimbatore, Tamil Nadu');
+    expect(instantAlert.note).toContain('https://www.justdial.com/view-lead/abc');
   });
 
   it('parses Indeed application alert emails (with or without phone)', () => {
