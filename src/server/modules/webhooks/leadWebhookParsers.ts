@@ -17,6 +17,8 @@ export interface ParsedInboundLead {
   campaignName: string | null;
   externalId: string | null;
   note: string;
+  /** Non-empty when a forwarded email is a digest/newsletter/receipt rather than an enquiry or applicant. */
+  skippedReason?: string;
 }
 
 const clean = (value: unknown, max = 500): string => {
@@ -184,6 +186,13 @@ export function parseJustdialPayload(raw: Record<string, unknown>): ParsedInboun
   if (extraNotes) noteLines.push(extraNotes);
   else if (body) noteLines.push(`Email summary:\n${body.slice(0, 1_500)}`);
 
+  const hasDirectFields = Boolean(pickFirst(raw, ['name', 'callerName', 'customerName', 'mobile', 'phone', 'leadid', 'lead_id']));
+  const looksPromoOrSystem =
+    /^(?:your business|weekly report|monthly report|upgrade|renew|subscription|otp|verification|welcome to justdial|payment|invoice|rate us|claim your)/i.test(subject);
+  const looksRealEnquiry =
+    Boolean(phonePair.phoneNormalized) ||
+    /enquired for|verified enquiry|enquiry for|new lead|requirement\s*[:\-]|caller\s*name\s*[:\-]/i.test(emailCombined);
+
   return {
     provider: 'justdial',
     sourceName: 'Justdial',
@@ -195,6 +204,9 @@ export function parseJustdialPayload(raw: Record<string, unknown>): ParsedInboun
     campaignName: category ? `Justdial · ${category}` : 'Justdial Lead',
     externalId,
     note: noteLines.join('\n').slice(0, 4_000),
+    ...(!hasDirectFields && (looksPromoOrSystem || !looksRealEnquiry)
+      ? { skippedReason: 'Non-enquiry Justdial email ignored' }
+      : {}),
   };
 }
 
@@ -266,6 +278,15 @@ export function parseIndeedPayload(raw: Record<string, unknown>): ParsedInboundL
   if (extraNotes) noteLines.push(extraNotes);
   else if (body) noteLines.push(`Application summary:\n${body.slice(0, 1_500)}`);
 
+  const hasDirectFields = Boolean(pickFirst(raw, ['name', 'fullName', 'candidateName', 'applicantName', 'phone', 'mobile', 'applicationId']));
+  const looksLikeDigestOrSystemMail =
+    /^(?:your daily|weekly|monthly|\d+\s+new candidates|daily candidates|review your|sponsor your|boost your|your job|invoice|receipt|payment|verification code|security alert|welcome to indeed|action required|jobs you may|tips for)/i.test(subject) ||
+    /candidates\s+applied\s+(?:today|this week)|daily\s+candidate\s+digest/i.test(emailCombined);
+  const looksLikeCandidateApplication =
+    /new application|applied\s+(?:for|to)|submitted an application|candidate name\s*[:\-]|applicant name\s*[:\-]/i.test(emailCombined) ||
+    (Boolean(email) && /@indeedemail\.com$/i.test(email) && Boolean(name)) ||
+    (Boolean(phonePair.phoneNormalized) && Boolean(name));
+
   return {
     provider: 'indeed',
     sourceName: 'Indeed',
@@ -277,6 +298,9 @@ export function parseIndeedPayload(raw: Record<string, unknown>): ParsedInboundL
     campaignName: role ? `Indeed · ${role}` : 'Indeed Application',
     externalId,
     note: noteLines.join('\n').slice(0, 4_000),
+    ...(!hasDirectFields && (looksLikeDigestOrSystemMail || !looksLikeCandidateApplication)
+      ? { skippedReason: 'Non-application Indeed email ignored' }
+      : {}),
   };
 }
 
@@ -386,7 +410,7 @@ export function buildIndeedAppsScriptCode(options: {
     title: 'Indeed Applications Sync (Indeed Only)',
     accountHint: 'qaroolearnings@gmail.com',
     fnName: 'syncIndeedApplicationsToQaroo',
-    query: '(from:indeed.com OR from:indeedemail.com)',
+    query: '(from:indeed.com OR from:indeedemail.com) (subject:application OR subject:applied)',
     labelName: 'QAROO-Indeed-Synced',
     secret: options.secret,
     webhookUrl: options.indeedWebhookUrl,
@@ -401,7 +425,7 @@ export function buildJustdialAppsScriptCode(options: {
     title: 'Justdial Enquiries Sync (Justdial Only)',
     accountHint: 'qarootech@gmail.com',
     fnName: 'syncJustdialLeadsToQaroo',
-    query: '(from:justdial OR from:jdmagicbox.com OR subject:justdial)',
+    query: '(from:instantemail@justdial.com OR from:jdmagicbox.com OR (from:justdial subject:enquiry))',
     labelName: 'QAROO-Justdial-Synced',
     secret: options.secret,
     webhookUrl: options.justdialWebhookUrl,
@@ -454,7 +478,7 @@ function postToQaroo_(url, payload) {
 
 function syncQarooLeadsAndApplications() {
   const label = getOrCreateLabel_(SYNCED_LABEL);
-  const query = '(from:justdial OR from:jdmagicbox.com OR subject:justdial OR from:indeed.com OR from:indeedemail.com) -label:' + SYNCED_LABEL + ' newer_than:14d';
+  const query = '(from:instantemail@justdial.com OR from:jdmagicbox.com OR (from:justdial subject:enquiry) OR (from:(indeed.com OR indeedemail.com) (subject:application OR subject:applied))) -label:' + SYNCED_LABEL + ' newer_than:14d';
   const threads = GmailApp.search(query, 0, 25);
 
   for (const thread of threads) {

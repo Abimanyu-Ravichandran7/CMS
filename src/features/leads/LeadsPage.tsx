@@ -33,7 +33,7 @@ import { LeadDetailDrawer } from './LeadDetailDrawer';
 import { LeadFormDrawer } from './LeadFormDrawer';
 
 type View = 'list' | 'board' | 'calendar';
-const FILTERS = ['status', 'sourceId', 'courseId', 'counsellorId', 'priority', 'yearOfPassing', 'batchTiming', 'followUp', 'from', 'to'] as const;
+const FILTERS = ['status', 'sourceId', 'sourceGroup', 'courseId', 'counsellorId', 'priority', 'yearOfPassing', 'batchTiming', 'followUp', 'from', 'to'] as const;
 
 const VIEWS: { key: View; label: string; icon: typeof List }[] = [
   { key: 'list', label: 'List', icon: List },
@@ -169,18 +169,68 @@ export function LeadsPage() {
         }
       />
 
-      <SegmentedList label="Lead views" className="mb-4 inline-flex rounded-control border bg-surface p-1">
-        {VIEWS.map(({ key, label, icon: Icon }) => (
-          <SegmentedItem
-            key={key}
-            selected={view === key}
-            onClick={() => setView(key)}
-          >
-            <Icon aria-hidden className="size-4" />
-            {label}
-          </SegmentedItem>
-        ))}
-      </SegmentedList>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <SegmentedList label="Lead views" className="inline-flex rounded-control border bg-surface p-1">
+          {VIEWS.map(({ key, label, icon: Icon }) => (
+            <SegmentedItem
+              key={key}
+              selected={view === key}
+              onClick={() => setView(key)}
+            >
+              <Icon aria-hidden className="size-4" />
+              {label}
+            </SegmentedItem>
+          ))}
+        </SegmentedList>
+
+        {(() => {
+          const justdialSource = (sources.data ?? []).find((s) => s.name.trim().toLowerCase() === 'justdial');
+          const indeedSource = (sources.data ?? []).find((s) => s.name.trim().toLowerCase() === 'indeed');
+          const setSourceScope = (mode: 'all' | 'both' | 'justdial' | 'indeed') => {
+            setParams(
+              (current) => {
+                const p = new URLSearchParams(current);
+                p.delete('page');
+                p.delete('sourceGroup');
+                p.delete('sourceId');
+                if (mode === 'both') p.set('sourceGroup', 'justdial_indeed');
+                else if (mode === 'justdial' && justdialSource) p.set('sourceId', justdialSource.id);
+                else if (mode === 'indeed' && indeedSource) p.set('sourceId', indeedSource.id);
+                return p;
+              },
+              { replace: true },
+            );
+          };
+          const activeScope =
+            list.filters.sourceGroup === 'justdial_indeed'
+              ? 'both'
+              : justdialSource && list.filters.sourceId === justdialSource.id
+                ? 'justdial'
+                : indeedSource && list.filters.sourceId === indeedSource.id
+                  ? 'indeed'
+                  : 'all';
+          return (
+            <SegmentedList label="Quick source filter" className="inline-flex flex-wrap rounded-control border bg-surface p-1">
+              <SegmentedItem selected={activeScope === 'all'} onClick={() => setSourceScope('all')}>
+                All sources
+              </SegmentedItem>
+              <SegmentedItem selected={activeScope === 'both'} onClick={() => setSourceScope('both')}>
+                Justdial &amp; Indeed
+              </SegmentedItem>
+              {justdialSource && (
+                <SegmentedItem selected={activeScope === 'justdial'} onClick={() => setSourceScope('justdial')}>
+                  Justdial enquiries
+                </SegmentedItem>
+              )}
+              {indeedSource && (
+                <SegmentedItem selected={activeScope === 'indeed'} onClick={() => setSourceScope('indeed')}>
+                  Indeed applications
+                </SegmentedItem>
+              )}
+            </SegmentedList>
+          );
+        })()}
+      </div>
 
       <Toolbar>
         <SearchInput value={list.q} onChange={list.setQ} placeholder="Search name, phone, email, year or code" />

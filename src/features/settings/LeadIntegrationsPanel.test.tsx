@@ -96,6 +96,19 @@ describe('Justdial & Indeed lead parsers', () => {
     expect(emailOnly.phone).toBe('Email only (karthik@example.com)');
     expect(emailOnly.phoneNormalized).toBe('');
     expect(emailOnly.interest).toBe('Full Stack Intern');
+    expect(emailOnly.skippedReason).toBeUndefined();
+
+    const digestMail = parseIndeedPayload({
+      subject: '5 new candidates applied today for your jobs',
+      body: 'Daily candidate digest: review your sponsored jobs on Indeed.',
+    });
+    expect(digestMail.skippedReason).toBeTruthy();
+
+    const jdPromo = parseJustdialPayload({
+      subject: 'Upgrade your Justdial business listing today',
+      body: 'Get more visibility with Justdial Paid Plans.',
+    });
+    expect(jdPromo.skippedReason).toBeTruthy();
   });
 
   it('parses generic webhooks and builds a populated Google Apps Script', () => {

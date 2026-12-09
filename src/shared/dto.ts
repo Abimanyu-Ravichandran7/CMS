@@ -1192,6 +1192,8 @@ export interface LeadWebhookIngestResultDto {
   provider: LeadWebhookProvider;
   leadId: string;
   created: boolean;
+  skipped?: boolean;
+  reason?: string;
   sourceName: string;
   name: string;
 }

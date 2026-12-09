@@ -180,6 +180,7 @@ export const leadListQuerySchema = paginationSchema.extend({
   q: z.string().trim().max(100).optional(),
   status: csvEnum(LEAD_STATUSES),
   sourceId: idSchema.optional(),
+  sourceGroup: z.enum(['justdial_indeed']).optional(),
   courseId: idSchema.optional(),
   counsellorId: z.union([idSchema, z.literal('unassigned')]).optional(),
   priority: z.enum(LEAD_PRIORITIES).optional(),

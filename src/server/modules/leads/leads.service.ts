@@ -158,6 +158,17 @@ function filters(query: ListQuery, includeStatus = true): SQL[] {
   }
   if (includeStatus && query.status?.length) conditions.push(inArray(leads.status, query.status));
   if (query.sourceId) conditions.push(eq(leads.leadSourceId, query.sourceId));
+  if (query.sourceGroup === 'justdial_indeed') {
+    conditions.push(
+      inArray(
+        leads.leadSourceId,
+        db
+          .select({ id: leadSources.id })
+          .from(leadSources)
+          .where(inArray(sql`lower(${leadSources.name})`, ['justdial', 'indeed'])),
+      ),
+    );
+  }
   if (query.courseId) conditions.push(eq(leads.interestedCourseId, query.courseId));
   if (query.counsellorId === 'unassigned') conditions.push(isNull(leads.counsellorId));
   else if (query.counsellorId) conditions.push(eq(leads.counsellorId, query.counsellorId));

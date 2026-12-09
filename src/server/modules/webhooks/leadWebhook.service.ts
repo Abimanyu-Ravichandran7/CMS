@@ -168,6 +168,19 @@ export async function ingestWebhookLead(
     throw ApiError.validation([{ path: 'payload', message: 'Empty webhook payload — send lead details or email content' }]);
   }
 
+  if (parsed.skippedReason) {
+    return {
+      ok: true,
+      provider,
+      leadId: '',
+      created: false,
+      skipped: true,
+      reason: parsed.skippedReason,
+      sourceName: parsed.sourceName,
+      name: parsed.name,
+    };
+  }
+
   const adReference = parsed.externalId ? `${provider}:${parsed.externalId}` : null;
   if (adReference) {
     const existingByRef = first(
