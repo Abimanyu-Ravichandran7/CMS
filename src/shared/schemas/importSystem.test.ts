@@ -9,10 +9,10 @@ describe('import system contracts', () => {
   it('validates commit payloads cleanly', () => {
     const parsed = importCommitSchema.parse({
       token: 'preview_token_12345',
-      rows: [1, 2, 5],
+      rows: [1, 2, 5, 6206],
       allowDuplicates: true,
     });
-    expect(parsed.rows).toEqual([1, 2, 5]);
+    expect(parsed.rows).toEqual([1, 2, 5, 6206]);
     expect(parsed.allowDuplicates).toBe(true);
   });
 

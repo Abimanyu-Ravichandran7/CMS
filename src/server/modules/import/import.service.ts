@@ -17,6 +17,7 @@ import {
   courseSchema,
   expenseSchema,
   FEE_PLAN_TYPES,
+  formatCode,
   importCommitSchema,
   leadSchema,
   normalisePhone,
@@ -44,10 +45,11 @@ export { normaliseBatchTiming, normaliseDate, normaliseMoneyCell };
 import { and, eq, gt, lt, ne } from 'drizzle-orm';
 import { db } from '../../db';
 import { first } from '../../db/query';
-import { admissions, courses, expenseCategories, importPreviews, leadSources, payments, students, users } from '../../db/schema';
+import { admissions, courses, expenseCategories, importPreviews, leadActivities, leadSources, leads, payments, students, users } from '../../db/schema';
 import { recordAudit } from '../../services/audit';
 import { instituteToday } from '../../services/clock';
-import { findDuplicates } from '../../services/duplicates';
+import { nextSequenceRange } from '../../services/sequences';
+import { getSettings } from '../../services/settings';
 import { readTable } from '../../services/tabular';
 import { ApiError } from '../../utils/ApiError';
 import type { RequestContext } from '../../utils/context';
@@ -56,12 +58,11 @@ import { createAdmission } from '../admissions/admissions.service';
 import { createCourse } from '../courses/courses.routes';
 import type { UploadedFile } from '../documents/documents.service';
 import { createExpense } from '../expenses/expenses.routes';
-import { createLead } from '../leads/leads.service';
 import { createStudent } from '../students/students.service';
-import type { FieldDef } from './importFields';
+import { assembleLeadNotes, cleanImportedPhone, normaliseLeadSourceAlias, type FieldDef } from './importFields';
 export type { FieldDef };
 
-export const MAX_IMPORT_ROWS = 2000;
+export const MAX_IMPORT_ROWS = 15_000;
 export const IMPORT_PREVIEW_TTL_MS = 30 * 60_000;
 
 export interface ImportOptions {
@@ -101,7 +102,13 @@ export const ENTITY_FIELDS: Record<ImportEntity, FieldDef[]> = {
     { key: 'utmCampaign', label: 'UTM campaign', aliases: ['utmcampaign'] },
     { key: 'utmTerm', label: 'UTM term', aliases: ['utmterm'] },
     { key: 'utmContent', label: 'UTM content', aliases: ['utmcontent'] },
-    { key: 'notes', label: 'Notes', aliases: ['notes', 'note', 'remarks', 'comments', 'comment', 'feedback', 'location', 'city', 'area', 'qualification', 'education', 'experience'] },
+    { key: 'notes', label: 'Notes', aliases: ['notes', 'note', 'remarks', 'comments', 'comment', 'feedback'] },
+    { key: 'portalStatus', label: 'Portal status (Notes)', aliases: ['status', 'applicationstatus'] },
+    { key: 'candidateLocation', label: 'Candidate location (Notes)', aliases: ['candidatelocation', 'location', 'city', 'area'] },
+    { key: 'relevantExperience', label: 'Experience (Notes)', aliases: ['relevantexperience', 'experience'] },
+    { key: 'education', label: 'Education (Notes)', aliases: ['education', 'qualification'] },
+    { key: 'jobLocation', label: 'Job location (Notes)', aliases: ['joblocation'] },
+    { key: 'interestLevel', label: 'Interest level (Notes)', aliases: ['interestlevel'] },
   ],
   students: [
     { key: 'fullName', label: 'Full name', required: true, aliases: ['name', 'fullname', 'studentname', 'learnername'] },
@@ -217,12 +224,13 @@ export interface AdmissionLookupRecord {
 export type ImportLookups = Awaited<ReturnType<typeof loadLookups>>;
 
 export async function loadLookups() {
-  const [sources, courseRows, people, categoryRows, studentRows, existingAdmissions, existingPayments] = await Promise.all([
+  const [sources, courseRows, people, categoryRows, studentRows, leadRows, existingAdmissions, existingPayments] = await Promise.all([
     db.select({ id: leadSources.id, name: leadSources.name, isActive: leadSources.isActive }).from(leadSources),
     db.select({ id: courses.id, name: courses.name, code: courses.code, isActive: courses.isActive, standardFeeMinor: courses.standardFeeMinor, defaultAdmissionFeeMinor: courses.defaultAdmissionFeeMinor, defaultInstalmentCount: courses.defaultInstalmentCount }).from(courses),
     db.select({ id: users.id, name: users.name, email: users.email, isActive: users.isActive }).from(users),
     db.select({ id: expenseCategories.id, name: expenseCategories.name, isActive: expenseCategories.isActive }).from(expenseCategories),
-    db.select({ id: students.id, studentCode: students.studentCode, fullName: students.fullName, phoneNormalized: students.phoneNormalized }).from(students),
+    db.select({ id: students.id, studentCode: students.studentCode, fullName: students.fullName, phoneNormalized: students.phoneNormalized, email: students.email }).from(students),
+    db.select({ id: leads.id, leadCode: leads.leadCode, name: leads.name, phoneNormalized: leads.phoneNormalized, email: leads.email }).from(leads),
     db.select({ id: admissions.id, admissionNumber: admissions.admissionNumber, studentId: admissions.studentId, courseId: admissions.courseId, status: admissions.status }).from(admissions).where(ne(admissions.status, 'cancelled')),
     db.select({ receiptNumber: payments.receiptNumber }).from(payments),
   ]);
@@ -238,8 +246,36 @@ export async function loadLookups() {
   const coursesById = new Map(courseRows.map((c) => [c.id, c]));
   const studentsByCode = new Map(studentRows.map((s) => [s.studentCode.toLowerCase(), s]));
   const studentsByPhone = new Map<string, (typeof studentRows)[number]>();
+  const studentsByPhoneList = new Map<string, (typeof studentRows)[number][]>();
+  const studentsByEmailList = new Map<string, (typeof studentRows)[number][]>();
   for (const s of studentRows) {
-    if (!studentsByPhone.has(s.phoneNormalized)) studentsByPhone.set(s.phoneNormalized, s);
+    if (s.phoneNormalized) {
+      if (!studentsByPhone.has(s.phoneNormalized)) studentsByPhone.set(s.phoneNormalized, s);
+      const list = studentsByPhoneList.get(s.phoneNormalized) ?? [];
+      list.push(s);
+      studentsByPhoneList.set(s.phoneNormalized, list);
+    }
+    const email = s.email?.trim().toLowerCase();
+    if (email) {
+      const list = studentsByEmailList.get(email) ?? [];
+      list.push(s);
+      studentsByEmailList.set(email, list);
+    }
+  }
+  const leadsByPhoneList = new Map<string, (typeof leadRows)[number][]>();
+  const leadsByEmailList = new Map<string, (typeof leadRows)[number][]>();
+  for (const l of leadRows) {
+    if (l.phoneNormalized) {
+      const list = leadsByPhoneList.get(l.phoneNormalized) ?? [];
+      list.push(l);
+      leadsByPhoneList.set(l.phoneNormalized, list);
+    }
+    const email = l.email?.trim().toLowerCase();
+    if (email) {
+      const list = leadsByEmailList.get(email) ?? [];
+      list.push(l);
+      leadsByEmailList.set(email, list);
+    }
   }
   const activeAdmissionKeys = new Set(existingAdmissions.map((a) => `${a.studentId}:${a.courseId}`));
   const admissionRecords: AdmissionLookupRecord[] = existingAdmissions.map((a) => {
@@ -258,6 +294,31 @@ export async function loadLookups() {
   const admissionsByNumber = new Map(admissionRecords.map((a) => [a.admissionNumber.trim().toUpperCase(), a]));
   const receiptNumbers = new Set(existingPayments.map((p) => p.receiptNumber.trim().toUpperCase()));
 
+  const matchInMemoryDuplicates = (phone: string, email: string | undefined, includeLeads: boolean) => {
+    const normPhone = phone ? normalisePhone(phone) : '';
+    const normEmail = (email ?? '').trim().toLowerCase();
+    const hits = new Map<string, { kind: 'lead' | 'student'; code: string; name: string; matchedOn: Set<'phone' | 'email'> }>();
+    const pushHit = (kind: 'lead' | 'student', id: string, code: string, name: string, on: 'phone' | 'email') => {
+      const key = `${kind}:${id}`;
+      const existing = hits.get(key);
+      if (existing) existing.matchedOn.add(on);
+      else hits.set(key, { kind, code, name, matchedOn: new Set([on]) });
+    };
+    if (normPhone.length >= 7) {
+      for (const s of studentsByPhoneList.get(normPhone) ?? []) pushHit('student', s.id, s.studentCode, s.fullName, 'phone');
+      if (includeLeads) {
+        for (const l of leadsByPhoneList.get(normPhone) ?? []) pushHit('lead', l.id, l.leadCode, l.name, 'phone');
+      }
+    }
+    if (normEmail) {
+      for (const s of studentsByEmailList.get(normEmail) ?? []) pushHit('student', s.id, s.studentCode, s.fullName, 'email');
+      if (includeLeads) {
+        for (const l of leadsByEmailList.get(normEmail) ?? []) pushHit('lead', l.id, l.leadCode, l.name, 'email');
+      }
+    }
+    return [...hits.values()].map((h) => ({ ...h, matchedOn: [...h.matchedOn] }));
+  };
+
   return {
     source: (v: string) => byName(activeSources, v),
     sourceById: (id: string) => activeSources.find((s) => s.id === id),
@@ -270,6 +331,8 @@ export async function loadLookups() {
     existingCourseCode: (code: string) => courseRows.find((c) => c.code.toUpperCase() === code.trim().toUpperCase()),
     studentByCode: (code: string) => studentsByCode.get(code.trim().toLowerCase()),
     studentByPhone: (phone: string) => studentsByPhone.get(normalisePhone(phone)),
+    leadDuplicates: (phone: string, email?: string) => matchInMemoryDuplicates(phone, email, true),
+    studentDuplicates: (phone: string, email?: string) => matchInMemoryDuplicates(phone, email, false),
     hasAdmission: (studentId: string, courseId: string) => activeAdmissionKeys.has(`${studentId}:${courseId}`),
     admissionByNumber: (admNo: string) => admissionsByNumber.get(admNo.trim().toUpperCase()),
     admissionsForPhoneAndCourse: (phone: string, courseId?: string) => {
@@ -431,9 +494,15 @@ export async function evaluateEntityRows(
     let data: Record<string, unknown> = {};
 
     if (entity === 'leads') {
-      const source = raw.source ? find.source(raw.source) : defaultSource;
-      if (raw.source && !source) errors.push({ field: 'source', message: `Unknown lead source "${raw.source}"` });
+      const hasIndeedContext = Boolean(raw.candidateLocation || raw.jobLocation || raw.portalStatus || raw.relevantExperience || raw.education || raw.interestLevel);
+      const sourceAlias = raw.source ? normaliseLeadSourceAlias(raw.source, hasIndeedContext) : { lookupName: '', isIndeedChannel: false };
+      const source = sourceAlias.lookupName ? find.source(sourceAlias.lookupName) : defaultSource;
+      const pendingIndeedSource = Boolean(!source && sourceAlias.isIndeedChannel);
+
+      if (raw.source && !source && !pendingIndeedSource) errors.push({ field: 'source', message: `Unknown lead source "${raw.source}"` });
       if (!raw.source && !source) errors.push({ field: 'source', message: 'Lead source is required (add a Source column or choose a default above)' });
+
+      const cleanedPhone = cleanImportedPhone(raw.phone ?? '');
 
       const course = raw.course ? find.course(raw.course) : defaultCourse;
       if (raw.course && !course) errors.push({ field: 'course', message: `Unknown course "${raw.course}"` });
@@ -453,12 +522,14 @@ export async function evaluateEntityRows(
         errors.push({ field: 'yearOfPassing', message: `Invalid year of passing "${yearRaw}"` });
       }
 
+      const combinedNotes = assembleLeadNotes(raw, sourceAlias.subChannelNote);
+
       data = {
         name: raw.name ?? '',
-        phone: raw.phone ?? '',
+        phone: cleanedPhone,
         email: raw.email || undefined,
         enquiryDate: raw.enquiryDate ? normaliseDate(raw.enquiryDate) : today,
-        leadSourceId: source?.id ?? '',
+        leadSourceId: source?.id ?? (pendingIndeedSource ? '00000000-0000-4000-8000-000000000000' : ''),
         interestedCourseId: course?.id,
         counsellorId: counsellor?.id,
         followUpDate: raw.followUpDate ? normaliseDate(raw.followUpDate) : undefined,
@@ -472,7 +543,7 @@ export async function evaluateEntityRows(
         utmCampaign: raw.utmCampaign || undefined,
         utmTerm: raw.utmTerm || undefined,
         utmContent: raw.utmContent || undefined,
-        notes: raw.notes || undefined,
+        notes: combinedNotes,
       };
       const parsed = leadSchema.safeParse(data);
       if (!parsed.success) {
@@ -484,15 +555,16 @@ export async function evaluateEntityRows(
       }
       data = {
         ...data,
-        sourceName: source?.name ?? (raw.source || null),
+        ...(pendingIndeedSource ? { leadSourceId: '', __ensureIndeedSource: true } : {}),
+        sourceName: source?.name ?? (pendingIndeedSource ? 'Indeed' : (raw.source || null)),
         courseName: course?.name ?? (raw.course || null),
         counsellorName: counsellor?.name ?? (raw.counsellor || null),
       };
 
-      const phone = raw.phone ? normalisePhone(raw.phone) : '';
+      const phone = cleanedPhone ? normalisePhone(cleanedPhone) : '';
       const email = (raw.email ?? '').toLowerCase();
       if (phone.length >= 7 || email) {
-        const matches = await findDuplicates({ phone: raw.phone, email: raw.email || undefined });
+        const matches = find.leadDuplicates(cleanedPhone, raw.email || undefined);
         for (const m of matches.slice(0, 3)) {
           duplicates.push({ kind: 'existing', label: `${m.kind === 'lead' ? 'Lead' : 'Student'} ${m.code} · ${m.name} (${m.matchedOn.join(' & ')})` });
         }
@@ -539,7 +611,7 @@ export async function evaluateEntityRows(
       const phone = raw.phone ? normalisePhone(raw.phone) : '';
       const email = (raw.email ?? '').toLowerCase();
       if (phone.length >= 7 || email) {
-        const matches = (await findDuplicates({ phone: raw.phone, email: raw.email || undefined })).filter((m) => m.kind === 'student');
+        const matches = find.studentDuplicates(raw.phone ?? '', raw.email || undefined);
         for (const m of matches.slice(0, 3)) duplicates.push({ kind: 'existing', label: `Student ${m.code} · ${m.name} (${m.matchedOn.join(' & ')})` });
         const earlier = (phone.length >= 7 && seenPhones.get(phone)) || (email && seenEmails.get(email));
         if (earlier) duplicates.push({ kind: 'in_file', label: `Same ${seenPhones.get(phone) === earlier ? 'phone' : 'email'} as row ${earlier}` });
@@ -767,6 +839,133 @@ export async function commitImport(ctx: RequestContext, entity: ImportEntity, ra
   const wanted = new Set(input.rows);
   const result: ImportResult = { created: 0, skipped: 0, codes: [], failures: [] };
 
+  if (entity === 'leads') {
+    const validLeadRows: { rowNumber: number; data: Record<string, unknown> }[] = [];
+    for (const row of preview.rows) {
+      if (!wanted.has(row.row)) continue;
+      if (row.errors.length > 0) {
+        result.skipped += 1;
+        result.failures.push({ row: row.row, message: row.errors.map((e) => `${e.field}: ${e.message}`).join('; ') });
+        continue;
+      }
+      if (row.duplicates.length > 0 && !input.allowDuplicates) {
+        result.skipped += 1;
+        result.failures.push({ row: row.row, message: `Possible duplicate: ${row.duplicates.map((d) => d.label).join('; ')}` });
+        continue;
+      }
+      validLeadRows.push({ rowNumber: row.row, data: row.data });
+    }
+
+    if (validLeadRows.length > 0) {
+      const prefix = getSettings().leadCodePrefix;
+      const seqName = prefix.toUpperCase();
+      await db.transaction(async (tx) => {
+        let indeedSourceId: string | null = null;
+        if (validLeadRows.some((r) => Boolean(r.data.__ensureIndeedSource))) {
+          const existingSources = await tx.select({ id: leadSources.id, name: leadSources.name, isActive: leadSources.isActive }).from(leadSources);
+          const matched = existingSources.find((s) => s.name.trim().toLowerCase() === 'indeed');
+          if (matched) {
+            if (!matched.isActive) await tx.update(leadSources).set({ isActive: true }).where(eq(leadSources.id, matched.id));
+            indeedSourceId = matched.id;
+          } else {
+            const createdSource = first(
+              await tx.insert(leadSources).values({ name: 'Indeed', isActive: true }).returning({ id: leadSources.id }),
+            );
+            indeedSourceId = createdSource?.id ?? null;
+          }
+        }
+
+        const countByYear = new Map<number, number>();
+        for (const entry of validLeadRows) {
+          const enquiryDate = String(entry.data.enquiryDate ?? instituteToday());
+          const year = Number(enquiryDate.slice(0, 4)) || new Date().getFullYear();
+          countByYear.set(year, (countByYear.get(year) ?? 0) + 1);
+        }
+
+        const nextSeqByYear = new Map<number, number>();
+        for (const [year, count] of countByYear) {
+          nextSeqByYear.set(year, await nextSequenceRange(tx, seqName, year, count));
+        }
+
+        const insertValues: (typeof leads.$inferInsert)[] = [];
+        for (const entry of validLeadRows) {
+          const { sourceName: _s, courseName: _c, counsellorName: _n, __ensureIndeedSource: _ens, ...cleanData } = entry.data;
+          const resolvedSourceId = (cleanData.leadSourceId as string) || indeedSourceId || '';
+          const parsed = leadSchema.parse({ ...cleanData, leadSourceId: resolvedSourceId });
+          const year = Number(parsed.enquiryDate.slice(0, 4)) || new Date().getFullYear();
+          const seqNum = nextSeqByYear.get(year)!;
+          nextSeqByYear.set(year, seqNum + 1);
+          const leadCode = formatCode(prefix, year, seqNum);
+          insertValues.push({
+            leadCode,
+            name: parsed.name,
+            phone: parsed.phone,
+            phoneNormalized: normalisePhone(parsed.phone),
+            email: parsed.email ?? null,
+            enquiryDate: parsed.enquiryDate,
+            leadSourceId: parsed.leadSourceId,
+            campaignName: parsed.campaignName ?? null,
+            adReference: parsed.adReference ?? null,
+            utmSource: parsed.utmSource ?? null,
+            utmMedium: parsed.utmMedium ?? null,
+            utmCampaign: parsed.utmCampaign ?? null,
+            utmTerm: parsed.utmTerm ?? null,
+            utmContent: parsed.utmContent ?? null,
+            interestedCourseId: parsed.interestedCourseId ?? null,
+            counsellorId: parsed.counsellorId ?? null,
+            followUpDate: parsed.followUpDate ?? null,
+            yearOfPassing: parsed.yearOfPassing ?? null,
+            batchTiming: parsed.batchTiming ?? null,
+            priority: parsed.priority,
+            notes: parsed.notes ?? null,
+            createdById: ctx.actorId,
+          });
+        }
+
+        const CHUNK_SIZE = 500;
+        const activityValues: (typeof leadActivities.$inferInsert)[] = [];
+        for (let i = 0; i < insertValues.length; i += CHUNK_SIZE) {
+          const chunk = insertValues.slice(i, i + CHUNK_SIZE);
+          const inserted = await tx
+            .insert(leads)
+            .values(chunk)
+            .returning({ id: leads.id, leadCode: leads.leadCode, counsellorId: leads.counsellorId, followUpDate: leads.followUpDate });
+          for (const lead of inserted) {
+            result.codes.push(lead.leadCode);
+            result.created += 1;
+            if (lead.counsellorId) {
+              activityValues.push({
+                leadId: lead.id,
+                type: 'assignment',
+                metadata: { counsellorId: lead.counsellorId },
+                actorId: ctx.actorId || null,
+              });
+            }
+            if (lead.followUpDate) {
+              activityValues.push({
+                leadId: lead.id,
+                type: 'follow_up_set',
+                note: `Follow-up on ${lead.followUpDate}`,
+                actorId: ctx.actorId || null,
+              });
+            }
+          }
+        }
+        for (let i = 0; i < activityValues.length; i += CHUNK_SIZE) {
+          await tx.insert(leadActivities).values(activityValues.slice(i, i + CHUNK_SIZE));
+        }
+      });
+    }
+
+    await recordAudit(db, ctx, {
+      action: 'import',
+      entityType: 'lead',
+      summary: `Imported ${result.created} leads from ${preview.fileName}${result.skipped ? ` (${result.skipped} skipped)` : ''}`,
+      after: { fileName: preview.fileName, created: result.created, skipped: result.skipped, allowDuplicates: input.allowDuplicates },
+    });
+    return result;
+  }
+
   for (const row of preview.rows) {
     if (!wanted.has(row.row)) continue;
     if (row.errors.length > 0) {
@@ -780,10 +979,7 @@ export async function commitImport(ctx: RequestContext, entity: ImportEntity, ra
       continue;
     }
     try {
-      if (entity === 'leads') {
-        const { sourceName: _s, courseName: _c, counsellorName: _n, ...data } = row.data;
-        result.codes.push((await createLead(ctx, data)).leadCode);
-      } else if (entity === 'students') {
+      if (entity === 'students') {
         result.codes.push((await createStudent(ctx, { ...row.data, allowDuplicate: input.allowDuplicates })).studentCode);
       } else if (entity === 'courses') {
         const { standardFeeDisplay: _f, ...data } = row.data;

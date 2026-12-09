@@ -4,6 +4,7 @@ import { ApiError } from '../../server/utils/ApiError';
 import { buildExportFile, buildMultiSheetTemplateWorkbook, buildTemplateWorkbook, parseCsv, readAllSheets, readTable, toCsv } from '../../server/services/tabular';
 import { normaliseBatchTiming, normaliseDate, normaliseMoneyCell, normalisePaymentMethod, normalisePaymentType } from '../../server/modules/import/importNormalisers';
 import { buildMonthlyReportTemplateSpec, detectMonthlySection, stripReportSummaryRows } from '../../server/modules/import/monthlyReportHelpers';
+import { assembleLeadNotes, cleanImportedPhone, normaliseLeadSourceAlias } from '../../server/modules/import/importFields';
 
 describe('tabular Excel & CSV helpers', () => {
   it('parses RFC 4180 CSV with UTF-8 BOM and quoted commas', () => {
@@ -155,5 +156,40 @@ describe('monthly report workbook parser & classifier', () => {
     expect(detectMonthlySection('Sheet1', ['Receipt no.', 'Admission no.', 'Amount', 'Method'])).toBe('payments');
     expect(detectMonthlySection('Sheet1', ['Student name', 'Phone', 'Course', 'Admission date'])).toBe('admissions');
     expect(detectMonthlySection('Sheet1', ['Name', 'Phone', 'Source'])).toBe('leads');
+  });
+
+  it('normalises Indeed 12-column candidate CSV cells cleanly without losing metadata', () => {
+    expect(cleanImportedPhone("'+91 90808 01346")).toBe('+91 90808 01346');
+    expect(cleanImportedPhone('  9876543210  ')).toBe('9876543210');
+
+    expect(normaliseLeadSourceAlias('Indeed')).toEqual({
+      lookupName: 'Indeed',
+      isIndeedChannel: true,
+    });
+    const sponsored = normaliseLeadSourceAlias('Sponsored Job Link', true);
+    expect(sponsored).toEqual({
+      lookupName: 'Indeed',
+      subChannelNote: 'Source channel: Sponsored Job Link',
+      isIndeedChannel: true,
+    });
+
+    const notes = assembleLeadNotes(
+      {
+        portalStatus: 'Awaiting Review',
+        candidateLocation: 'Chennai, Tamil Nadu',
+        jobLocation: 'Coimbatore, Tamil Nadu',
+        education: 'B.E. CSE',
+        relevantExperience: '1 year',
+        interestLevel: 'High',
+      },
+      sponsored.subChannelNote,
+    );
+    expect(notes).toContain('Portal status: Awaiting Review');
+    expect(notes).toContain('Candidate location: Chennai, Tamil Nadu');
+    expect(notes).toContain('Job location: Coimbatore, Tamil Nadu');
+    expect(notes).toContain('Education: B.E. CSE');
+    expect(notes).toContain('Relevant experience: 1 year');
+    expect(notes).toContain('Interest level: High');
+    expect(notes).toContain('Source channel: Sponsored Job Link');
   });
 });

@@ -60,6 +60,7 @@ const ENTITY_META: Record<
       { key: 'phone', label: 'Phone' },
       { key: 'sourceName', label: 'Source' },
       { key: 'courseName', label: 'Course' },
+      { key: 'campaignName', label: 'Campaign / Role' },
       { key: 'yearOfPassing', label: 'Year of passing' },
       { key: 'batchTiming', label: 'Batch timing' },
     ],
@@ -171,6 +172,7 @@ export function ImportDialog({
   const [mapping, setMapping] = useState<Record<string, string | null>>({});
   const [defaults, setDefaults] = useState<PreviewDefaults>(EMPTY_DEFAULTS);
   const [result, setResult] = useState<ImportResult | null>(null);
+  const [previewPage, setPreviewPage] = useState(1);
 
   const sources = useLookup('lead-sources');
   const categories = useLookup('expense-categories');
@@ -191,6 +193,7 @@ export function ImportDialog({
       setSheetName('');
       setMapping({});
       setDefaults(EMPTY_DEFAULTS);
+      setPreviewPage(1);
     }
   }, [open, entity]);
 
@@ -212,6 +215,7 @@ export function ImportDialog({
       for (const col of p.detectedColumns) nextMap[String(col.index)] = col.mappedField;
       setMapping(nextMap);
       setSelected(new Set(p.rows.filter((r) => r.errors.length === 0 && r.duplicates.length === 0).map((r) => r.row)));
+      setPreviewPage(1);
       if (p.missingRequired.length > 0) setShowMapper(true);
     },
     onError: (e) => toastError(e),
@@ -235,9 +239,9 @@ export function ImportDialog({
   });
 
   const downloadTemplate = useMutation({
-    mutationFn: (format: 'xlsx' | 'csv') =>
-      fetchFile(`/import/${entity}/template?format=${format}`, {
-        fallbackName: `${entity}-import-template.${format}`,
+    mutationFn: ({ format, preset }: { format: 'xlsx' | 'csv'; preset?: 'standard' | 'indeed' }) =>
+      fetchFile(`/import/${entity}/template?format=${format}${preset === 'indeed' ? '&preset=indeed' : ''}`, {
+        fallbackName: preset === 'indeed' ? `leads-indeed-import-template.${format}` : `${entity}-import-template.${format}`,
       }),
     onSuccess: saveBlob,
     onError: (e) => toastError(e),
@@ -262,6 +266,14 @@ export function ImportDialog({
         return preview.rows;
     }
   }, [preview, rowFilter, allowDuplicates]);
+
+  const PAGE_SIZE = 100;
+  const totalPreviewPages = Math.max(1, Math.ceil(visibleRows.length / PAGE_SIZE));
+  const clampedPage = Math.min(previewPage, totalPreviewPages);
+  const pagedRows = useMemo(
+    () => visibleRows.slice((clampedPage - 1) * PAGE_SIZE, clampedPage * PAGE_SIZE),
+    [visibleRows, clampedPage],
+  );
 
   const toggle = (row: number) =>
     setSelected((s) => {
@@ -373,24 +385,52 @@ export function ImportDialog({
               />
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-surface-raised p-3">
-              <span className="text-xs font-medium text-fg-muted">Need a blank spreadsheet first?</span>
-              <Button
-                variant="secondary"
-                size="sm"
-                loading={downloadTemplate.isPending && downloadTemplate.variables === 'xlsx'}
-                onClick={() => downloadTemplate.mutate('xlsx')}
-              >
-                <FileSpreadsheet aria-hidden className="size-4" /> Excel template (.xlsx)
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                loading={downloadTemplate.isPending && downloadTemplate.variables === 'csv'}
-                onClick={() => downloadTemplate.mutate('csv')}
-              >
-                <Download aria-hidden className="size-4" /> CSV template
-              </Button>
+            <div className="space-y-2 rounded-lg border bg-surface-raised p-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-medium text-fg-muted">Need a blank spreadsheet first?</span>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  loading={downloadTemplate.isPending && downloadTemplate.variables?.format === 'xlsx' && downloadTemplate.variables?.preset !== 'indeed'}
+                  onClick={() => downloadTemplate.mutate({ format: 'xlsx', preset: 'standard' })}
+                >
+                  <FileSpreadsheet aria-hidden className="size-4" /> Excel template (.xlsx)
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  loading={downloadTemplate.isPending && downloadTemplate.variables?.format === 'csv' && downloadTemplate.variables?.preset !== 'indeed'}
+                  onClick={() => downloadTemplate.mutate({ format: 'csv', preset: 'standard' })}
+                >
+                  <Download aria-hidden className="size-4" /> CSV template
+                </Button>
+                {entity === 'leads' && (
+                  <>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      loading={downloadTemplate.isPending && downloadTemplate.variables?.format === 'xlsx' && downloadTemplate.variables?.preset === 'indeed'}
+                      onClick={() => downloadTemplate.mutate({ format: 'xlsx', preset: 'indeed' })}
+                    >
+                      <FileSpreadsheet aria-hidden className="size-4" /> Indeed Format (.xlsx)
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      loading={downloadTemplate.isPending && downloadTemplate.variables?.format === 'csv' && downloadTemplate.variables?.preset === 'indeed'}
+                      onClick={() => downloadTemplate.mutate({ format: 'csv', preset: 'indeed' })}
+                    >
+                      <Download aria-hidden className="size-4" /> Indeed CSV
+                    </Button>
+                  </>
+                )}
+              </div>
+              {entity === 'leads' && (
+                <p className="text-[11px] text-fg-subtle">
+                  Supports both the <strong>standard CRM template</strong> and the <strong>12-column Indeed export format</strong> (
+                  <code>name, email, phone, status, candidate location, relevant experience, education, job title, job location, date, interest level, source</code>).
+                </p>
+              )}
             </div>
 
             <div className="space-y-1 rounded-lg border p-3 text-xs text-fg-muted">
@@ -608,7 +648,10 @@ export function ImportDialog({
                       'rounded px-2.5 py-1 font-medium capitalize transition-colors',
                       rowFilter === f ? 'bg-primary text-white' : 'text-fg-muted hover:text-fg',
                     )}
-                    onClick={() => setRowFilter(f)}
+                    onClick={() => {
+                      setRowFilter(f);
+                      setPreviewPage(1);
+                    }}
                   >
                     {f === 'all' ? 'All rows' : f}
                   </button>
@@ -637,7 +680,7 @@ export function ImportDialog({
                   </tr>
                 </thead>
                 <tbody>
-                  {visibleRows.map((r) => {
+                  {pagedRows.map((r) => {
                     const blocked = r.errors.length > 0 || (!allowDuplicates && r.duplicates.length > 0);
                     return (
                       <tr key={r.row} className={cn('border-t align-top', r.errors.length > 0 && 'bg-danger-soft/40')}>
@@ -662,7 +705,7 @@ export function ImportDialog({
                       </tr>
                     );
                   })}
-                  {visibleRows.length === 0 && (
+                  {pagedRows.length === 0 && (
                     <tr>
                       <td colSpan={meta.previewColumns.length + 3} className="px-4 py-8 text-center text-sm text-fg-muted">
                         No rows in this filter.
@@ -672,6 +715,24 @@ export function ImportDialog({
                 </tbody>
               </table>
             </div>
+            {visibleRows.length > PAGE_SIZE && (
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-fg-muted">
+                <span>
+                  Showing {number((clampedPage - 1) * PAGE_SIZE + 1)}–{number(Math.min(clampedPage * PAGE_SIZE, visibleRows.length))} of {number(visibleRows.length)} rows
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <Button type="button" size="sm" variant="secondary" disabled={clampedPage <= 1} onClick={() => setPreviewPage((p) => Math.max(1, p - 1))}>
+                    Previous
+                  </Button>
+                  <span className="px-1.5 tabular-nums">
+                    Page {number(clampedPage)} of {number(totalPreviewPages)}
+                  </span>
+                  <Button type="button" size="sm" variant="secondary" disabled={clampedPage >= totalPreviewPages} onClick={() => setPreviewPage((p) => Math.min(totalPreviewPages, p + 1))}>
+                    Next
+                  </Button>
+                </div>
+              </div>
+            )}
             <p className="text-xs text-fg-subtle">
               Rows with errors are never imported. Existing records are never deleted or overwritten. Preview expires in 30 minutes.
             </p>

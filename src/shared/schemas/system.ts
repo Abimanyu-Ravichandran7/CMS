@@ -40,7 +40,7 @@ export type ImportEntity = (typeof IMPORT_ENTITIES)[number];
 export const importCommitSchema = z.object({
   token: z.string().min(10).max(100),
   /** Row numbers from the preview to import; invalid rows are always skipped. */
-  rows: z.array(z.number().int().min(1)).min(1, 'choose at least one row').max(5000),
+  rows: z.array(z.number().int().min(1)).min(1, 'choose at least one row').max(15000),
   /** Import rows that match an existing record by phone or email. */
   allowDuplicates: z.boolean().default(false),
 });

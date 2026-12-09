@@ -288,15 +288,63 @@ importRouter.post('/monthly-report/commit', requirePermission('data:import'), as
   created(res, await commitMonthlyReport(contextFrom(req), req.body));
 });
 
+const INDEED_LEADS_TEMPLATE: { sheetName: string; headers: string[]; example: string[]; guide: TemplateFieldGuide[] } = {
+  sheetName: 'Indeed Candidates',
+  headers: [
+    'name',
+    'email',
+    'phone',
+    'status',
+    'candidate location',
+    'relevant experience',
+    'education',
+    'job title',
+    'job location',
+    'date',
+    'interest level',
+    'source',
+  ],
+  example: [
+    'KARTHICK V M',
+    'karthick@example.com',
+    "'+91 90808 01346",
+    'Awaiting Review',
+    'Chennai, Tamil Nadu',
+    'Fresher / 1 year React',
+    'B.E. Computer Science',
+    'Entry Level Software Freshers',
+    'Coimbatore, Tamil Nadu',
+    '2026-12-08',
+    'Interested',
+    'Indeed',
+  ],
+  guide: [
+    { column: 'name', required: true, example: 'KARTHICK V M', notes: 'Candidate full name.' },
+    { column: 'email', required: false, example: 'karthick@example.com', notes: 'Candidate or Indeed relay email address.' },
+    { column: 'phone', required: true, example: "'+91 90808 01346", notes: 'Mobile number (leading apostrophes and +91 spaces are cleaned automatically).' },
+    { column: 'status', required: false, example: 'Awaiting Review', notes: 'Saved in candidate Notes (e.g. Awaiting Review, Reviewed, Rejected).' },
+    { column: 'candidate location', required: false, example: 'Chennai, Tamil Nadu', notes: 'Saved in candidate Notes.' },
+    { column: 'relevant experience', required: false, example: 'Fresher / 1 year React', notes: 'Saved in candidate Notes.' },
+    { column: 'education', required: false, example: 'B.E. Computer Science', notes: 'Saved in candidate Notes.' },
+    { column: 'job title', required: false, example: 'Entry Level Software Freshers', notes: 'Saved in Campaign / Role.' },
+    { column: 'job location', required: false, example: 'Coimbatore, Tamil Nadu', notes: 'Saved in candidate Notes.' },
+    { column: 'date', required: false, example: '2026-12-08', notes: 'YYYY-MM-DD or DD/MM/YYYY. Defaults to today if blank.' },
+    { column: 'interest level', required: false, example: 'Interested', notes: 'Saved in candidate Notes.' },
+    { column: 'source', required: true, example: 'Indeed', notes: '"Indeed" or "Sponsored Job Link" (mapped automatically to your Indeed lead source).' },
+  ],
+};
+
 importRouter.get('/:entity/template', requirePermission('data:import'), async (req, res) => {
   const entity = req.params.entity as ImportEntity;
-  const template = TEMPLATES[entity];
+  const useIndeedPreset = entity === 'leads' && req.query.preset === 'indeed';
+  const template = useIndeedPreset ? INDEED_LEADS_TEMPLATE : TEMPLATES[entity];
   if (!template) throw ApiError.notFound('Import type');
   const format = req.query.format === 'csv' ? 'csv' : 'xlsx';
+  const baseName = useIndeedPreset ? 'leads-indeed-import-template' : `${entity}-import-template`;
   if (format === 'csv') {
     sendDownload(res, {
       buffer: Buffer.from(toCsv(template.headers, [template.example]), 'utf8'),
-      fileName: `${entity}-import-template.csv`,
+      fileName: `${baseName}.csv`,
       mimeType: 'text/csv; charset=utf-8',
     });
     return;
@@ -304,7 +352,7 @@ importRouter.get('/:entity/template', requirePermission('data:import'), async (r
   const buffer = await buildTemplateWorkbook(template);
   sendDownload(res, {
     buffer,
-    fileName: `${entity}-import-template.xlsx`,
+    fileName: `${baseName}.xlsx`,
     mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   });
 });

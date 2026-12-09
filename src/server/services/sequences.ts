@@ -15,16 +15,23 @@ import type { DbLike } from '../db/types';
 import { one } from '../db/query';
 
 export async function nextSequence(database: DbLike, name: string, year: number): Promise<number> {
-  const row = one(await database
-    .insert(sequences)
-    .values({ name, year, value: 1 })
-    .onConflictDoUpdate({
-      target: [sequences.name, sequences.year],
-      set: { value: sql`${sequences.value} + 1` },
-    })
-    .returning({ value: sequences.value })
-    );
-  return row.value;
+  return nextSequenceRange(database, name, year, 1);
+}
+
+/** Atomically reserves a contiguous block of sequence numbers and returns the first number in the block. */
+export async function nextSequenceRange(database: DbLike, name: string, year: number, count: number): Promise<number> {
+  if (count <= 0) return 1;
+  const row = one(
+    await database
+      .insert(sequences)
+      .values({ name, year, value: count })
+      .onConflictDoUpdate({
+        target: [sequences.name, sequences.year],
+        set: { value: sql`${sequences.value} + ${count}` },
+      })
+      .returning({ value: sequences.value }),
+  );
+  return row.value - count + 1;
 }
 
 /** Allocate the next code for a prefix in the year of a business date. */
