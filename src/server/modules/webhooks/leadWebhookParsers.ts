@@ -123,11 +123,52 @@ function extractUrl(text: string, domainHint?: RegExp): string {
   return urls[0] ?? '';
 }
 
-function normaliseEmailText(record: Record<string, unknown>): { subject: string; body: string } {
+function parseSenderHeader(rawFrom: string): { displayName: string; email: string } {
+  const trimmed = rawFrom.trim();
+  if (!trimmed) return { displayName: '', email: '' };
+  const angleMatch = trimmed.match(/^(?:"?([^"<]+?)"?\s*)?<([^>\s]+@[^>\s]+)>$/);
+  const email = (angleMatch?.[2] ?? trimmed.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/)?.[0] ?? '').toLowerCase();
+  let displayName = (angleMatch?.[1] ?? '').trim().replace(/^["']|["']$/g, '');
+  if (
+    !displayName ||
+    /\b(?:indeed|justdial|no[-_.\s]?reply|donotreply|notification|notifications|employer|job\s*alert|support|customer\s*service)\b/i.test(
+      displayName,
+    )
+  ) {
+    displayName = '';
+  }
+  return { displayName, email };
+}
+
+function extractHtmlAnchorUrl(rawHtml: string, textHint?: RegExp, domainHint?: RegExp): string {
+  if (!rawHtml || !/<a\b/i.test(rawHtml)) return '';
+  const anchors: Array<{ href: string; label: string }> = [];
+  const regex = /<a\b[^>]*\bhref\s*=\s*["'](https?:\/\/[^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
+  let match: RegExpExecArray | null;
+  while ((match = regex.exec(rawHtml)) !== null) {
+    anchors.push({
+      href: match[1]!.replace(/&amp;/gi, '&').trim(),
+      label: stripHtml(match[2] ?? '').trim(),
+    });
+  }
+  if (textHint) {
+    const byText = anchors.find((a) => textHint.test(a.label));
+    if (byText) return byText.href;
+  }
+  if (domainHint) {
+    const byDomain = anchors.find((a) => domainHint.test(a.href));
+    if (byDomain) return byDomain.href;
+  }
+  return '';
+}
+
+function normaliseEmailText(record: Record<string, unknown>): { subject: string; body: string; rawHtml: string } {
   const subject = pickFirst(record, ['subject', 'emailSubject', 'title'], 300);
+  const rawHtml = pickFirst(record, ['htmlBody', 'html'], 20_000);
   const rawBody = pickFirst(record, ['body', 'text', 'plainText', 'html', 'message', 'content'], 12_000);
-  const body = /<[a-z][\s\S]*>/i.test(rawBody) ? stripHtml(rawBody) : rawBody;
-  return { subject, body };
+  const effectiveRaw = rawBody || rawHtml;
+  const body = /<[a-z][\s\S]*>/i.test(effectiveRaw) ? stripHtml(effectiveRaw) : effectiveRaw;
+  return { subject, body, rawHtml: rawHtml || (/<[a-z][\s\S]*>/i.test(rawBody) ? rawBody : '') };
 }
 
 function normalisePhonePair(rawPhone: string, fallbackLabel: string): { phone: string; phoneNormalized: string } {
@@ -144,7 +185,7 @@ function normalisePhonePair(rawPhone: string, fallbackLabel: string): { phone: s
  * Parses Justdial Lead Push API (GET/POST) OR Justdial Gmail notification emails.
  */
 export function parseJustdialPayload(raw: Record<string, unknown>): ParsedInboundLead {
-  const { subject, body } = normaliseEmailText(raw);
+  const { subject, body, rawHtml } = normaliseEmailText(raw);
   const emailCombined = `${subject}\n${body}`.trim();
 
   const externalId = pickFirst(raw, ['leadid', 'lead_id', 'externalId', 'id', 'messageId'], 120) || null;
@@ -193,7 +234,9 @@ export function parseJustdialPayload(raw: Record<string, unknown>): ParsedInboun
   const area = pickFirst(raw, ['area', 'brancharea'], 120) || extractLabelledValue(emailCombined, ['User Area', 'Area', 'Branch Area', 'Locality']);
   const state = pickFirst(raw, ['state'], 80) || extractLabelledValue(emailCombined, ['User State', 'State']);
   const company = pickFirst(raw, ['company'], 120);
-  const detailsUrl = extractUrl(emailCombined, /justdial\.com/i);
+  const detailsUrl =
+    extractHtmlAnchorUrl(rawHtml, /view\s*contact\s*details|view\s*(?:more\s*)?leads?/i, /justdial\.com/i) ||
+    extractUrl(emailCombined, /justdial\.com/i);
   const extraNotes = pickFirst(raw, ['notes', 'remarks', 'message'], 2_000);
 
   const phonePair = normalisePhonePair(rawPhone, email ? `Email only (${email})` : 'Pending phone (Justdial)');
@@ -237,8 +280,10 @@ export function parseJustdialPayload(raw: Record<string, unknown>): ParsedInboun
  * Parses direct Indeed webhooks (Zapier/Pabbly/ATS) OR Indeed application alert emails.
  */
 export function parseIndeedPayload(raw: Record<string, unknown>): ParsedInboundLead {
-  const { subject, body } = normaliseEmailText(raw);
+  const { subject, body, rawHtml } = normaliseEmailText(raw);
   const emailCombined = `${subject}\n${body}`.trim();
+  const sender = parseSenderHeader(pickFirst(raw, ['from', 'sender', 'fromEmail'], 300));
+  const cleanedSubject = subject.replace(/^\s*(?:\[?\s*action required\s*\]?\s*[:\-]?\s*)+/i, '').trim();
 
   const externalId = pickFirst(raw, ['applicationId', 'externalId', 'indeedId', 'id', 'messageId'], 120) || null;
 
@@ -252,22 +297,70 @@ export function parseIndeedPayload(raw: Record<string, unknown>): ParsedInboundL
     name = extractLabelledValue(emailCombined, ['Candidate Name', 'Applicant Name', 'Candidate', 'Applicant', 'Name']);
   }
 
+  let bodyLocation = '';
+  // Matches real Indeed employer notification layout:
+  //   "<Candidate Name> applied"
+  //   "<Job Role> • <City, State>"
+  if (body) {
+    const bodyAppliedLine = body.match(/(?:^|\n)\s*([^\n•|]{2,80}?)\s+applied(?:\s+(?:for|to)\s+([^\n•|]{2,120}?)(?:\s+on indeed)?)?\s*(?:\n|$)/i);
+    if (bodyAppliedLine) {
+      const candidateFromLine = bodyAppliedLine[1]!.trim();
+      if (!name && !/^\d+\s+new\s+candidates?$/i.test(candidateFromLine)) {
+        name = candidateFromLine;
+      }
+      if (!role && bodyAppliedLine[2]) {
+        role = bodyAppliedLine[2].trim();
+      }
+    }
+    const bulletLine = body.match(/(?:^|\n)\s*([^\n•]{2,120}?)\s*[•·]\s*([^\n•]{2,120})(?:\n|$)/);
+    if (bulletLine) {
+      const left = bulletLine[1]!.trim();
+      const right = bulletLine[2]!.trim();
+      if (!/indeed|unsubscribe|privacy|terms/i.test(left)) {
+        if (!role) role = left;
+        if (!bodyLocation) bodyLocation = right;
+      }
+    }
+  }
+
+  if (!name && sender.displayName) {
+    name = sender.displayName;
+  }
+
   // Common Indeed notification email subject formats:
   //   "New application for <Role> from <Name>"
+  //   "[Action required] New application for <Role>, <City>, <State>"
   //   "<Name> applied for <Role> on Indeed"
+  //   "New Message from <Name> - <Role>"
   //   "Application for <Role>: <Name>"
-  if (subject) {
-    const newAppMatch = subject.match(/new application\s+for\s+(.+?)\s+from\s+(.+?)(?:\s*[-|].*)?$/i);
-    if (newAppMatch) {
-      if (!role) role = newAppMatch[1]!.trim();
-      if (!name) name = newAppMatch[2]!.trim();
+  let subjectLocation = '';
+  if (cleanedSubject) {
+    const newAppWithFrom = cleanedSubject.match(/new application\s+for\s+(.+?)\s+from\s+(.+?)(?:\s*[-|].*)?$/i);
+    if (newAppWithFrom) {
+      if (!role) role = newAppWithFrom[1]!.trim();
+      if (!name) name = newAppWithFrom[2]!.trim();
+    } else {
+      const newAppRoleLoc = cleanedSubject.match(/new application\s+for\s+(.+)$/i);
+      if (newAppRoleLoc) {
+        const rest = newAppRoleLoc[1]!.trim();
+        const commaIdx = rest.indexOf(',');
+        const parsedRole = commaIdx > 0 ? rest.slice(0, commaIdx).trim() : rest;
+        const parsedLoc = commaIdx > 0 ? rest.slice(commaIdx + 1).trim() : '';
+        if (!role) role = parsedRole;
+        if (parsedLoc) subjectLocation = parsedLoc;
+      }
     }
-    const appliedMatch = subject.match(/^(.+?)\s+applied\s+(?:for|to)\s+(.+?)(?:\s+on indeed|\s*[-|].*)?$/i);
+    const appliedMatch = cleanedSubject.match(/^(.+?)\s+applied\s+(?:for|to)\s+(.+?)(?:\s+on indeed|\s*[-|].*)?$/i);
     if (appliedMatch) {
       if (!name) name = appliedMatch[1]!.trim();
       if (!role) role = appliedMatch[2]!.trim();
     }
-    const colonMatch = subject.match(/application(?:\s+for)?\s*[:\-]\s*(.+?)\s*[-–|]\s*(.+)$/i);
+    const newMessageMatch = cleanedSubject.match(/^new message\s+from\s+(.+?)\s*[-–|]\s*(.+)$/i);
+    if (newMessageMatch) {
+      if (!name) name = newMessageMatch[1]!.trim();
+      if (!role) role = newMessageMatch[2]!.trim();
+    }
+    const colonMatch = cleanedSubject.match(/application(?:\s+for)?\s*[:\-]\s*(.+?)\s*[-–|]\s*(.+)$/i);
     if (colonMatch) {
       if (!role) role = colonMatch[1]!.trim();
       if (!name) name = colonMatch[2]!.trim();
@@ -279,17 +372,41 @@ export function parseIndeedPayload(raw: Record<string, unknown>): ParsedInboundL
 
   let email = pickFirst(raw, ['email', 'candidateEmail', 'applicantEmail', 'emailAddress'], 200).toLowerCase();
   if (!email && emailCombined) email = extractEmail(emailCombined);
+  if (!email && /@indeedemail\.com$/i.test(sender.email) && !/^(?:no[-_.]?reply|donotreply)/i.test(sender.email)) {
+    email = sender.email;
+  }
 
-  const location = pickFirst(raw, ['location', 'city'], 120) || extractLabelledValue(emailCombined, ['Location', 'City']);
-  const qualification = pickFirst(raw, ['qualification', 'education'], 200) || extractLabelledValue(emailCombined, ['Qualification', 'Education']);
+  const location =
+    pickFirst(raw, ['location', 'city'], 120) ||
+    extractLabelledValue(emailCombined, ['Location', 'City']) ||
+    bodyLocation ||
+    subjectLocation;
+  let qualification = pickFirst(raw, ['qualification', 'education'], 200) || extractLabelledValue(emailCombined, ['Qualification', 'Education']);
+  if (!qualification && body) {
+    const qualBlock = body.match(
+      /(?:^|\n)\s*Qualifications?\s*\n+([\s\S]{2,300}?)(?=\n\s*(?:See full application|View resume|Questions\?|Experience|Education|Indeed\b|$))/i,
+    );
+    if (qualBlock?.[1]) {
+      const items = qualBlock[1]
+        .split('\n')
+        .map((s) => s.trim())
+        .filter((s) => s.length > 0 && !/^(?:qualifications?|see full application|view resume)$/i.test(s));
+      if (items.length) qualification = items.join(', ').slice(0, 200);
+    }
+  }
   const experience = pickFirst(raw, ['experience', 'yearsOfExperience'], 200) || extractLabelledValue(emailCombined, ['Experience', 'Relevant Experience']);
   const resumeUrl =
     pickFirst(raw, ['resumeUrl', 'applicationUrl', 'indeedUrl', 'url'], 500) ||
+    extractHtmlAnchorUrl(rawHtml, /see full application|view resume|view application/i, /indeed\.com/i) ||
     extractUrl(emailCombined, /indeed\.com/i);
   const extraNotes = pickFirst(raw, ['notes', 'coverNote', 'summary', 'message'], 2_000);
 
-  const phonePair = normalisePhonePair(rawPhone, email ? `Email only (${email})` : 'Via Indeed');
-  const resolvedName = name || (email ? email.split('@')[0]! : 'Indeed Applicant');
+  const isRelayEmail = Boolean(email && /@indeedemail\.com$/i.test(email) && !rawPhone);
+  const phonePair = normalisePhonePair(
+    rawPhone,
+    email && !isRelayEmail ? `Email only (${email})` : 'Via Indeed',
+  );
+  const resolvedName = name || (email && !isRelayEmail ? email.split('@')[0]! : 'Indeed Applicant');
 
   const noteLines = ['Captured automatically from Indeed'];
   if (role) noteLines.push(`Applied Role / Interest: ${role}`);
@@ -302,10 +419,21 @@ export function parseIndeedPayload(raw: Record<string, unknown>): ParsedInboundL
   else if (body) noteLines.push(`Application summary:\n${body.slice(0, 1_500)}`);
 
   const hasDirectFields = Boolean(pickFirst(raw, ['name', 'fullName', 'candidateName', 'applicantName', 'phone', 'mobile', 'applicationId']));
+  const fromJobAlert = /@jobalert\.indeed\.com$/i.test(sender.email);
+  const isRealApplicationHeader =
+    /new application\s+for|new message\s+from|submitted an application/i.test(cleanedSubject) ||
+    /(?:^|\n)\s*[^\n]{2,80}\s+applied(?:\s|$)/im.test(body);
   const looksLikeDigestOrSystemMail =
-    /^(?:your daily|weekly|monthly|\d+\s+new candidates|daily candidates|review your|sponsor your|boost your|your job|invoice|receipt|payment|verification code|security alert|welcome to indeed|action required|jobs you may|tips for)/i.test(subject) ||
-    /indeed job alert|\b\d+\s+new\b[\s\S]{0,40}\bvacancies\b|\bjobs\s+1\s*[-–]\s*\d+\s+of\b|see matching results on indeed|candidates\s+applied\s+(?:today|this week)|daily\s+candidate\s+digest/i.test(emailCombined);
+    fromJobAlert ||
+    /^(?:your daily|weekly|monthly|\d+\s+new candidates|daily candidates|review your|sponsor your|boost your|your job|invoice|receipt|payment|verification code|security alert|welcome to indeed|jobs you may|tips for)/i.test(
+      cleanedSubject,
+    ) ||
+    (/indeed job alert|\b\d+\s+new\b[\s\S]{0,40}\bvacancies\b|\bmore\b[\s\S]{0,40}\bjobs in\b|\bjobs\s+1\s*[-–]\s*\d+\s+of\b|see matching results on indeed|candidates\s+applied\s+(?:today|this week)|daily\s+candidate\s+digest/i.test(
+      emailCombined,
+    ) &&
+      !isRealApplicationHeader);
   const looksLikeCandidateApplication =
+    isRealApplicationHeader ||
     /new application|applied\s+(?:for|to)|submitted an application|candidate name\s*[:\-]|applicant name\s*[:\-]/i.test(emailCombined) ||
     (Boolean(email) && /@indeedemail\.com$/i.test(email) && Boolean(name)) ||
     (Boolean(phonePair.phoneNormalized) && Boolean(name));
@@ -412,7 +540,8 @@ function ${options.fnName}() {
       postToQaroo_({
         subject: last.getSubject() || '',
         body: last.getPlainBody() || '',
-        from: (last.getFrom() || '').toLowerCase(),
+        htmlBody: (last.getBody() || '').slice(0, 15000),
+        from: last.getFrom() || '',
         messageId: last.getId(),
         receivedAt: last.getDate().toISOString(),
       });
@@ -433,7 +562,7 @@ export function buildIndeedAppsScriptCode(options: {
     title: 'Indeed Applications Sync (Indeed Only)',
     accountHint: 'qaroolearnings@gmail.com',
     fnName: 'syncIndeedApplicationsToQaroo',
-    query: '(from:indeed.com OR from:indeedemail.com) (subject:application OR subject:applied)',
+    query: '(from:indeed.com OR from:indeedemail.com) -from:jobalert.indeed.com (subject:application OR subject:applied OR subject:"new message from")',
     labelName: 'QAROO-Indeed-Synced',
     secret: options.secret,
     webhookUrl: options.indeedWebhookUrl,
@@ -448,7 +577,7 @@ export function buildJustdialAppsScriptCode(options: {
     title: 'Justdial Enquiries Sync (Justdial Only)',
     accountHint: 'qarootech@gmail.com',
     fnName: 'syncJustdialLeadsToQaroo',
-    query: '(from:instantemail@justdial.com OR from:jdmagicbox.com OR (from:justdial subject:enquiry))',
+    query: '(from:instantemail@justdial.com OR from:jdmagicbox.com OR (from:justdial subject:enquiry)) -subject:"business performance"',
     labelName: 'QAROO-Justdial-Synced',
     secret: options.secret,
     webhookUrl: options.justdialWebhookUrl,
@@ -501,22 +630,24 @@ function postToQaroo_(url, payload) {
 
 function syncQarooLeadsAndApplications() {
   const label = getOrCreateLabel_(SYNCED_LABEL);
-  const query = '(from:instantemail@justdial.com OR from:jdmagicbox.com OR (from:justdial subject:enquiry) OR (from:(indeed.com OR indeedemail.com) (subject:application OR subject:applied))) -label:' + SYNCED_LABEL + ' newer_than:14d';
+  const query = '((from:instantemail@justdial.com OR from:jdmagicbox.com OR (from:justdial subject:enquiry)) -subject:"business performance") OR ((from:indeed.com OR from:indeedemail.com) -from:jobalert.indeed.com (subject:application OR subject:applied OR subject:"new message from")) -label:' + SYNCED_LABEL + ' newer_than:14d';
   const threads = GmailApp.search(query, 0, 25);
 
   for (const thread of threads) {
     const messages = thread.getMessages();
     const last = messages[messages.length - 1];
-    const from = (last.getFrom() || '').toLowerCase();
+    const from = last.getFrom() || '';
     const subject = last.getSubject() || '';
     const body = last.getPlainBody() || '';
-    const isIndeed = from.includes('indeed');
+    const htmlBody = (last.getBody() || '').slice(0, 15000);
+    const isIndeed = from.toLowerCase().includes('indeed');
     const url = isIndeed ? INDEED_WEBHOOK_URL : JUSTDIAL_WEBHOOK_URL;
 
     try {
       postToQaroo_(url, {
         subject: subject,
         body: body,
+        htmlBody: htmlBody,
         from: from,
         messageId: last.getId(),
         receivedAt: last.getDate().toISOString(),

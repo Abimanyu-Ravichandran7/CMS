@@ -105,10 +105,38 @@ describe('Justdial & Indeed lead parsers', () => {
     expect(digestMail.skippedReason).toBeTruthy();
 
     const jobAlertMail = parseIndeedPayload({
-      subject: '12 new Fresher vacancies in Tiruppur, Tamil Nadu',
-      body: 'Indeed Job Alert\n12 new Fresher vacancies in Tiruppur, Tamil Nadu\nJobs 1-12 of 12 new jobs\nSee matching results on Indeed: https://in.indeed.com/jobs?q=Fresher',
+      from: 'Indeed <donotreply@jobalert.indeed.com>',
+      subject: 'Freshers – Garment Export Company at WINTEX KNITWEAR INC. 11 more Fresher jobs in Tiruppur, Tamil Nadu',
+      body: 'Jobs 1-12 of 12 new jobs\nSee matching results on Indeed: https://in.indeed.com/jobs?q=Fresher',
     });
     expect(jobAlertMail.skippedReason).toBeTruthy();
+
+    const realActionRequiredIndeed = parseIndeedPayload({
+      from: 'Ashika A <conversation-ashikamubarak-businessdevelopmentass-5i7@indeedemail.com>',
+      subject: '[Action required] New application for Business Development Associate, Coimbatore, Tamil Nadu',
+      body: "Indeed For Employers\nAshika A applied\nBusiness Development Associate • Coimbatore, Tamil Nadu\nQualifications\nBusiness development\nBachelor's degree\nSee full application\nView resume",
+      htmlBody:
+        '<a href="https://cts.indeed.com/v1/logo">Indeed For Employers</a><a href="https://cts.indeed.com/v1/full-app-123">See full application</a>',
+      messageId: 'msg-ind-real-1',
+    });
+    expect(realActionRequiredIndeed.skippedReason).toBeUndefined();
+    expect(realActionRequiredIndeed.name).toBe('Ashika A');
+    expect(realActionRequiredIndeed.interest).toBe('Business Development Associate');
+    expect(realActionRequiredIndeed.email).toBe('conversation-ashikamubarak-businessdevelopmentass-5i7@indeedemail.com');
+    expect(realActionRequiredIndeed.phone).toBe('Via Indeed');
+    expect(realActionRequiredIndeed.note).toContain('Location: Coimbatore, Tamil Nadu');
+    expect(realActionRequiredIndeed.note).toContain("Qualification: Business development, Bachelor's degree");
+    expect(realActionRequiredIndeed.note).toContain('https://cts.indeed.com/v1/full-app-123');
+
+    const realJdHtmlButton = parseJustdialPayload({
+      subject: '🔥Verified Enquiry for Qaroo Technologies India Pvt Ltd ( Palani)',
+      body: 'Dear Mr Gobinath S(Proprietor)\nPriya enquired for Ethical Hacking Training Institutes.\nUser City : Palani\nUser State : Tamil Nadu',
+      htmlBody: '<a href="https://fapp1.justdial.com/JMBISPDWHEQ?id=xyz">View Contact Details</a>',
+    });
+    expect(realJdHtmlButton.skippedReason).toBeUndefined();
+    expect(realJdHtmlButton.name).toBe('Priya');
+    expect(realJdHtmlButton.interest).toBe('Ethical Hacking Training Institutes');
+    expect(realJdHtmlButton.note).toContain('https://fapp1.justdial.com/JMBISPDWHEQ?id=xyz');
 
     const jdPromo = parseJustdialPayload({
       subject: 'Upgrade your Justdial business listing today',
