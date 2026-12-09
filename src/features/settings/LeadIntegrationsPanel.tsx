@@ -1,6 +1,6 @@
 import type { LeadIntegrationsConfigDto, LeadWebhookIngestResultDto } from '@ims/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Copy, Eye, EyeOff, FlaskConical, MailCheck, PhoneCall, RefreshCw, Trash2, Webhook } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, Copy, Eye, EyeOff, FileUp, FlaskConical, MailCheck, PhoneCall, RefreshCw, Trash2, Webhook } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { toast } from 'sonner';
@@ -117,6 +117,7 @@ function GmailSyncCard({
 export function LeadIntegrationsPanel({ canRotate }: { canRotate: boolean }) {
   const queryClient = useQueryClient();
   const [showSecret, setShowSecret] = useState(false);
+  const [showGmailSync, setShowGmailSync] = useState(false);
 
   const configQuery = useQuery({
     queryKey: ['settings', 'lead-integrations'],
@@ -169,88 +170,160 @@ export function LeadIntegrationsPanel({ canRotate }: { canRotate: boolean }) {
   }
 
   const cfg = configQuery.data;
+  const justdialRequestText = [
+    'Hi Justdial Team,',
+    'Please enable our Justdial Lead Push API / CRM Webhook integration so enquiries arrive in our CRM in real time (with caller name, mobile number, email, category, city, area, and leadid).',
+    `Webhook URL (GET / POST): ${cfg.justdialWebhookUrl}`,
+    'Thank you.',
+  ].join('\n\n');
 
   return (
     <div className="space-y-6">
-      <GmailSyncCard
-        title="Indeed Applications Sync (Indeed Only)"
-        gmailId="qaroolearnings@gmail.com"
-        badgeTone="primary"
-        description="Syncs only Indeed applicant emails from qaroolearnings@gmail.com straight into Enquiries & leads every 5 minutes."
-        fnName="syncIndeedApplicationsToQaroo"
-        scriptCode={cfg.indeedAppsScriptCode}
-        copyLabel="Copy Indeed Script"
-        testLabel="Test Indeed Capture"
-        testing={testCapture.isPending && testCapture.variables === 'indeed'}
-        onTest={() => testCapture.mutate('indeed')}
-      />
-
-      <GmailSyncCard
-        title="Justdial Enquiries Sync (Justdial Only)"
-        gmailId="qarootech@gmail.com"
-        badgeTone="warning"
-        description="Syncs only Justdial enquiry emails from qarootech@gmail.com straight into Enquiries & leads every 5 minutes."
-        fnName="syncJustdialLeadsToQaroo"
-        scriptCode={cfg.justdialAppsScriptCode}
-        copyLabel="Copy Justdial Script"
-        testLabel="Test Justdial Lead"
-        testing={testCapture.isPending && testCapture.variables === 'justdial'}
-        onTest={() => testCapture.mutate('justdial')}
-      />
-
-      <div className="rounded-xl border border-border bg-surface p-4 space-y-3">
-        <div className="flex items-start gap-2.5">
-          <Webhook aria-hidden className="mt-0.5 size-5 shrink-0 text-primary" />
-          <div>
-            <h3 className="text-sm font-semibold text-fg">Direct Webhook URLs &amp; Secret Key (Justdial Panel / Zapier / Pabbly)</h3>
-            <p className="text-xs text-fg-muted">
-              Optional: paste the Justdial URL directly into your Justdial Client Panel to receive enquiries instantly (supports GET &amp; POST), or use the secret header{' '}
-              <code className="rounded bg-bg-subtle px-1 py-0.5 font-mono text-[11px]">X-Webhook-Secret</code>.
-            </p>
+      <div className="rounded-xl border border-primary/25 bg-primary-soft/15 p-4 space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="flex items-start gap-2.5">
+            <Webhook aria-hidden className="mt-0.5 size-5 shrink-0 text-primary" />
+            <div>
+              <h3 className="text-sm font-semibold text-fg">Direct CRM Integration (No Email Tracking Needed)</h3>
+              <p className="text-xs text-fg-muted">
+                Capture real caller phone numbers and candidate details straight into <strong>Enquiries &amp; leads</strong> without syncing Gmail alert emails.
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              loading={testCapture.isPending && testCapture.variables === 'justdial'}
+              onClick={() => testCapture.mutate('justdial')}
+            >
+              <FlaskConical aria-hidden className="size-3.5" /> Test Justdial Lead
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              loading={testCapture.isPending && testCapture.variables === 'indeed'}
+              onClick={() => testCapture.mutate('indeed')}
+            >
+              <FlaskConical aria-hidden className="size-3.5" /> Test Indeed Capture
+            </Button>
           </div>
         </div>
 
         <div className="grid gap-3">
-          <div className="rounded-lg border bg-bg-subtle/40 p-3 space-y-1.5">
+          <div className="rounded-lg border bg-surface p-3.5 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-medium text-fg">Justdial Lead Webhook URL (includes secret)</span>
-              <CopyButton value={cfg.justdialWebhookUrl} label="Copy Justdial URL" />
+              <div>
+                <span className="text-xs font-semibold text-fg">1. Justdial Direct Lead Webhook (Real Phone Numbers Automatically)</span>
+                <p className="text-xs text-fg-muted">
+                  Paste this URL in your <strong>Justdial Client / Seller Panel → Lead API</strong>, or send the ready-made setup request to your Justdial Account Manager.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <CopyButton value={cfg.justdialWebhookUrl} label="Copy Justdial URL" />
+                <CopyButton value={justdialRequestText} label="Copy Setup Message" />
+              </div>
             </div>
-            <p className="break-all font-mono text-xs text-fg-muted">
+            <p className="break-all rounded bg-bg-subtle/60 px-2.5 py-1.5 font-mono text-xs text-fg-muted">
               {showSecret ? cfg.justdialWebhookUrl : `${cfg.justdialWebhookUrl.split('?')[0]}?secret=••••••••••••••••`}
             </p>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="rounded-lg border bg-bg-subtle/40 p-3 space-y-1.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-medium text-fg">Indeed Webhook Endpoint (POST)</span>
-                <CopyButton value={cfg.indeedWebhookUrl} label="Copy URL" />
+          <div className="rounded-lg border bg-surface p-3.5 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <span className="text-xs font-semibold text-fg">2. Indeed Candidates (1-Click CSV Import or Automation Webhook)</span>
+                <p className="text-xs text-fg-muted">
+                  Export candidates CSV from <strong>Indeed for Employers</strong> and upload directly (auto-maps Name, Phone, Email, Job Title, Location), or connect Zapier / Pabbly / ATS via the endpoint below.
+                </p>
               </div>
-              <p className="break-all font-mono text-xs text-fg-muted">{cfg.indeedWebhookUrl}</p>
+              <Link
+                to="/leads?action=import"
+                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-bg-subtle px-2.5 text-xs font-medium text-fg hover:bg-surface-raised"
+              >
+                <FileUp aria-hidden className="size-3.5" /> Import Indeed / Justdial CSV
+              </Link>
             </div>
 
-            <div className="rounded-lg border bg-bg-subtle/40 p-3 space-y-1.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-medium text-fg">Webhook Secret (X-Webhook-Secret)</span>
-                <div className="flex items-center gap-1.5">
-                  <Button type="button" size="sm" variant="ghost" onClick={() => setShowSecret((s) => !s)}>
-                    {showSecret ? <EyeOff aria-hidden className="size-3.5" /> : <Eye aria-hidden className="size-3.5" />}
-                  </Button>
-                  <CopyButton value={cfg.secret} label="Copy key" />
-                  {canRotate && (
-                    <Button type="button" size="sm" variant="ghost" loading={rotate.isPending} onClick={() => rotate.mutate()}>
-                      <RefreshCw aria-hidden className="size-3.5" /> Rotate
-                    </Button>
-                  )}
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="rounded-lg border bg-bg-subtle/40 p-3 space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-fg">Indeed Webhook Endpoint (POST)</span>
+                  <CopyButton value={cfg.indeedWebhookUrl} label="Copy URL" />
                 </div>
+                <p className="break-all font-mono text-xs text-fg-muted">{cfg.indeedWebhookUrl}</p>
               </div>
-              <p className="font-mono text-xs text-fg-muted">
-                {showSecret ? cfg.secret : '••••••••••••••••••••••••'}
-              </p>
+
+              <div className="rounded-lg border bg-bg-subtle/40 p-3 space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-fg">Webhook Secret (X-Webhook-Secret)</span>
+                  <div className="flex items-center gap-1.5">
+                    <Button type="button" size="sm" variant="ghost" onClick={() => setShowSecret((s) => !s)}>
+                      {showSecret ? <EyeOff aria-hidden className="size-3.5" /> : <Eye aria-hidden className="size-3.5" />}
+                    </Button>
+                    <CopyButton value={cfg.secret} label="Copy key" />
+                    {canRotate && (
+                      <Button type="button" size="sm" variant="ghost" loading={rotate.isPending} onClick={() => rotate.mutate()}>
+                        <RefreshCw aria-hidden className="size-3.5" /> Rotate
+                      </Button>
+                    )}
+                  </div>
+                </div>
+                <p className="font-mono text-xs text-fg-muted">
+                  {showSecret ? cfg.secret : '••••••••••••••••••••••••'}
+                </p>
+              </div>
             </div>
           </div>
         </div>
+      </div>
+
+      <div className="rounded-xl border border-border bg-surface p-4 space-y-4">
+        <button
+          type="button"
+          className="flex w-full items-center justify-between gap-2 text-left"
+          onClick={() => setShowGmailSync((v) => !v)}
+        >
+          <div>
+            <h3 className="text-sm font-semibold text-fg">Optional: Gmail Inbox Sync (Apps Script — Paused / Manual Opt-In)</h3>
+            <p className="text-xs text-fg-muted">
+              Indeed and Justdial notification emails mask personal phone numbers; use Direct Integration above whenever possible.
+            </p>
+          </div>
+          {showGmailSync ? <ChevronDown aria-hidden className="size-4 text-fg-muted" /> : <ChevronRight aria-hidden className="size-4 text-fg-muted" />}
+        </button>
+
+        {showGmailSync && (
+          <div className="space-y-4 pt-2">
+            <GmailSyncCard
+              title="Indeed Applications Sync (Indeed Only)"
+              gmailId="qaroolearnings@gmail.com"
+              badgeTone="primary"
+              description="Syncs only Indeed applicant emails from qaroolearnings@gmail.com straight into Enquiries & leads every 5 minutes."
+              fnName="syncIndeedApplicationsToQaroo"
+              scriptCode={cfg.indeedAppsScriptCode}
+              copyLabel="Copy Indeed Script"
+              testLabel="Test Indeed Capture"
+              testing={testCapture.isPending && testCapture.variables === 'indeed'}
+              onTest={() => testCapture.mutate('indeed')}
+            />
+
+            <GmailSyncCard
+              title="Justdial Enquiries Sync (Justdial Only)"
+              gmailId="qarootech@gmail.com"
+              badgeTone="warning"
+              description="Syncs only Justdial enquiry emails from qarootech@gmail.com straight into Enquiries & leads every 5 minutes."
+              fnName="syncJustdialLeadsToQaroo"
+              scriptCode={cfg.justdialAppsScriptCode}
+              copyLabel="Copy Justdial Script"
+              testLabel="Test Justdial Lead"
+              testing={testCapture.isPending && testCapture.variables === 'justdial'}
+              onTest={() => testCapture.mutate('justdial')}
+            />
+          </div>
+        )}
       </div>
 
       <div className="space-y-2">

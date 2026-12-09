@@ -108,6 +108,10 @@ export function LeadsPage() {
     setCandidatePickerOpen(true);
   }, []);
   useActionParam('new', openNew);
+  useActionParam(
+    'import',
+    useCallback(() => setImportOpen(true), []),
+  );
 
   // The board and calendar show every status themselves.
   const { status: _status, ...nonStatusQuery } = list.query as Record<string, unknown>;
