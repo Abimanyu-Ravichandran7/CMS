@@ -272,6 +272,9 @@ export async function cleanupNonLeadWebhookAlerts(ctx: RequestContext): Promise<
         isNull(leads.createdById),
         notExists(db.select({ id: admissions.id }).from(admissions).where(eq(admissions.leadId, leads.id))),
         or(
+          ilike(leads.phone, 'Email only (%'),
+          eq(leads.phone, 'Via Indeed'),
+          eq(leads.phone, 'Pending phone (Justdial)'),
           and(
             or(like(leads.adReference, 'indeed:%'), like(leads.notes, 'Captured automatically from Indeed%')),
             or(
@@ -279,6 +282,9 @@ export async function cleanupNonLeadWebhookAlerts(ctx: RequestContext): Promise<
               ilike(leads.notes, '%vacancies in %'),
               ilike(leads.notes, '%Jobs 1-%new jobs%'),
               ilike(leads.notes, '%See matching results on Indeed%'),
+              ilike(leads.notes, '%Application summary:%'),
+              ilike(leads.notes, '%Indeed Link / Resume:%'),
+              ilike(leads.email, '%@indeedemail.com'),
               eq(leads.phoneNormalized, ''),
             ),
           ),
@@ -288,6 +294,8 @@ export async function cleanupNonLeadWebhookAlerts(ctx: RequestContext): Promise<
               ilike(leads.notes, '%Your Business Performance%'),
               ilike(leads.notes, '%Last Week Lead Count%'),
               ilike(leads.notes, '%Growth Tip for the Week%'),
+              ilike(leads.notes, '%Email summary:%'),
+              ilike(leads.notes, '%Justdial Contact Link:%'),
               eq(leads.email, 'customerservice@justdial.com'),
               eq(leads.name, 'Justdial Caller 8888'),
               eq(leads.phoneNormalized, ''),

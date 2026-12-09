@@ -249,7 +249,7 @@ export function LeadsPage() {
               </SegmentedList>
               {activeScope !== 'all' && canWrite && (
                 <Button size="sm" variant="secondary" loading={cleanupAlerts.isPending} onClick={() => cleanupAlerts.mutate()}>
-                  <Trash2 aria-hidden className="size-3.5" /> Clean up non-lead alerts
+                  <Trash2 aria-hidden className="size-3.5" /> Clean up email leads
                 </Button>
               )}
             </div>

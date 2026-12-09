@@ -337,7 +337,7 @@ export function LeadIntegrationsPanel({ canRotate }: { canRotate: boolean }) {
               loading={cleanup.isPending}
               onClick={() => cleanup.mutate()}
             >
-              <Trash2 aria-hidden className="size-3.5" /> Clean up non-lead alerts
+              <Trash2 aria-hidden className="size-3.5" /> Clean up email leads
             </Button>
             <Button type="button" size="sm" variant="ghost" onClick={() => void configQuery.refetch()}>
               <RefreshCw aria-hidden className="size-3.5" /> Refresh
