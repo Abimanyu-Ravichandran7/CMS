@@ -55,10 +55,12 @@ export const activityCertificates = table(
     recipientName: str('recipient_name').notNull(),
     /** College or university, as printed ("Student of (...)"). */
     institution: str('institution'),
+    department: str('department'),
     field: str('field'),
     startDate: dateOnly('start_date').notNull(),
     endDate: dateOnly('end_date'),
     issuedOn: dateOnly('issued_on').notNull(),
+    grade: str('grade'),
     email: str('email'),
     phone: str('phone'),
     /** A roll number or ID from the sheet, kept as given. */

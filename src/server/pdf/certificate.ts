@@ -26,7 +26,13 @@
  */
 
 import { ACTIVITY_CERTIFICATE_LABELS, type ActivityCertificateKind, type InstituteInfo } from '@ims/shared';
-import { certificateArtwork } from './brandAssets';
+import {
+  certgenFonts,
+  certificateArtwork,
+  courseCertificateArtwork,
+  defaultSignature,
+  internshipCertificateArtwork,
+} from './brandAssets';
 import { createDocument, toBuffer, type Doc } from './document';
 import { encodeQr } from './qr';
 
@@ -35,22 +41,34 @@ const ISSUER = 'QAROO India Pvt.Ltd.';
 
 const MM = 72 / 25.4;
 const PAGE = { width: 297 * MM, height: 210 * MM };
+const PORTRAIT = { width: 210 * MM, height: 297 * MM };
 const CENTRE_X = 175.45 * MM;
 const INK = '#111111';
 const TEXT = '#222222';
 const QUIET = '#6b7280';
+const DEFAULT_CENTER_NAME = 'QAROO India Pvt. Ltd., Coimbatore';
 
 /** What a designed certificate says. Dates are 'YYYY-MM-DD'. */
 export interface DesignedCertificate {
+  /** 'internship' uses the portrait Internship template; others use the landscape template. */
+  kind?: ActivityCertificateKind;
   /** "OF COMPLETION", "OF INTERNSHIP"... */
   typeLine: string;
   name: string;
-  /** The sentence under the name; bold parts are the facts. */
+  /** The sentence under the name (used by Workshop / Webinar / Seminar). */
   body: BodySegment[];
   issuedOn: string;
   referenceNumber: string;
   /** Printed small under the reference, e.g. a student ID. */
   footnote?: string | null;
+  /** Structured fields for the portrait Internship template. */
+  institution?: string | null;
+  department?: string | null;
+  field?: string | null;
+  studentIdLabel?: string | null;
+  startDate?: string;
+  endDate?: string | null;
+  grade?: string | null;
   /** What the QR code opens: the public verification page for this certificate. */
   verifyUrl: string;
 }
@@ -250,22 +268,140 @@ function drawPage(doc: Doc, art: Artwork | null, cert: DesignedCertificate) {
   if (cert.footnote) below(cert.footnote, 203, font(cert.footnote, 'regular'), 6.5, QUIET);
 }
 
-function newDocument(title: string): Doc {
-  const doc = createDocument(title, { landscape: true });
+function newDocument(title: string, landscape = true): Doc {
+  const doc = createDocument(title, { landscape });
   // Everything is placed absolutely; no margin may push text onto a new page.
   doc.page.margins = { top: 0, bottom: 0, left: 0, right: 0 };
+  const cf = certgenFonts();
+  if (cf.sansRegular) doc.registerFont('SourceSans3', cf.sansRegular);
+  if (cf.sansBold) doc.registerFont('SourceSans3-Bold', cf.sansBold);
+  if (cf.serifBold) doc.registerFont('LiberationSerif-Bold', cf.serifBold);
   return doc;
 }
 
-/** One or more certificates in one PDF, one page each; the artwork is embedded once. */
+function portraitFont(text: string, variant: 'regular' | 'bold' | 'serif'): string {
+  const cf = certgenFonts();
+  if (!STANDARD_ONLY.test(text)) return variant === 'regular' ? 'Inter' : 'Inter-SemiBold';
+  if (variant === 'serif' && cf.serifBold) return 'LiberationSerif-Bold';
+  if (variant !== 'regular' && cf.sansBold) return 'SourceSans3-Bold';
+  if (cf.sansRegular) return 'SourceSans3';
+  return variant === 'regular' ? 'Inter' : 'Inter-SemiBold';
+}
+
+function drawRuleValue(
+  doc: Doc,
+  rawValue: string | null | undefined,
+  baselineMm: number,
+  xStartMm: number,
+  xEndMm: number,
+  options: { size?: number; variant?: 'regular' | 'bold' | 'serif' } = {},
+) {
+  const text = (rawValue ?? '').trim();
+  if (!text) return;
+  const variant = options.variant ?? 'bold';
+  const fontName = portraitFont(text, variant);
+  const maxWidth = (xEndMm - xStartMm) * MM;
+  let size = options.size ?? 12.5;
+  doc.font(fontName);
+  while (size > 8.5 && doc.fontSize(size).widthOfString(text) > maxWidth) size -= 0.5;
+  doc.fontSize(size).fillColor(INK).text(text, xStartMm * MM, baselineMm * MM, { lineBreak: false, baseline: 'alphabetic' });
+}
+
+function drawPortraitFooterAndQr(
+  doc: Doc,
+  sigArt: Artwork | null,
+  options: {
+    issuedOn: string;
+    referenceNumber: string;
+    verifyUrl: string;
+    sigXMm: number;
+    sigYMm: number;
+    dateCenterXMm: number;
+    dateBaselineMm: number;
+  },
+) {
+  if (sigArt) {
+    const aspect = sigArt.width > 0 && sigArt.height > 0 ? sigArt.width / sigArt.height : 2;
+    const h = 14.5 * MM;
+    const w = Math.min(40 * MM, h * aspect);
+    doc.image(sigArt as unknown as Buffer, options.sigXMm * MM, options.sigYMm * MM, { width: w, height: h });
+  }
+
+  const issueText = certificateDate(options.issuedOn);
+  const dateFont = portraitFont(issueText, 'bold');
+  doc.font(dateFont).fontSize(11.5);
+  doc
+    .fillColor(INK)
+    .text(issueText, options.dateCenterXMm * MM - doc.widthOfString(issueText) / 2, options.dateBaselineMm * MM, {
+      lineBreak: false,
+      baseline: 'alphabetic',
+    });
+
+  // Compact QR + verification code tucked cleanly at top-right inside border.
+  const qrX = 175;
+  const qrY = 17;
+  const qrSize = 17;
+  drawQr(doc, options.verifyUrl, qrX, qrY, qrSize);
+  const refFont = portraitFont(options.referenceNumber, 'bold');
+  doc.font(refFont).fontSize(6.8);
+  doc
+    .fillColor(QUIET)
+    .text(options.referenceNumber, (qrX + qrSize / 2) * MM - doc.widthOfString(options.referenceNumber) / 2, (qrY + qrSize + 2.8) * MM, {
+      lineBreak: false,
+      baseline: 'alphabetic',
+    });
+}
+
+function formatPeriod(from: string | null | undefined, to: string | null | undefined): string {
+  if (from && to && to !== from) return `${certificateDate(from)} to ${certificateDate(to)}`;
+  if (to) return certificateDate(to);
+  if (from) return certificateDate(from);
+  return '';
+}
+
+function drawInternshipPage(doc: Doc, art: Artwork | null, sigArt: Artwork | null, cert: DesignedCertificate) {
+  if (art) doc.image(art as unknown as Buffer, 0, 0, { width: PORTRAIT.width, height: PORTRAIT.height });
+
+  const x0 = 96;
+  const x1 = 186;
+  drawRuleValue(doc, cert.name.toUpperCase(), 97.6, x0, x1, { size: 13.5, variant: 'serif' });
+  drawRuleValue(doc, cert.institution, 116.3, x0, x1, { size: 12, variant: 'bold' });
+  drawRuleValue(doc, cert.department, 134.3, x0, x1, { size: 12, variant: 'bold' });
+  drawRuleValue(doc, cert.field, 154.3, x0, x1, { size: 12, variant: 'bold' });
+  drawRuleValue(doc, cert.studentIdLabel || cert.referenceNumber, 170.6, x0, x1, { size: 12, variant: 'bold' });
+  drawRuleValue(doc, formatPeriod(cert.startDate, cert.endDate), 185.9, x0, x1, { size: 12, variant: 'bold' });
+  drawRuleValue(doc, cert.grade, 199.6, x0, x1, { size: 12.5, variant: 'bold' });
+
+  drawPortraitFooterAndQr(doc, sigArt, {
+    issuedOn: cert.issuedOn,
+    referenceNumber: cert.referenceNumber,
+    verifyUrl: cert.verifyUrl,
+    sigXMm: 27,
+    sigYMm: 204,
+    dateCenterXMm: 168,
+    dateBaselineMm: 223.8,
+  });
+}
+
+/** One or more certificates in one PDF, using each certificate's matching design. */
 export async function renderDesignedCertificates(certs: DesignedCertificate[], title: string): Promise<Buffer> {
   if (certs.length === 0) throw new Error('No certificates to render');
-  const doc = newDocument(title);
-  const artBuffer = certificateArtwork();
+  const firstPortrait = certs[0]!.kind === 'internship';
+  const doc = newDocument(title, !firstPortrait);
+  const artBuffer = certs.some((c) => c.kind !== 'internship') ? certificateArtwork() : null;
+  const internBuffer = certs.some((c) => c.kind === 'internship') ? internshipCertificateArtwork() : null;
+  const sigBuffer = internBuffer ? defaultSignature() : null;
   const art = artBuffer ? openImage(doc, artBuffer) : null;
+  const internArt = internBuffer ? openImage(doc, internBuffer) : null;
+  const sigArt = sigBuffer ? openImage(doc, sigBuffer) : null;
+
   certs.forEach((cert, index) => {
-    if (index > 0) doc.addPage({ size: 'A4', layout: 'landscape', margin: 0 });
-    drawPage(doc, art, cert);
+    const isPortrait = cert.kind === 'internship';
+    if (index > 0) {
+      doc.addPage({ size: 'A4', layout: isPortrait ? 'portrait' : 'landscape', margin: 0 });
+    }
+    if (isPortrait) drawInternshipPage(doc, internArt, sigArt, cert);
+    else drawPage(doc, art, cert);
   });
   return await toBuffer(doc);
 }
@@ -282,22 +418,40 @@ export interface CertificateData {
   admissionDate: string;
   completedOn: string | null;
   issuedOn: string;
+  grade?: string | null;
+  centerName?: string | null;
   verifyUrl: string;
 }
 
-export async function renderCertificatePdf(data: CertificateData, _institute: InstituteInfo): Promise<Buffer> {
-  return await renderDesignedCertificates(
-    [
-      {
-        typeLine: 'Of Completion',
-        name: data.studentName,
-        body: courseCompletionText({ courseName: data.courseName, from: data.admissionDate, to: data.completedOn }),
-        issuedOn: data.issuedOn,
-        referenceNumber: data.referenceNumber,
-        footnote: `Student ID ${data.studentCode}`,
-        verifyUrl: data.verifyUrl,
-      },
-    ],
-    `Certificate ${data.referenceNumber}`,
-  );
+export async function renderCertificatePdf(data: CertificateData, institute: InstituteInfo): Promise<Buffer> {
+  const doc = newDocument(`Certificate ${data.referenceNumber}`, false);
+  const artBuffer = courseCertificateArtwork() ?? certificateArtwork();
+  const sigBuffer = defaultSignature();
+  const art = artBuffer ? openImage(doc, artBuffer) : null;
+  const sigArt = sigBuffer ? openImage(doc, sigBuffer) : null;
+
+  if (art) doc.image(art as unknown as Buffer, 0, 0, { width: PORTRAIT.width, height: PORTRAIT.height });
+
+  const center = data.centerName?.trim() || DEFAULT_CENTER_NAME;
+
+  const x0 = 82;
+  const x1 = 191;
+  drawRuleValue(doc, data.courseName, 119.7, x0, x1, { size: 12.5, variant: 'bold' });
+  drawRuleValue(doc, data.studentName.toUpperCase(), 138.6, x0, x1, { size: 13.5, variant: 'serif' });
+  drawRuleValue(doc, center, 155.6, x0, x1, { size: 12, variant: 'bold' });
+  drawRuleValue(doc, formatPeriod(data.admissionDate, data.completedOn), 173.0, x0, x1, { size: 12, variant: 'bold' });
+  drawRuleValue(doc, data.studentCode, 187.8, x0, x1, { size: 12, variant: 'bold' });
+  drawRuleValue(doc, data.grade, 200.9, x0, x1, { size: 12.5, variant: 'bold' });
+
+  drawPortraitFooterAndQr(doc, sigArt, {
+    issuedOn: data.issuedOn,
+    referenceNumber: data.referenceNumber,
+    verifyUrl: data.verifyUrl,
+    sigXMm: 22,
+    sigYMm: 207.5,
+    dateCenterXMm: 161.5,
+    dateBaselineMm: 220.2,
+  });
+
+  return await toBuffer(doc);
 }

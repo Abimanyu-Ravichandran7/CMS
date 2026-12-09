@@ -44,9 +44,9 @@ const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60_00
 
 /** The columns certgen's sheets use; any order works, and certgen's own sheets work as they are. */
 const SAMPLE_SHEET = [
-  'Student Name,University/College Name,Attend Date,End Date,Issuance Date,Email,Phone,Certificate Type,Field,ID',
-  'Divya Sree,PSG College of Technology,01-06-2026,31-07-2026,05-08-2026,divya@example.com,9876543210,Internship,Web Development,STU001',
-  'Arun Kumar,Anna University,10-08-2026,,18-08-2026,arun@example.com,,Webinar,AI & ML,STU002',
+  'Student Name,University/College Name,Department,Attend Date,End Date,Issuance Date,Email,Phone,Certificate Type,Field,Grade,ID',
+  'Divya Sree,PSG College of Technology,CSE,01-06-2026,31-07-2026,05-08-2026,divya@example.com,9876543210,Internship,Web Development,A+,STU001',
+  'Arun Kumar,Anna University,IT,10-08-2026,,18-08-2026,arun@example.com,,Webinar,AI & ML,,STU002',
 ].join('\r\n');
 
 function downloadSample() {
@@ -228,8 +228,8 @@ function SheetDialog({ open, onOpenChange, onIssued }: { open: boolean; onOpenCh
                 />
               </div>
               <p className="mt-3 text-xs text-fg-subtle">
-                Columns: <strong className="text-fg-muted">Student Name</strong> and <strong className="text-fg-muted">Attend Date</strong> (required), University/College Name,
-                End Date, Issuance Date, Email, Phone, Certificate Type, Field, ID. Dates as DD-MM-YYYY or Excel dates. A row whose email or phone matches a student
+                Columns: <strong className="text-fg-muted">Student Name</strong> and <strong className="text-fg-muted">Attend Date</strong> (required), University/College Name, Department,
+                End Date, Issuance Date, Email, Phone, Certificate Type, Field, Grade, ID. Dates as DD-MM-YYYY or Excel dates. A row whose email or phone matches a student
                 also appears in that student’s portal.{' '}
                 <button type="button" className="font-medium text-primary hover:underline" onClick={downloadSample}>Download a sample sheet</button>
               </p>
@@ -306,7 +306,7 @@ function SheetPreview({ preview }: { preview: ActivitySheetPreview }) {
  * One certificate, typed in
  * ------------------------------------------------------------------ */
 
-const EMPTY = { recipientName: '', institution: '', kind: 'internship' as ActivityCertificateKind, field: '', startDate: '', endDate: '', issuedOn: '', email: '', externalId: '' };
+const EMPTY = { recipientName: '', institution: '', department: '', kind: 'internship' as ActivityCertificateKind, field: '', grade: 'A+', startDate: '', endDate: '', issuedOn: '', email: '', externalId: '' };
 
 function OneDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   const [values, setValues] = useState({ ...EMPTY, issuedOn: today() });
@@ -340,13 +340,15 @@ function OneDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: bo
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Name, as printed" required error={err.recipientName}><Input value={values.recipientName} onChange={set('recipientName')} maxLength={160} /></Field>
           <Field label="College or university" error={err.institution}><Input value={values.institution} onChange={set('institution')} maxLength={200} /></Field>
+          <Field label="Department" hint="Printed on Internship template (e.g. CSE)" error={err.department}><Input value={values.department} onChange={set('department')} maxLength={160} /></Field>
           <Field label="Type" required><Select value={values.kind} onChange={set('kind')} options={KIND_OPTIONS} /></Field>
-          <Field label="Field" hint="e.g. Web Development" error={err.field}><Input value={values.field} onChange={set('field')} maxLength={160} /></Field>
+          <Field label="Field / Internship domain" hint="e.g. Web Development" error={err.field}><Input value={values.field} onChange={set('field')} maxLength={160} /></Field>
+          <Field label="Grade" hint="Printed on Internship template (e.g. A+)" error={err.grade}><Input value={values.grade} onChange={set('grade')} maxLength={40} /></Field>
           <Field label={values.kind === 'internship' ? 'Start date' : 'Date attended'} required error={err.startDate}><Input type="date" max={today()} value={values.startDate} onChange={set('startDate')} /></Field>
           <Field label="End date" hint="Internships and multi-day events" error={err.endDate}><Input type="date" max={today()} value={values.endDate} onChange={set('endDate')} /></Field>
           <Field label="Issue date" error={err.issuedOn}><Input type="date" max={today()} value={values.issuedOn} onChange={set('issuedOn')} /></Field>
           <Field label="Email" hint="To email the certificate" error={err.email}><Input type="email" value={values.email} onChange={set('email')} /></Field>
-          <Field label="ID (optional)" hint="A roll or register number" error={err.externalId}><Input value={values.externalId} onChange={set('externalId')} maxLength={60} /></Field>
+          <Field label="ID (optional)" hint="Printed as Student ID Number" error={err.externalId}><Input value={values.externalId} onChange={set('externalId')} maxLength={60} /></Field>
         </div>
       </DialogContent>
     </DialogRoot>

@@ -338,6 +338,8 @@ export const certificates = table(
     /** CERT-2026-00012; assigned only when issued. */
     referenceNumber: str('reference_number'),
     issuedOn: dateOnly('issued_on'),
+    grade: str('grade'),
+    centerName: str('center_name'),
     requestNote: str('request_note'),
     reviewNote: str('review_note'),
     fileKey: str('file_key'),

@@ -203,6 +203,8 @@ export const certificateDecisionSchema = z
     status: z.enum(['under_review', 'approved', 'issued', 'rejected']),
     reviewNote: optionalString(1000),
     issuedOn: optionalDate,
+    grade: optionalString(40),
+    centerName: optionalString(160),
   })
   .superRefine((v, ctx) => {
     if (v.status === 'rejected' && !v.reviewNote) ctx.addIssue({ code: 'custom', path: ['reviewNote'], message: 'Tell the student why' });

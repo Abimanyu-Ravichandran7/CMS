@@ -40,9 +40,16 @@ const logo = readFileSync(new URL('../public/logo.png', import.meta.url)).toStri
 const asset = (path) => readFileSync(new URL(`../assets/${path}`, import.meta.url)).toString('base64');
 const define = {
   __EMBEDDED_FONTS__: JSON.stringify({ regular: font('Inter_400Regular.ttf'), semiBold: font('Inter_600SemiBold.ttf') }),
+  __EMBEDDED_CERTGEN_FONTS__: JSON.stringify({
+    sansRegular: font('SourceSans3-Regular.ttf'),
+    sansBold: font('SourceSans3-Bold.ttf'),
+    serifBold: font('LiberationSerif-Bold.ttf'),
+  }),
   __EMBEDDED_JOURNAL__: JSON.stringify(journal.entries.map(({ idx, tag, when }) => ({ idx, tag, when }))),
   __EMBEDDED_LOGO__: JSON.stringify(logo),
   __EMBEDDED_CERTIFICATE_ART__: JSON.stringify(asset('certificates/qaroo-certificate.jpg')),
+  __EMBEDDED_COURSE_CERT_ART__: JSON.stringify(asset('certificates/course-completion-template.jpg')),
+  __EMBEDDED_INTERNSHIP_CERT_ART__: JSON.stringify(asset('certificates/internship-completion-template.jpg')),
   __EMBEDDED_SIGNATURE__: JSON.stringify(asset('branding/signature-seal.png')),
 };
 

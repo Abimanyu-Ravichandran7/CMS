@@ -184,6 +184,8 @@ export interface CertificateDto {
   status: 'requested' | 'under_review' | 'approved' | 'issued' | 'rejected';
   referenceNumber: string | null;
   issuedOn: string | null;
+  grade: string | null;
+  centerName: string | null;
   requestNote: string | null;
   reviewNote: string | null;
   hasFile: boolean;

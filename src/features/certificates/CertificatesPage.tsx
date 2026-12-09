@@ -11,7 +11,7 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { DialogContent, DialogRoot } from '@/components/ui/Dialog';
 import { EmptyState } from '@/components/ui/Feedback';
 import { Field } from '@/components/ui/Field';
-import { Textarea } from '@/components/ui/Input';
+import { Input, Textarea } from '@/components/ui/Input';
 import { Menu, MenuContent, MenuItem, MenuTrigger, Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/Menu';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { StatusBadge } from '@/components/ui/StatusBadge';
@@ -76,22 +76,28 @@ export function CertificatesPage() {
   const [creating, setCreating] = useState(false);
   const [rejecting, setRejecting] = useState<CertificateDto | null>(null);
   const [issuing, setIssuing] = useState<CertificateDto | null>(null);
+  const [gradeInput, setGradeInput] = useState('A+');
+  const [centerInput, setCenterInput] = useState('QAROO India Pvt. Ltd., Coimbatore');
   const canIssue = can('certificates:issue');
   const [params, setParams] = useSearchParams();
   const tab = params.get('tab') === 'activities' ? 'activities' : 'courses';
 
-  const decide = useAction(({ id, status, reviewNote }: { id: string; status: string; reviewNote?: string }) => api.post<CertificateDto>(`/certificates/${id}/decision`, { status, reviewNote }), {
-    invalidate: [['certificates']],
-    success: (r) => (r.status === 'issued' ? `Issued ${r.referenceNumber}` : `Marked ${humanize(r.status).toLowerCase()}`),
-    onDone: () => {
-      setRejecting(null);
-      setIssuing(null);
+  const decide = useAction(
+    ({ id, status, reviewNote, grade, centerName }: { id: string; status: string; reviewNote?: string; grade?: string; centerName?: string }) =>
+      api.post<CertificateDto>(`/certificates/${id}/decision`, { status, reviewNote, grade, centerName }),
+    {
+      invalidate: [['certificates']],
+      success: (r) => (r.status === 'issued' ? `Issued ${r.referenceNumber}` : `Marked ${humanize(r.status).toLowerCase()}`),
+      onDone: () => {
+        setRejecting(null);
+        setIssuing(null);
+      },
     },
-  });
+  );
 
   const columns: Column<CertificateDto>[] = [
     { id: 'student', header: 'Student', hideable: false, cell: (c) => <div><p className="font-medium text-fg">{c.studentName}</p><p className="text-xs text-fg-subtle">{c.studentCode} · {c.admissionNumber}</p></div> },
-    { id: 'course', header: 'Course', cell: (c) => <span className="text-fg-muted">{c.courseName}</span> },
+    { id: 'course', header: 'Course', cell: (c) => <span className="text-fg-muted">{c.courseName}{c.grade ? ` · Grade ${c.grade}` : ''}</span> },
     { id: 'status', header: 'Status', cell: (c) => <StatusBadge status={c.status} /> },
     { id: 'ref', header: 'Reference', cell: (c) => (c.referenceNumber ? <span className="font-mono text-sm">{c.referenceNumber}</span> : <span className="text-fg-subtle">—</span>) },
     { id: 'requested', header: 'Requested', cell: (c) => <span className="text-fg-muted">{dateTime(c.requestedAt)}</span> },
@@ -149,7 +155,40 @@ export function CertificatesPage() {
         </TabsContent>
       </Tabs>
       <IssueForDialog open={creating} onOpenChange={setCreating} />
-      <ConfirmDialog open={Boolean(issuing)} onOpenChange={(o) => !o && setIssuing(null)} title={`Issue a certificate to ${issuing?.studentName}?`} description={`${issuing?.courseName}. This assigns a permanent reference number and generates the PDF. It cannot be undone.`} confirmLabel="Issue certificate" loading={decide.isPending} onConfirm={() => issuing && decide.mutate({ id: issuing.id, status: 'issued' })} />
+      <DialogRoot open={Boolean(issuing)} onOpenChange={(o) => !o && setIssuing(null)}>
+        <DialogContent
+          title={`Issue a certificate to ${issuing?.studentName ?? ''}?`}
+          description={`${issuing?.courseName ?? ''}. This assigns a permanent reference number and generates the portrait Course Completion PDF. It cannot be undone.`}
+          footer={
+            <>
+              <Button variant="ghost" onClick={() => setIssuing(null)}>Cancel</Button>
+              <Button
+                loading={decide.isPending}
+                onClick={() =>
+                  issuing &&
+                  decide.mutate({
+                    id: issuing.id,
+                    status: 'issued',
+                    grade: gradeInput.trim() || undefined,
+                    centerName: centerInput.trim() || undefined,
+                  })
+                }
+              >
+                Issue certificate
+              </Button>
+            </>
+          }
+        >
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Grade" hint="Printed on GRADE (e.g. A+, A, Pass)">
+              <Input value={gradeInput} onChange={(e) => setGradeInput(e.target.value)} maxLength={40} placeholder="e.g. A+" />
+            </Field>
+            <Field label="Center / Location (AT)" hint="Printed on AT line">
+              <Input value={centerInput} onChange={(e) => setCenterInput(e.target.value)} maxLength={160} placeholder="QAROO India Pvt. Ltd., Coimbatore" />
+            </Field>
+          </div>
+        </DialogContent>
+      </DialogRoot>
       <ConfirmDialog open={Boolean(rejecting)} onOpenChange={(o) => !o && setRejecting(null)} title={`Reject the request from ${rejecting?.studentName}?`} description="The student sees your reason and can request again later." confirmLabel="Reject" tone="danger" requireReason reasonLabel="Reason" loading={decide.isPending} onConfirm={(reason) => rejecting && decide.mutate({ id: rejecting.id, status: 'rejected', reviewNote: reason })} />
     </>
   );

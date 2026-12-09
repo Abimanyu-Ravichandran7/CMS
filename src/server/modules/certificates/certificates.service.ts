@@ -67,6 +67,8 @@ function toDto(r: Row): CertificateDto {
     status: c.status,
     referenceNumber: c.referenceNumber,
     issuedOn: c.issuedOn,
+    grade: c.grade,
+    centerName: c.centerName,
     requestNote: c.requestNote,
     reviewNote: c.reviewNote,
     hasFile: Boolean(c.fileKey),
@@ -128,6 +130,8 @@ export async function decideCertificate(ctx: RequestContext, id: string, raw: un
   let fileKey = cert.fileKey;
   let referenceNumber = cert.referenceNumber;
   const issuedOn = input.status === 'issued' ? (input.issuedOn ?? instituteToday()) : cert.issuedOn;
+  const grade = input.grade ?? cert.grade ?? null;
+  const centerName = input.centerName ?? cert.centerName ?? null;
   if (input.status === 'issued') {
     const admission = (first(await db.select().from(admissions).where(eq(admissions.id, cert.admissionId))))!;
     if (admission.status !== 'completed') throw ApiError.unprocessable('The admission is no longer completed.', 'NOT_COMPLETED');
@@ -145,6 +149,8 @@ export async function decideCertificate(ctx: RequestContext, id: string, raw: un
         admissionDate: admission.admissionDate,
         completedOn: admission.completedOn,
         issuedOn: issuedOn!,
+        grade,
+        centerName,
         verifyUrl: `${env.APP_URL.replace(/\/+$/, '')}/app/verify/${referenceNumber}`,
       },
       toInstituteInfo(getSettings()),
@@ -155,7 +161,7 @@ export async function decideCertificate(ctx: RequestContext, id: string, raw: un
 
   await db.transaction(async (tx) => {
     await tx.update(certificates)
-      .set({ status: input.status, reviewNote: input.reviewNote ?? cert.reviewNote, reviewedById: ctx.actorId || null, reviewedAt: new Date(), referenceNumber, issuedOn, fileKey })
+      .set({ status: input.status, reviewNote: input.reviewNote ?? cert.reviewNote, reviewedById: ctx.actorId || null, reviewedAt: new Date(), referenceNumber, issuedOn, grade, centerName, fileKey })
       .where(eq(certificates.id, id))
       ;
     await recordAudit(tx, ctx, { action: input.status === 'rejected' ? 'reject' : input.status === 'issued' ? 'approve' : 'status_change', entityType: 'certificate', entityId: id, summary: `Certificate ${referenceNumber ?? ''}: ${cert.status} → ${input.status}${input.reviewNote ? ` (${input.reviewNote})` : ''}`.replace('  ', ' ') });

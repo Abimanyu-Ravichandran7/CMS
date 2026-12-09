@@ -19,14 +19,16 @@ import {
 } from '@ims/shared';
 import { ApiError } from '../../utils/ApiError';
 
-export type SheetColumn = 'name' | 'institution' | 'startDate' | 'endDate' | 'issuedOn' | 'email' | 'phone' | 'kind' | 'field' | 'externalId';
+export type SheetColumn = 'name' | 'institution' | 'department' | 'startDate' | 'endDate' | 'issuedOn' | 'grade' | 'email' | 'phone' | 'kind' | 'field' | 'externalId';
 
 export const COLUMN_LABELS: Record<SheetColumn, string> = {
   name: 'Student name',
   institution: 'College / university',
+  department: 'Department',
   startDate: 'Attended date',
   endDate: 'End date',
   issuedOn: 'Issue date',
+  grade: 'Grade',
   email: 'Email',
   phone: 'Phone',
   kind: 'Certificate type',
@@ -38,20 +40,24 @@ export const COLUMN_LABELS: Record<SheetColumn, string> = {
 const ALIASES: Record<SheetColumn, string[]> = {
   name: ['student name', 'name', 'participant name', 'participant', 'full name', 'candidate name', 'student', 'name of the student', 'student full name'],
   institution: ['university/college name', 'college/university name', 'university college name', 'college name', 'university name', 'college', 'university', 'institution', 'institute', 'college/university', 'university/college', 'institution name'],
+  department: ['department', 'dept', 'branch', 'stream', 'degree'],
   startDate: ['attend date', 'attended date', 'attended on', 'attendance date', 'date', 'start date', 'from date', 'from', 'event date', 'webinar date', 'seminar date', 'workshop date', 'internship start date', 'date of attendance'],
   endDate: ['end date', 'to date', 'to', 'till', 'until', 'internship end date', 'completion date', 'date to'],
   issuedOn: ['issuance date', 'issue date', 'issued on', 'issued date', 'certificate date', 'date of issue', 'issuing date'],
+  grade: ['grade', 'score grade', 'result grade'],
   email: ['email', 'email id', 'e-mail', 'e mail', 'mail', 'email address', 'mail id', 'e-mail id'],
   phone: ['phone', 'mobile', 'phone number', 'mobile number', 'contact', 'contact number', 'whatsapp', 'whatsapp number', 'mobile no', 'phone no'],
   kind: ['certificate type', 'type', 'certificate', 'program type', 'programme type', 'event type', 'type of certificate'],
-  field: ['field', 'domain', 'topic', 'subject', 'field of study', 'specialisation', 'specialization', 'track', 'program', 'programme'],
-  externalId: ['id', 'roll no', 'roll number', 'register number', 'reg no', 'registration number', 'student id', 'external id', 'reg number', 'roll'],
+  field: ['field', 'domain', 'internship domain', 'topic', 'subject', 'field of study', 'specialisation', 'specialization', 'track', 'program', 'programme'],
+  externalId: ['id', 'roll no', 'roll number', 'register number', 'reg no', 'registration number', 'student id', 'student id number', 'external id', 'reg number', 'roll'],
 };
 
 /** Looser rules, for headers like "Name of the Participant" or "College Name (Full)". Order matters. */
 const KEYWORDS: [SheetColumn, RegExp][] = [
   ['email', /e-?\s?mail/],
   ['phone', /phone|mobile|whatsapp|contact/],
+  ['department', /department|dept|branch|stream/],
+  ['grade', /\bgrade\b/],
   ['issuedOn', /issu/],
   ['institution', /college|university|institut/],
   ['endDate', /\bend\b|\bto\b|till|until/],
@@ -158,11 +164,13 @@ export interface ParsedRow {
   rowNumber: number;
   recipientName: string;
   institution: string | null;
+  department: string | null;
   kind: ActivityCertificateKind;
   field: string | null;
   startDate: string;
   endDate: string | null;
   issuedOn: string;
+  grade: string | null;
   email: string | null;
   phone: string | null;
   externalId: string | null;
@@ -253,11 +261,13 @@ export function parseActivitySheet(headers: string[], rows: string[][], defaults
       rowNumber,
       recipientName,
       institution: tidy(cell(row, 'institution'), 200),
+      department: tidy(cell(row, 'department'), 160),
       kind,
       field: tidy(cell(row, 'field'), 160) ?? defaults.field,
       startDate,
       endDate,
       issuedOn,
+      grade: tidy(cell(row, 'grade'), 40),
       email,
       phone: phoneDigits.length >= 7 ? phoneDigits.slice(-15) : null,
       externalId: tidy(cell(row, 'externalId'), 60),

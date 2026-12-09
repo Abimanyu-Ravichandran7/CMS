@@ -54,11 +54,13 @@ export const activityCertificateSchema = z
   .object({
     recipientName: nonEmptyString(160, 'Name'),
     institution: optionalString(200),
+    department: optionalString(160),
     kind: z.enum(ACTIVITY_CERTIFICATE_KINDS),
     field: optionalString(160),
     startDate: dateOnlySchema,
     endDate: optionalDay,
     issuedOn: optionalDay,
+    grade: optionalString(40),
     email: optionalEmail,
     externalId: optionalString(60),
   })
@@ -103,10 +105,12 @@ export interface ActivityCertificateDto {
   kind: ActivityCertificateKind;
   recipientName: string;
   institution: string | null;
+  department: string | null;
   field: string | null;
   startDate: string;
   endDate: string | null;
   issuedOn: string;
+  grade: string | null;
   email: string | null;
   externalId: string | null;
   batchId: string | null;
@@ -144,11 +148,13 @@ export interface ActivitySheetRow {
   rowNumber: number;
   recipientName: string;
   institution: string | null;
+  department: string | null;
   kind: ActivityCertificateKind;
   field: string | null;
   startDate: string;
   endDate: string | null;
   issuedOn: string;
+  grade: string | null;
   email: string | null;
   externalId: string | null;
   student: { id: string; name: string; code: string } | null;
