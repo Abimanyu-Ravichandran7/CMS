@@ -279,7 +279,7 @@ export async function cleanupNonLeadWebhookAlerts(ctx: RequestContext): Promise<
               ilike(leads.notes, '%vacancies in %'),
               ilike(leads.notes, '%Jobs 1-%new jobs%'),
               ilike(leads.notes, '%See matching results on Indeed%'),
-              and(eq(leads.name, 'Indeed Applicant'), eq(leads.phone, 'Via Indeed'), isNull(leads.email)),
+              eq(leads.phoneNormalized, ''),
             ),
           ),
           and(
@@ -290,6 +290,7 @@ export async function cleanupNonLeadWebhookAlerts(ctx: RequestContext): Promise<
               ilike(leads.notes, '%Growth Tip for the Week%'),
               eq(leads.email, 'customerservice@justdial.com'),
               eq(leads.name, 'Justdial Caller 8888'),
+              eq(leads.phoneNormalized, ''),
             ),
           ),
         ),

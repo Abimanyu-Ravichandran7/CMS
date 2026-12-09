@@ -77,7 +77,7 @@ export function LeadsPage() {
       void queryClient.invalidateQueries({ queryKey: ['leads'] });
       toast.success(
         res.removed > 0
-          ? `Removed ${res.removed} non-lead Job Alert / Business Performance email entries`
+          ? `Removed ${res.removed} email-only / non-lead alert entries`
           : 'No non-lead email alerts found',
       );
     },
