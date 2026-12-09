@@ -1,6 +1,6 @@
 import type { LeadIntegrationsConfigDto, LeadWebhookIngestResultDto } from '@ims/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Copy, Eye, EyeOff, FlaskConical, MailCheck, PhoneCall, RefreshCw, Webhook } from 'lucide-react';
+import { Check, Copy, Eye, EyeOff, FlaskConical, MailCheck, PhoneCall, RefreshCw, Trash2, Webhook } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { toast } from 'sonner';
@@ -143,6 +143,20 @@ export function LeadIntegrationsPanel({ canRotate }: { canRotate: boolean }) {
     onError: (e) => toastError(e),
   });
 
+  const cleanup = useMutation({
+    mutationFn: () => api.post<{ removed: number }>('/settings/lead-integrations/cleanup', {}),
+    onSuccess: (res) => {
+      void queryClient.invalidateQueries({ queryKey: ['settings', 'lead-integrations'] });
+      void queryClient.invalidateQueries({ queryKey: ['leads'] });
+      toast.success(
+        res.removed > 0
+          ? `Removed ${res.removed} non-lead Job Alert / Business Performance email entries`
+          : 'No non-lead email alerts found',
+      );
+    },
+    onError: (e) => toastError(e),
+  });
+
   if (configQuery.isPending) {
     return <p className="text-sm text-fg-muted">Loading Justdial &amp; Indeed integration settings…</p>;
   }
@@ -240,11 +254,22 @@ export function LeadIntegrationsPanel({ canRotate }: { canRotate: boolean }) {
       </div>
 
       <div className="space-y-2">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-sm font-semibold text-fg">Recent auto-captured leads</h3>
-          <Button type="button" size="sm" variant="ghost" onClick={() => void configQuery.refetch()}>
-            <RefreshCw aria-hidden className="size-3.5" /> Refresh
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              loading={cleanup.isPending}
+              onClick={() => cleanup.mutate()}
+            >
+              <Trash2 aria-hidden className="size-3.5" /> Clean up non-lead alerts
+            </Button>
+            <Button type="button" size="sm" variant="ghost" onClick={() => void configQuery.refetch()}>
+              <RefreshCw aria-hidden className="size-3.5" /> Refresh
+            </Button>
+          </div>
         </div>
 
         {cfg.recentActivity.length === 0 ? (

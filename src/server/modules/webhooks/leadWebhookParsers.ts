@@ -65,11 +65,29 @@ function extractLabelledValue(text: string, labels: string[]): string {
   return '';
 }
 
+const IGNORED_EMAILS = new Set([
+  'customerservice@justdial.com',
+  'instantemail@justdial.com',
+  'noreply@justdial.com',
+  'no-reply@indeed.com',
+  'do-not-reply@indeed.com',
+  'donotreply@indeed.com',
+  'alert@indeed.com',
+]);
+
+const IGNORED_PHONES = new Set(['8888888888']);
+
 function extractEmail(text: string): string {
   const labelled = extractLabelledValue(text, ['Email', 'E-mail', 'Email ID', 'Email Address', 'Candidate Email']);
   const candidate = labelled || text;
-  const match = candidate.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
-  return match ? match[0].toLowerCase() : '';
+  const matches = candidate.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g) ?? [];
+  for (const raw of matches) {
+    const lower = raw.toLowerCase();
+    if (IGNORED_EMAILS.has(lower)) continue;
+    if (/^(?:no[-_.]?reply|donotreply|customerservice|support|alert)@/i.test(lower)) continue;
+    return lower;
+  }
+  return '';
 }
 
 function extractPhone(text: string): string {
@@ -86,10 +104,14 @@ function extractPhone(text: string): string {
     'WhatsApp',
   ]);
   const searchSpace = labelled || text;
-  const indian = searchSpace.match(/(?:\+?91[\s-]*)?(?:0[\s-]*)?([6-9]\d{4}[\s-]?\d{5})\b/);
-  if (indian) return indian[0].replace(/\s+/g, ' ').trim();
+  const indianMatches = searchSpace.match(/(?:\+?91[\s-]*)?(?:0[\s-]*)?([6-9]\d{4}[\s-]?\d{5})\b/g) ?? [];
+  for (const m of indianMatches) {
+    const cleaned = m.replace(/\s+/g, ' ').trim();
+    if (!IGNORED_PHONES.has(normalisePhone(cleaned))) return cleaned;
+  }
   const generic = labelled.match(/\+?[\d][\d\s\-().]{6,18}\d/);
-  return generic ? generic[0].trim() : '';
+  if (generic && !IGNORED_PHONES.has(normalisePhone(generic[0]))) return generic[0].trim();
+  return '';
 }
 
 function extractUrl(text: string, domainHint?: RegExp): string {
@@ -188,7 +210,8 @@ export function parseJustdialPayload(raw: Record<string, unknown>): ParsedInboun
 
   const hasDirectFields = Boolean(pickFirst(raw, ['name', 'callerName', 'customerName', 'mobile', 'phone', 'leadid', 'lead_id']));
   const looksPromoOrSystem =
-    /^(?:your business|weekly report|monthly report|upgrade|renew|subscription|otp|verification|welcome to justdial|payment|invoice|rate us|claim your)/i.test(subject);
+    /^(?:your business|weekly report|monthly report|upgrade|renew|subscription|otp|verification|welcome to justdial|payment|invoice|rate us|claim your)/i.test(subject) ||
+    /your business performance|last week lead count|avg\.?\s*response time|popular tags|growth tip for the week|digital business card/i.test(emailCombined);
   const looksRealEnquiry =
     Boolean(phonePair.phoneNormalized) ||
     /enquired for|verified enquiry|enquiry for|new lead|requirement\s*[:\-]|caller\s*name\s*[:\-]/i.test(emailCombined);
@@ -281,7 +304,7 @@ export function parseIndeedPayload(raw: Record<string, unknown>): ParsedInboundL
   const hasDirectFields = Boolean(pickFirst(raw, ['name', 'fullName', 'candidateName', 'applicantName', 'phone', 'mobile', 'applicationId']));
   const looksLikeDigestOrSystemMail =
     /^(?:your daily|weekly|monthly|\d+\s+new candidates|daily candidates|review your|sponsor your|boost your|your job|invoice|receipt|payment|verification code|security alert|welcome to indeed|action required|jobs you may|tips for)/i.test(subject) ||
-    /candidates\s+applied\s+(?:today|this week)|daily\s+candidate\s+digest/i.test(emailCombined);
+    /indeed job alert|\b\d+\s+new\b[\s\S]{0,40}\bvacancies\b|\bjobs\s+1\s*[-–]\s*\d+\s+of\b|see matching results on indeed|candidates\s+applied\s+(?:today|this week)|daily\s+candidate\s+digest/i.test(emailCombined);
   const looksLikeCandidateApplication =
     /new application|applied\s+(?:for|to)|submitted an application|candidate name\s*[:\-]|applicant name\s*[:\-]/i.test(emailCombined) ||
     (Boolean(email) && /@indeedemail\.com$/i.test(email) && Boolean(name)) ||

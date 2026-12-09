@@ -16,10 +16,18 @@ import type {
   LeadWebhookIngestResultDto,
   LeadWebhookProvider,
 } from '@ims/shared';
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, ilike, inArray, isNull, like, notExists, or } from 'drizzle-orm';
 import { db } from '../../db';
 import { first } from '../../db/query';
-import { auditLogs, INSTITUTE_SETTINGS_ID, instituteSettings, leads } from '../../db/schema';
+import {
+  admissions,
+  auditLogs,
+  INSTITUTE_SETTINGS_ID,
+  instituteSettings,
+  leadActivities,
+  leads,
+  websiteMessages,
+} from '../../db/schema';
 import { recordAudit } from '../../services/audit';
 import { getSettings, loadSettings } from '../../services/settings';
 import { ApiError } from '../../utils/ApiError';
@@ -247,4 +255,61 @@ export async function ingestWebhookLead(
     sourceName: parsed.sourceName,
     name: parsed.name,
   };
+}
+
+/**
+ * Safely deletes webhook-created 'new' leads that came from Indeed Job Alert
+ * newsletters or Justdial Business Performance / support footer emails rather
+ * than real candidate applications or customer enquiries.
+ */
+export async function cleanupNonLeadWebhookAlerts(ctx: RequestContext): Promise<{ removed: number }> {
+  const candidates = await db
+    .select({ id: leads.id })
+    .from(leads)
+    .where(
+      and(
+        eq(leads.status, 'new'),
+        isNull(leads.createdById),
+        notExists(db.select({ id: admissions.id }).from(admissions).where(eq(admissions.leadId, leads.id))),
+        or(
+          and(
+            or(like(leads.adReference, 'indeed:%'), like(leads.notes, 'Captured automatically from Indeed%')),
+            or(
+              ilike(leads.notes, '%Indeed Job Alert%'),
+              ilike(leads.notes, '%vacancies in %'),
+              ilike(leads.notes, '%Jobs 1-%new jobs%'),
+              ilike(leads.notes, '%See matching results on Indeed%'),
+              and(eq(leads.name, 'Indeed Applicant'), eq(leads.phone, 'Via Indeed'), isNull(leads.email)),
+            ),
+          ),
+          and(
+            or(like(leads.adReference, 'justdial:%'), like(leads.notes, 'Captured automatically from Justdial%')),
+            or(
+              ilike(leads.notes, '%Your Business Performance%'),
+              ilike(leads.notes, '%Last Week Lead Count%'),
+              ilike(leads.notes, '%Growth Tip for the Week%'),
+              eq(leads.email, 'customerservice@justdial.com'),
+              eq(leads.name, 'Justdial Caller 8888'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+  if (candidates.length === 0) return { removed: 0 };
+  const ids = candidates.map((c) => c.id);
+
+  await db.transaction(async (tx) => {
+    await tx.delete(leadActivities).where(inArray(leadActivities.leadId, ids));
+    await tx.update(websiteMessages).set({ leadId: null }).where(inArray(websiteMessages.leadId, ids));
+    await tx.delete(leads).where(inArray(leads.id, ids));
+    await recordAudit(tx, ctx, {
+      action: 'delete',
+      entityType: 'lead_webhook',
+      summary: `Removed ${ids.length} non-lead Job Alert / Business Performance email entries`,
+      after: { removed: ids.length },
+    });
+  });
+
+  return { removed: ids.length };
 }

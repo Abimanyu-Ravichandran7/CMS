@@ -26,7 +26,12 @@ import { z } from 'zod';
 import { env } from '../../config/env';
 import { db } from '../../db';
 import { expenseCategories, INSTITUTE_SETTINGS_ID, instituteSettings, jobCategories, leadSources } from '../../db/schema';
-import { getLeadIntegrationsConfig, ingestWebhookLead, rotateLeadWebhookSecret } from '../webhooks/leadWebhook.service';
+import {
+  cleanupNonLeadWebhookAlerts,
+  getLeadIntegrationsConfig,
+  ingestWebhookLead,
+  rotateLeadWebhookSecret,
+} from '../webhooks/leadWebhook.service';
 import { requireAnyPermission, requirePermission } from '../../middleware/auth';
 import { diff, recordAudit } from '../../services/audit';
 import { RECEIPT_IMAGE_KINDS, clearReceiptImage, readReceiptImage, saveReceiptImage, type ReceiptImageKind } from '../../services/receiptImages';
@@ -260,4 +265,8 @@ settingsRouter.post('/lead-integrations/test', requireAnyPermission('settings:wr
         };
   const result = await ingestWebhookLead(provider, sample, { ip: req.ip, userAgent: req.get('user-agent') });
   created(res, result);
+});
+
+settingsRouter.post('/lead-integrations/cleanup', requireAnyPermission('settings:write', 'leads:write'), async (req, res) => {
+  ok(res, await cleanupNonLeadWebhookAlerts(contextFrom(req)));
 });

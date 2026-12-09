@@ -1,8 +1,9 @@
 import { BATCH_TIMINGS, getPassingYearOptions, LEAD_PRIORITIES, LEAD_STATUSES, type CompletedAssessmentCandidateDto, type LeadDetail, type LeadDto } from '@ims/shared';
-import { useMutation } from '@tanstack/react-query';
-import { CalendarDays, Columns3 as BoardIcon, Download, FileUp, List, Megaphone, Plus, UserPlus, Webhook } from 'lucide-react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { CalendarDays, Columns3 as BoardIcon, Download, FileUp, List, Megaphone, Plus, Trash2, UserPlus, Webhook } from 'lucide-react';
 import { useCallback, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
+import { toast } from 'sonner';
 import { useAuth } from '@/auth/AuthProvider';
 import { ColumnToggle, DataTable, useColumnVisibility, type Column } from '@/components/data/DataTable';
 import { Pagination } from '@/components/data/Pagination';
@@ -18,7 +19,7 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { SegmentedItem, SegmentedList } from '@/components/ui/Segmented';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { useListParams } from '@/hooks/useListParams';
-import { fetchFile, saveBlob, toQuery } from '@/lib/api';
+import { api, fetchFile, saveBlob, toQuery } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { toastError } from '@/lib/forms';
 import { ImportDialog } from '../import/ImportDialog';
@@ -69,6 +70,19 @@ export function LeadsPage() {
   });
 
   const leads = useLeads(list.query, view === 'list');
+  const queryClient = useQueryClient();
+  const cleanupAlerts = useMutation({
+    mutationFn: () => api.post<{ removed: number }>('/settings/lead-integrations/cleanup', {}),
+    onSuccess: (res) => {
+      void queryClient.invalidateQueries({ queryKey: ['leads'] });
+      toast.success(
+        res.removed > 0
+          ? `Removed ${res.removed} non-lead Job Alert / Business Performance email entries`
+          : 'No non-lead email alerts found',
+      );
+    },
+    onError: (e) => toastError(e),
+  });
   const canWrite = auth.can('leads:write');
   const today = todayInZone(getFormatConfig().timeZone);
 
@@ -210,24 +224,31 @@ export function LeadsPage() {
                   ? 'indeed'
                   : 'all';
           return (
-            <SegmentedList label="Quick source filter" className="inline-flex flex-wrap rounded-control border bg-surface p-1">
-              <SegmentedItem selected={activeScope === 'all'} onClick={() => setSourceScope('all')}>
-                All sources
-              </SegmentedItem>
-              <SegmentedItem selected={activeScope === 'both'} onClick={() => setSourceScope('both')}>
-                Justdial &amp; Indeed
-              </SegmentedItem>
-              {justdialSource && (
-                <SegmentedItem selected={activeScope === 'justdial'} onClick={() => setSourceScope('justdial')}>
-                  Justdial enquiries
+            <div className="flex flex-wrap items-center gap-2">
+              <SegmentedList label="Quick source filter" className="inline-flex flex-wrap rounded-control border bg-surface p-1">
+                <SegmentedItem selected={activeScope === 'all'} onClick={() => setSourceScope('all')}>
+                  All sources
                 </SegmentedItem>
-              )}
-              {indeedSource && (
-                <SegmentedItem selected={activeScope === 'indeed'} onClick={() => setSourceScope('indeed')}>
-                  Indeed applications
+                <SegmentedItem selected={activeScope === 'both'} onClick={() => setSourceScope('both')}>
+                  Justdial &amp; Indeed
                 </SegmentedItem>
+                {justdialSource && (
+                  <SegmentedItem selected={activeScope === 'justdial'} onClick={() => setSourceScope('justdial')}>
+                    Justdial enquiries
+                  </SegmentedItem>
+                )}
+                {indeedSource && (
+                  <SegmentedItem selected={activeScope === 'indeed'} onClick={() => setSourceScope('indeed')}>
+                    Indeed applications
+                  </SegmentedItem>
+                )}
+              </SegmentedList>
+              {activeScope !== 'all' && canWrite && (
+                <Button size="sm" variant="secondary" loading={cleanupAlerts.isPending} onClick={() => cleanupAlerts.mutate()}>
+                  <Trash2 aria-hidden className="size-3.5" /> Clean up non-lead alerts
+                </Button>
               )}
-            </SegmentedList>
+            </div>
           );
         })()}
       </div>

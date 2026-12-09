@@ -104,11 +104,25 @@ describe('Justdial & Indeed lead parsers', () => {
     });
     expect(digestMail.skippedReason).toBeTruthy();
 
+    const jobAlertMail = parseIndeedPayload({
+      subject: '12 new Fresher vacancies in Tiruppur, Tamil Nadu',
+      body: 'Indeed Job Alert\n12 new Fresher vacancies in Tiruppur, Tamil Nadu\nJobs 1-12 of 12 new jobs\nSee matching results on Indeed: https://in.indeed.com/jobs?q=Fresher',
+    });
+    expect(jobAlertMail.skippedReason).toBeTruthy();
+
     const jdPromo = parseJustdialPayload({
       subject: 'Upgrade your Justdial business listing today',
       body: 'Get more visibility with Justdial Paid Plans.',
     });
     expect(jdPromo.skippedReason).toBeTruthy();
+
+    const jdPerf = parseJustdialPayload({
+      subject: 'Enquiry for Qaroo Technologies',
+      body: 'Your Business Performance Last Week Lead Count 8 Avg. Response Time 0 Growth Tip for the Week. Call 88888 88888 or customerservice@justdial.com',
+    });
+    expect(jdPerf.phoneNormalized).toBe('');
+    expect(jdPerf.email).toBeNull();
+    expect(jdPerf.skippedReason).toBeTruthy();
   });
 
   it('parses generic webhooks and builds a populated Google Apps Script', () => {
